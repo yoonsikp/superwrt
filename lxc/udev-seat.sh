@@ -5,8 +5,9 @@
 #
 # Default: only built-in devices, on buses that can't be hot-plugged
 # (PS/2, I2C, SPI, RMI, ACPI/platform, sensor hubs). USB, Bluetooth and
-# virtual (uinput) devices are left out, so a plugged-in or injected
-# device is not used by the session.
+# virtual devices are left out, so a plugged-in or injected device is not
+# used by the session. Virtual devices (uinput, uhid) are rejected by their
+# /sys path, since they can claim any bus type.
 #
 #   udev-seat.sh       built-in input devices only
 #   udev-seat.sh -a    all input devices
@@ -60,17 +61,28 @@ for ev in "$SYS"/class/input/event*; do
 	evb=$(cat "$c/ev") key=$(cat "$c/key") abs=$(cat "$c/abs") rel=$(cat "$c/rel")
 	prop=$(cat "$d/properties" 2>/dev/null || echo 0)
 
-	if [ $ALL = 0 ] && [[ $BUILTIN != *" $bus "* ]]; then
-		echo "skip   $name (bus $bus)"; continue
+	if [ $ALL = 0 ]; then
+		if [[ $(readlink -f "$ev") == */devices/virtual/* ]]; then
+			echo "skip   $name (virtual)"; continue
+		elif [[ $BUILTIN != *" $bus "* ]]; then
+			echo "skip   $name (bus $bus)"; continue
+		fi
 	fi
 
 	types=()
-	if bit "$evb" 3 && bit "$abs" 0; then                        # EV_ABS, ABS_X
-		if bit "$prop" 1; then types+=(TOUCHSCREEN)              # INPUT_PROP_DIRECT
-		elif bit "$key" 325; then types+=(TOUCHPAD)              # BTN_TOOL_FINGER
+	if bit "$evb" 3 && bit "$abs" 0; then                              # EV_ABS, ABS_X
+		if bit "$key" 320 || bit "$key" 331; then types+=(TABLET)      # BTN_TOOL_PEN, BTN_STYLUS
+		elif bit "$prop" 1; then types+=(TOUCHSCREEN)                  # INPUT_PROP_DIRECT
+		elif bit "$key" 325; then types+=(TOUCHPAD)                    # BTN_TOOL_FINGER
+		elif bit "$key" 330; then types+=(TOUCHSCREEN)                 # BTN_TOUCH only
+		elif bit "$key" 272; then types+=(MOUSE)                       # BTN_LEFT: VM abs mouse
+		elif bit "$key" 288 || bit "$key" 304; then types+=(JOYSTICK)  # BTN_JOYSTICK/GAMEPAD
 		fi
 	fi
-	bit "$rel" 0 && bit "$rel" 1 && bit "$key" 272 && types+=(MOUSE)  # REL_X/Y, BTN_LEFT
+	if bit "$rel" 0 && bit "$rel" 1 && bit "$key" 272; then             # REL_X/Y, BTN_LEFT
+		types+=(MOUSE)
+		bit "$prop" 5 && types+=(POINTINGSTICK)                         # INPUT_PROP_POINTING_STICK
+	fi
 	if bit "$key" 30 && bit "$key" 16; then types+=(KEY KEYBOARD) # KEY_A, KEY_Q
 	elif anykey "$key"; then types+=(KEY)                         # e.g. power button
 	fi
