@@ -117,7 +117,7 @@ much larger `build_dir/`. Switch it back on to save disk.
 | `-P NAME` | profile (default `generic`) |
 | `-a FILE` | use a specific ImageBuilder archive |
 | `-o DIR` | work dir (default `ib-work/`) |
-| `-x` | re-extract the ImageBuilder (do this after rebuilding the same release) |
+| `-x` | force re-extracting the ImageBuilder (automatic when the archive is newer than the extracted copy) |
 
 It copies this build's kmods and the local feed's packages into the
 ImageBuilder, because a custom kernel's kmods aren't on the official
@@ -135,12 +135,20 @@ of OpenWrt's default, which gives a root shell without a password:
 2. **desktop**: starts the container (`CONTAINER`, default `jellyfin`) if
    needed and runs `/root/sway.sh` in it via `lxc-attach`.
 
-While the desktop runs, the console is switched to VT 7, so keys typed in
-sway (which never takes over the VT from inside a container) don't land in
-the console, and Ctrl+C can't signal it. Leftover keys are thrown away when
-the desktop exits. Needs busybox `chvt` (`CONFIG_BUSYBOX_CONFIG_CHVT=y` in
-`diffconfig`). `/etc/uci-defaults/95-console-menu` points tty1 in
-`/etc/inittab` at the menu on first boot and after each sysupgrade.
+While the desktop runs, `vtguard` (local feed, `feed/utils/vtguard`) locks
+VT switching and turns the console keyboard off (`K_OFF`). sway never takes
+over the VT from inside a container, so without this every key typed in
+sway would also be typed into the console, and Ctrl+C, Ctrl+Alt+Fn and
+Ctrl+Alt+Del would act on it. sway still gets all keys (it reads evdev
+directly). Afterwards the console is restored and queued input discarded.
+`vtguard` is in `packages.txt`; it comes from your build, like the kmods.
+`/etc/uci-defaults/95-console-menu` points tty1 in `/etc/inittab` at the
+menu on first boot and after each sysupgrade.
+
+Only `base-files`, `libc`, the kernel, your kmods and the local feed come
+from your build; other packages (busybox included) come from the official
+repositories. So changing a regular package's build options in `diffconfig`
+does not affect images; ship your own package in `feed/` instead.
 
 ### Boot-time console hardening (`diffconfig`)
 

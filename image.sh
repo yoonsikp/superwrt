@@ -11,7 +11,8 @@
 #   -a FILE    ImageBuilder archive (default: newest in <openwrt-dir>/bin/targets)
 #   -P NAME    profile (default: generic)
 #   -r MB      rootfs partition size in MB (default: ImageBuilder's)
-#   -x         re-extract the ImageBuilder even if already extracted
+#   -x         re-extract the ImageBuilder (done automatically when the
+#              archive is newer than the extracted copy, e.g. after a rebuild)
 #
 # Examples:
 #   ./image.sh ./openwrt
@@ -82,7 +83,10 @@ WORK=$(cd "$WORK" && pwd)
 base=$(basename "$ARCHIVE")
 base=${base%.tar.*}
 EXTRACT=$WORK/ib/$base
-if [[ $REEXTRACT -eq 1 || ! -f $EXTRACT/.extracted ]]; then
+# Rebuilding the same release gives the same file name, so compare times:
+# a stale copy would carry the old kernel/base-files/libc, which don't match
+# the freshly built kmods.
+if [[ $REEXTRACT -eq 1 || ! -f $EXTRACT/.extracted || $ARCHIVE -nt $EXTRACT/.extracted ]]; then
 	rm -rf "$EXTRACT"
 	mkdir -p "$EXTRACT"
 	log "extracting to $EXTRACT"
