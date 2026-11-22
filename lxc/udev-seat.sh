@@ -23,16 +23,21 @@ BUILTIN=" 0010 0011 0018 0019 001c 001d 001f 0020 "
 rm -f "$DB"/c13:* "$DB"/c226:* "$TAGS"/*/c13:* "$TAGS"/*/c226:*
 mkdir -p "$DB" "$TAGS"/seat "$TAGS"/master-of-seat "$TAGS"/uaccess
 
-# bit "<bitmap>" N: is bit N set? (/sys bitmaps: hex words, highest first)
+# /sys input bitmaps are hex words, highest first, one per C "long" of the
+# reading process: 64-bit on x86_64, 32-bit for a 32-bit userland
+# (drivers/input/input.c, input_bits_to_string). Match this shell's.
+W=$(getconf LONG_BIT 2>/dev/null || echo 64)
+
+# bit "<bitmap>" N: is bit N set?
 bit() {
-	local -a w=($1); local i=$(( $2 / 64 ))
-	(( i < ${#w[@]} )) && (( (16#${w[${#w[@]}-1-i]} >> ($2 % 64)) & 1 ))
+	local -a w=($1); local i=$(( $2 / W ))
+	(( i < ${#w[@]} )) && (( (16#${w[${#w[@]}-1-i]} >> ($2 % W)) & 1 ))
 }
 
-# anykey "<key bitmap>": any key below BTN_MISC (bits 0-255, lowest 4 words)?
+# anykey "<key bitmap>": any key below BTN_MISC (bits 0-255)?
 anykey() {
-	local -a w=($1); local i
-	for (( i = ${#w[@]} - 1; i >= 0 && i >= ${#w[@]} - 4; i-- )); do
+	local -a w=($1); local i n=${#w[@]}
+	for (( i = n - 1; i >= 0 && i >= n - 256 / W; i-- )); do
 		[ "${w[i]}" != 0 ] && return 0
 	done
 	return 1
@@ -78,8 +83,9 @@ for ev in "$SYS"/class/input/event*; do
 	echo "input  $name -> ${types[*]}"
 done
 
-for card in "$SYS"/class/drm/card[0-9]; do
-	[ -e "$card/dev" ] || continue
+for card in "$SYS"/class/drm/card[0-9]*; do
+	# cardN only; skip connectors like card0-HDMI-A-1
+	[[ $(basename "$card") =~ ^card[0-9]+$ ]] && [ -e "$card/dev" ] || continue
 	pci=$(basename "$(readlink -f "$card/device")" | tr ':.' '__')
 	entry "c$(cat "$card/dev")" "seat master-of-seat uaccess" \
 		ID_SEAT=seat0 ID_FOR_SEAT=drm-pci-$pci
