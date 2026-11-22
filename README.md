@@ -112,11 +112,11 @@ much larger `build_dir/`. Switch it back on to save disk.
 | `-p FILE` | package list (default `packages.txt`) |
 | `-f FILE` | first-boot script → `/etc/uci-defaults/99-<name>` |
 | `-F DIR` | extra files to put in the image |
-| `-n NAME` | variant name: output in `ib-work/images/NAME/`, name in file names |
+| `-n NAME` | variant name: output in `<openwrt-dir>/ib-work/images/NAME/`, name in file names |
 | `-r MB` | rootfs partition size (keep it the same across upgrades) |
 | `-P NAME` | profile (default `generic`) |
 | `-a FILE` | use a specific ImageBuilder archive |
-| `-o DIR` | work dir (default `ib-work/`) |
+| `-o DIR` | work dir (default `<openwrt-dir>/ib-work`, so this repo is only read) |
 | `-x` | force re-extracting the ImageBuilder (automatic when the archive is newer than the extracted copy) |
 
 It copies this build's kmods and the local feed's packages into the

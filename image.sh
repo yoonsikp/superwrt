@@ -7,7 +7,7 @@
 #   -F DIR     extra files to put in the image (overlay, like OpenWrt FILES=)
 #   -n NAME    variant name: outputs go to <out>/images/NAME and image file
 #              names get NAME added (default: default)
-#   -o DIR     work dir (default: ib-work next to this script)
+#   -o DIR     work dir (default: <openwrt-dir>/ib-work)
 #   -a FILE    ImageBuilder archive (default: newest in <openwrt-dir>/bin/targets)
 #   -P NAME    profile (default: generic)
 #   -r MB      rootfs partition size in MB (default: ImageBuilder's)
@@ -28,7 +28,7 @@ PKG_FILE=$HERE/packages.txt
 FIRSTBOOT=""
 FILES_DIR=""
 NAME=default
-WORK=$HERE/ib-work
+WORK=""
 ARCHIVE=""
 PROFILE=generic
 ROOTFS_MB=""
@@ -57,6 +57,14 @@ done
 shift $((OPTIND - 1))
 [[ $# -eq 1 ]] || usage 1
 TREE=$1
+[[ -d $TREE ]] || die "openwrt dir not found: $TREE"
+# Work dir inside the OpenWrt tree by default, so a shared checkout of this
+# repo only ever gets read; keep it out of that tree's "git status".
+if [[ -z $WORK ]]; then
+	WORK=$TREE/ib-work
+	ex=$TREE/.git/info/exclude
+	[[ -d $TREE/.git ]] && ! grep -qx '/ib-work/' "$ex" 2>/dev/null && echo '/ib-work/' >> "$ex"
+fi
 
 [[ $NAME =~ ^[A-Za-z0-9._-]+$ ]] || die "-n: use letters, digits, . _ - only"
 [[ -z $ROOTFS_MB || $ROOTFS_MB =~ ^[0-9]+$ ]] || die "-r: size in MB, e.g. 1024"
