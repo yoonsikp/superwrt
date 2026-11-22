@@ -1,0 +1,87 @@
+#!/bin/bash
+# Fake udev database for libinput/logind in a container without udevd.
+# Tags input devices and DRM cards for seat0, classified from their /sys
+# capabilities (same rules as udev's input_id).
+#
+# Default: only built-in devices, on buses that can't be hot-plugged
+# (PS/2, I2C, SPI, RMI, ACPI/platform, sensor hubs). USB, Bluetooth and
+# virtual (uinput) devices are left out, so a plugged-in or injected
+# device is not used by the session.
+#
+#   udev-seat.sh       built-in input devices only
+#   udev-seat.sh -a    all input devices
+set -u
+
+ALL=0; [ "${1:-}" = -a ] && ALL=1
+SYS=${SYS:-/sys}
+DB=/run/udev/data TAGS=/run/udev/tags
+
+# linux/input.h BUS_*: ISA I8042 I2C HOST SPI RMI INTEL_ISHTP AMD_SFH
+BUILTIN=" 0010 0011 0018 0019 001c 001d 001f 0020 "
+
+# Start clean, so devices left out now aren't still tagged from before
+rm -f "$DB"/c13:* "$DB"/c226:* "$TAGS"/*/c13:* "$TAGS"/*/c226:*
+mkdir -p "$DB" "$TAGS"/seat "$TAGS"/master-of-seat "$TAGS"/uaccess
+
+# bit "<bitmap>" N: is bit N set? (/sys bitmaps: hex words, highest first)
+bit() {
+	local -a w=($1); local i=$(( $2 / 64 ))
+	(( i < ${#w[@]} )) && (( (16#${w[${#w[@]}-1-i]} >> ($2 % 64)) & 1 ))
+}
+
+# anykey "<key bitmap>": any key below BTN_MISC (bits 0-255, lowest 4 words)?
+anykey() {
+	local -a w=($1); local i
+	for (( i = ${#w[@]} - 1; i >= 0 && i >= ${#w[@]} - 4; i-- )); do
+		[ "${w[i]}" != 0 ] && return 0
+	done
+	return 1
+}
+
+# entry ID "tag tag" PROP=value...  -> /run/udev/data/ID + tag files
+entry() {
+	local id=$1 tags=$2; shift 2
+	{
+		echo "I:1"
+		printf 'E:%s\n' "$@"
+		for t in $tags; do echo "G:$t"; echo "Q:$t"; done
+	} > "$DB/$id"
+	for t in $tags; do : > "$TAGS/$t/$id"; done
+}
+
+for ev in "$SYS"/class/input/event*; do
+	d=$ev/device c=$ev/device/capabilities
+	name=$(cat "$d/name") bus=$(cat "$d/id/bustype")
+	evb=$(cat "$c/ev") key=$(cat "$c/key") abs=$(cat "$c/abs") rel=$(cat "$c/rel")
+	prop=$(cat "$d/properties" 2>/dev/null || echo 0)
+
+	if [ $ALL = 0 ] && [[ $BUILTIN != *" $bus "* ]]; then
+		echo "skip   $name (bus $bus)"; continue
+	fi
+
+	types=()
+	if bit "$evb" 3 && bit "$abs" 0; then                        # EV_ABS, ABS_X
+		if bit "$prop" 1; then types+=(TOUCHSCREEN)              # INPUT_PROP_DIRECT
+		elif bit "$key" 325; then types+=(TOUCHPAD)              # BTN_TOOL_FINGER
+		fi
+	fi
+	bit "$rel" 0 && bit "$rel" 1 && bit "$key" 272 && types+=(MOUSE)  # REL_X/Y, BTN_LEFT
+	if bit "$key" 30 && bit "$key" 16; then types+=(KEY KEYBOARD) # KEY_A, KEY_Q
+	elif anykey "$key"; then types+=(KEY)                         # e.g. power button
+	fi
+
+	if [ ${#types[@]} = 0 ]; then
+		echo "skip   $name (not a keyboard/pointer)"; continue
+	fi
+	entry "c$(cat "$ev/dev")" "seat" ID_INPUT=1 ID_SEAT=seat0 \
+		$(printf 'ID_INPUT_%s=1 ' "${types[@]}")
+	echo "input  $name -> ${types[*]}"
+done
+
+for card in "$SYS"/class/drm/card[0-9]; do
+	[ -e "$card/dev" ] || continue
+	pci=$(basename "$(readlink -f "$card/device")" | tr ':.' '__')
+	entry "c$(cat "$card/dev")" "seat master-of-seat uaccess" \
+		ID_SEAT=seat0 ID_FOR_SEAT=drm-pci-$pci
+	echo "drm    $(basename "$card") (pci $pci)"
+done
