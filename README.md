@@ -12,6 +12,8 @@ making images from a package list.
 | `packages.txt` | packages for `image.sh` (on top of the target defaults) |
 | `feed/` | local package feed: `hid-multitouch-custom`, `openzfs` |
 | `firstboot/` | first-boot (uci-defaults) scripts for `image.sh -f` |
+| `files/` | files overlay for `image.sh -F files`: the tty1 console menu |
+| `lxc/` | scripts for the GUI container (`udev-seat.sh`) and notes |
 | `kernel-config` | optional extra kernel symbols (`CONFIG_FOO=y` lines) |
 | `patches/` | optional patches applied to the OpenWrt tree |
 | `zfs.md` | how the OpenZFS packages fit together |
@@ -122,6 +124,23 @@ ImageBuilder, because a custom kernel's kmods aren't on the official
 servers; other packages come from the official 25.12 repositories. Run it on
 the same kind of host that ran `build.sh` (the ImageBuilder carries that
 host's tools).
+
+### Console menu (`files/`)
+
+`./image.sh -F files ...` adds a menu on the local console (tty1) in place
+of OpenWrt's default, which gives a root shell without a password:
+
+1. **root shell**: `login root`, asks for the root password. Set one with
+   `passwd`; with an empty password `login` lets anyone in.
+2. **desktop**: starts the container (`CONTAINER`, default `jellyfin`) if
+   needed and runs `/root/sway.sh` in it via `lxc-attach`.
+
+While the desktop runs, the console is switched to VT 7, so keys typed in
+sway (which never takes over the VT from inside a container) don't land in
+the console, and Ctrl+C can't signal it. Leftover keys are thrown away when
+the desktop exits. Needs busybox `chvt` (`CONFIG_BUSYBOX_CONFIG_CHVT=y` in
+`diffconfig`). `/etc/uci-defaults/95-console-menu` points tty1 in
+`/etc/inittab` at the menu on first boot and after each sysupgrade.
 
 For installs and `sysupgrade`, use
 `*-squashfs-combined-efi.img.gz`. Settings in `/etc/config` survive an

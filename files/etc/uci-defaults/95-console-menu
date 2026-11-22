@@ -1,0 +1,5 @@
+#!/bin/sh
+# Run the console menu on tty1 instead of the default login.sh, which gives
+# a root shell without a password. Runs on first boot and after sysupgrade.
+sed -i 's|^tty1::askfirst:.*|tty1::askfirst:/usr/libexec/console-menu.sh|' /etc/inittab
+exit 0

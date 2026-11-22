@@ -41,6 +41,7 @@ libinput
 
 # Containers (LXC)
 luci-app-lxc
+lxc-attach
 lxc-execute
 lxc-ls
 lxc-start
