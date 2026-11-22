@@ -135,16 +135,21 @@ or menu:
   `/etc/uci-defaults/95-desktop-session` on first boot and after each
   sysupgrade).
 - The session turns kernel messages off on the console, clears the screen
-  and hides the cursor, then (after starting the container, below) holds the console under `vtguard` (local
+  and hides the cursor, then holds the console under `vtguard` (local
   feed, `feed/utils/vtguard`) for as long as the system runs: VT switching
   locked and the console keyboard off (`K_OFF`). The screen stays black and
   deaf. sway never takes over the VT from inside a container, so without
   this every key typed in sway would also reach the console, and Ctrl+C,
   Ctrl+Alt+Fn and Ctrl+Alt+Del would act on it. sway still gets all keys
   (it reads evdev directly).
-- First it starts the desktop container (`CONTAINER`, default `jellyfin`)
-  if it isn't running; the container boots its own GUI. The session doesn't
-  attach to it, and doesn't restart it if you stop it later over SSH.
+- procd starts `respawn` entries before the boot scripts, so the console
+  is locked from the start of boot.
+- `/etc/init.d/desktop` starts the desktop container (`CONTAINER`, default
+  `jellyfin`) at `START=99`: after S95 `done` (which runs `/etc/rc.local`),
+  so kmods, `fstab` mounts and the network are up. The container boots its
+  own GUI. It's enabled in the image (`files/etc/rc.d/S99desktop`,
+  `K10desktop`); manage it with `/etc/init.d/desktop
+  start|stop|restart|enable|disable`.
 
 Admin access: SSH, or edit the kernel command line in GRUB (e.g.
 `init=/bin/sh`). Serial/`hvc0` consoles keep `login.sh`, which asks for the

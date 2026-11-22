@@ -1,0 +1,22 @@
+#!/bin/sh /etc/rc.common
+# Start the desktop container at the end of boot: S99, after S95 "done"
+# (which runs /etc/rc.local), so kmods, fstab mounts and the network are up.
+# The container boots its own GUI. The console is held by desktop-session.
+#   /etc/init.d/desktop start|stop|restart|enable|disable
+
+START=99
+STOP=10                               # stop it early on shutdown
+
+CONTAINER=jellyfin
+
+running() { lxc-ls --running | grep -qw "$CONTAINER"; }
+
+start() {
+	running && return 0
+	lxc-start -n "$CONTAINER" || logger -t desktop "lxc-start $CONTAINER failed"
+}
+
+stop() {
+	running || return 0
+	lxc-stop -n "$CONTAINER" -t 30 || logger -t desktop "lxc-stop $CONTAINER failed"
+}
