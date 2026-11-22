@@ -1,0 +1,21 @@
+#!/bin/sh /etc/rc.common
+# Import all ZFS pools found on attached disks and mount their datasets.
+# Runs after block devices and fstab mounts (fstab is START=11).
+
+START=45
+STOP=85
+
+start() {
+	[ -e /dev/zfs ] || modprobe zfs 2>/dev/null || {
+		logger -t zfs "zfs module not loaded"
+		return 1
+	}
+	# -N: import without mounting; mount below in one go
+	zpool import -a -N -o cachefile=none 2>&1 | logger -t zfs
+	zfs mount -a 2>&1 | logger -t zfs
+}
+
+stop() {
+	zfs unmount -a 2>&1 | logger -t zfs
+	zpool export -a 2>&1 | logger -t zfs
+}

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Give this machine a stable ZFS host id once. Pools remember the host that
+# last imported them; a changing id makes "zpool import" refuse or warn.
+[ -s /etc/hostid ] || zgenhostid
+exit 0

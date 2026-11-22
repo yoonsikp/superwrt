@@ -1,0 +1,145 @@
+#
+# OpenZFS for OpenWrt: kernel modules (kmod-zfs) and userspace (zfs, zfs-zdb)
+# built from one source tree, the way Alpine's zfs + zfs-lts do it, but in a
+# single --with-config=all pass against this build's kernel ($(LINUX_DIR)).
+#
+# Licence note: OpenZFS is CDDL; loading it taints the (GPL) kernel. Fine for
+# your own builds, which is why OpenWrt itself does not ship it.
+#
+include $(TOPDIR)/rules.mk
+include $(INCLUDE_DIR)/kernel.mk
+
+PKG_NAME:=openzfs
+PKG_VERSION:=2.4.4
+PKG_RELEASE:=1
+
+PKG_SOURCE:=zfs-$(PKG_VERSION).tar.gz
+PKG_SOURCE_URL:=https://github.com/openzfs/zfs/releases/download/zfs-$(PKG_VERSION)
+PKG_HASH:=2a3c70d55a37cc71618a95a60e81ad66530201eb118d37741dc92efcf848c8b1
+PKG_BUILD_DIR:=$(KERNEL_BUILD_DIR)/zfs-$(PKG_VERSION)
+
+PKG_LICENSE:=CDDL-1.0
+PKG_LICENSE_FILES:=LICENSE NOTICE
+
+PKG_BUILD_PARALLEL:=1
+PKG_INSTALL:=1
+
+include $(INCLUDE_DIR)/package.mk
+
+# OpenZFS 2.4.4 supports Linux 4.18 - 7.2 (META). 64-bit only in practice.
+ZFS_ARCH_DEPENDS:=@(x86_64||aarch64)
+
+define KernelPackage/zfs
+  SUBMENU:=Filesystems
+  TITLE:=OpenZFS kernel modules (spl, zfs)
+  URL:=https://openzfs.org
+  DEPENDS:=$(ZFS_ARCH_DEPENDS) +kmod-lib-zlib-deflate +kmod-lib-zlib-inflate
+  FILES:= \
+	$(PKG_BUILD_DIR)/module/spl.ko \
+	$(PKG_BUILD_DIR)/module/zfs.ko
+  AUTOLOAD:=$(call AutoLoad,40,spl zfs)
+endef
+
+define KernelPackage/zfs/description
+ OpenZFS kernel modules. Built against this exact kernel; reinstall from the
+ same build after every kernel change (vermagic).
+ Limit the ARC on small machines, e.g. in /etc/modules.d/40-zfs:
+   zfs zfs_arc_max=536870912
+endef
+
+define Package/zfs/Default
+  SECTION:=utils
+  CATEGORY:=Utilities
+  SUBMENU:=Filesystem
+  URL:=https://openzfs.org
+endef
+
+define Package/zfs
+  $(call Package/zfs/Default)
+  TITLE:=OpenZFS userspace tools (zfs, zpool, mount.zfs)
+  DEPENDS:=$(ZFS_ARCH_DEPENDS) +kmod-zfs +libtirpc +libuuid +libblkid \
+	+libudev-zero +zlib +libopenssl +libpthread +librt
+endef
+
+define Package/zfs/description
+ zfs and zpool commands, mount.zfs and the libzfs libraries. The init script
+ imports all pools found and mounts their datasets at boot.
+endef
+
+define Package/zfs/conffiles
+/etc/hostid
+endef
+
+define Package/zfs-zdb
+  $(call Package/zfs/Default)
+  TITLE:=OpenZFS debugging tools (zdb, zhack, zinject)
+  DEPENDS:=+zfs
+endef
+
+define Package/zfs-zdb/description
+ zdb, zhack and zinject plus libzpool, for inspecting and repairing pools.
+endef
+
+# --with-config=all: kernel modules and userspace in one configure/build.
+# KERNEL_* are OpenZFS's own variables for cross-building the modules
+# (config/kernel.m4, module/Makefile.in).
+CONFIGURE_ARGS += \
+	--with-config=all \
+	--with-linux="$(LINUX_DIR)" \
+	--with-linux-obj="$(LINUX_DIR)" \
+	--with-tirpc \
+	--with-mounthelperdir=/sbin \
+	--with-udevdir=/lib/udev \
+	--with-dracutdir=/usr/lib/dracut \
+	--disable-pyzfs \
+	--disable-systemd \
+	--disable-sysvinit \
+	--disable-pam \
+	--disable-nls \
+	--disable-static \
+	KERNEL_CROSS_COMPILE="$(KERNEL_CROSS)" \
+	KERNEL_ARCH="$(LINUX_KARCH)"
+
+# Userspace only: SUBDIRS=include leaves out module/, so "make install" does
+# not run modules_install or a host depmod. The .ko files are packaged
+# straight from the build dir by KernelPackage/zfs.
+define Build/Install
+	$(MAKE) -C $(PKG_BUILD_DIR) \
+		DESTDIR="$(PKG_INSTALL_DIR)" SUBDIRS=include install
+endef
+
+define Package/zfs/install
+	$(INSTALL_DIR) $(1)/usr/sbin $(1)/sbin $(1)/usr/lib
+	$(INSTALL_BIN) \
+		$(PKG_INSTALL_DIR)/usr/sbin/zfs \
+		$(PKG_INSTALL_DIR)/usr/sbin/zpool \
+		$(PKG_INSTALL_DIR)/usr/sbin/zgenhostid \
+		$(PKG_INSTALL_DIR)/usr/sbin/zstream \
+		$(1)/usr/sbin/
+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/sbin/mount.zfs $(1)/sbin/
+	$(CP) \
+		$(PKG_INSTALL_DIR)/usr/lib/libnvpair.so* \
+		$(PKG_INSTALL_DIR)/usr/lib/libuutil.so* \
+		$(PKG_INSTALL_DIR)/usr/lib/libzfs.so* \
+		$(PKG_INSTALL_DIR)/usr/lib/libzfs_core.so* \
+		$(PKG_INSTALL_DIR)/usr/lib/libzfsbootenv.so* \
+		$(1)/usr/lib/
+	$(INSTALL_DIR) $(1)/etc/init.d $(1)/etc/uci-defaults $(1)/lib/upgrade/keep.d
+	$(INSTALL_BIN) ./files/zfs.init $(1)/etc/init.d/zfs
+	$(INSTALL_BIN) ./files/zfs.defaults $(1)/etc/uci-defaults/90-zfs-hostid
+	$(INSTALL_DATA) ./files/zfs.keep $(1)/lib/upgrade/keep.d/zfs
+endef
+
+define Package/zfs-zdb/install
+	$(INSTALL_DIR) $(1)/usr/sbin $(1)/usr/lib
+	$(INSTALL_BIN) \
+		$(PKG_INSTALL_DIR)/usr/sbin/zdb \
+		$(PKG_INSTALL_DIR)/usr/sbin/zhack \
+		$(PKG_INSTALL_DIR)/usr/sbin/zinject \
+		$(1)/usr/sbin/
+	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libzpool.so* $(1)/usr/lib/
+endef
+
+$(eval $(call KernelPackage,zfs))
+$(eval $(call BuildPackage,zfs))
+$(eval $(call BuildPackage,zfs-zdb))

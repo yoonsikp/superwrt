@@ -1,0 +1,90 @@
+# Packages for the ImageBuilder (image.sh -p). One per line, '#' comments.
+# Added on top of the target's default packages; dependencies are pulled in
+# automatically. Prefix with '-' to remove a default package, e.g.:
+#   -ppp-mod-pppoe
+
+# Custom module (local feed)
+kmod-hid-multitouch-custom
+
+# Wi-Fi
+kmod-ath9k
+kmod-ath9k-htc
+kmod-mt7921u
+kmod-rtw88-8723du
+wpad-mesh-wolfssl
+
+# Mobile modem (LTE/5G)
+kmod-wwan
+kmod-usb-serial-option
+luci-proto-mbim
+luci-proto-qmi
+picocom
+
+# USB Ethernet
+kmod-usb-net-asix
+
+# Sound
+kmod-ac97
+kmod-sound-hda-intel
+kmod-sound-hda-codec-hdmi
+kmod-usb-audio
+alsa-utils
+
+# Touch / input
+kmod-hid-generic
+kmod-i2c-hid-acpi
+kmod-i2c-designware-platform
+kmod-intel-lpss-acpi
+kmod-intel-lpss-pci
+kmod-input-uinput
+libinput
+
+# Containers (LXC)
+luci-app-lxc
+lxc-execute
+lxc-ls
+lxc-start
+lxc-stop
+kmod-veth
+kmod-macvlan
+kmod-ikconfig
+
+# Yggdrasil mesh
+luci-proto-yggdrasil
+
+# IPv6 / 464XLAT
+464xlat
+
+# Diagnostics (ss and similar tools)
+kmod-inet-diag
+kmod-netlink-diag
+kmod-packet-diag
+kmod-unix-diag
+
+# iptables compatibility
+kmod-ipt-checksum
+
+# Disks / filesystems
+kmod-fs-ext4
+kmod-fs-exfat
+block-mount
+blkid
+lsblk
+parted
+
+# Boot
+grub2
+grub2-efi
+
+# Web UI
+luci
+
+# Command-line tools
+htop
+nano
+tcpdump
+iperf3
+ethtool
+usbutils
+pv
+coreutils-stty
