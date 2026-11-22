@@ -134,17 +134,17 @@ or menu:
 - `/etc/inittab`: `tty1::respawn:/usr/libexec/desktop-session.sh` (set by
   `/etc/uci-defaults/95-desktop-session` on first boot and after each
   sysupgrade).
-- The session turns kernel messages off on the console, clears the screen,
-  hides the cursor, starts the container (`CONTAINER`, default `jellyfin`)
-  if needed and runs `/root/sway.sh` in it via `lxc-attach`.
-- The whole session runs under `vtguard` (local feed,
-  `feed/utils/vtguard`): VT switching locked and the console keyboard off
-  (`K_OFF`) from the start, so the screen stays black and deaf until the
-  desktop is up. sway never takes over the VT from inside a container, so
-  without this every key typed in sway would also reach the console, and
-  Ctrl+C, Ctrl+Alt+Fn and Ctrl+Alt+Del would act on it. sway still gets all
-  keys (it reads evdev directly).
-- If sway exits or crashes, procd runs the session again: a fresh desktop.
+- The session turns kernel messages off on the console, clears the screen
+  and hides the cursor, then holds the console under `vtguard` (local
+  feed, `feed/utils/vtguard`) for as long as the system runs: VT switching
+  locked and the console keyboard off (`K_OFF`). The screen stays black and
+  deaf. sway never takes over the VT from inside a container, so without
+  this every key typed in sway would also reach the console, and Ctrl+C,
+  Ctrl+Alt+Fn and Ctrl+Alt+Del would act on it. sway still gets all keys
+  (it reads evdev directly).
+- The container starts its own desktop; the session doesn't start or
+  attach to it. Something has to start the container at boot (e.g. the
+  `lxc-auto` package and `/etc/config/lxc-auto`).
 
 Admin access: SSH, or edit the kernel command line in GRUB (e.g.
 `init=/bin/sh`). Serial/`hvc0` consoles keep `login.sh`, which asks for the
