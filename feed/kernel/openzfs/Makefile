@@ -72,12 +72,13 @@ endef
 
 define Package/zfs-zdb
   $(call Package/zfs/Default)
-  TITLE:=OpenZFS debugging tools (zdb, zhack, zinject)
+  TITLE:=OpenZFS debugging tools (zdb, zhack, zinject, zstream)
   DEPENDS:=+zfs
 endef
 
 define Package/zfs-zdb/description
- zdb, zhack and zinject plus libzpool, for inspecting and repairing pools.
+ zdb, zhack and zinject for inspecting and repairing pools, zstream for
+ inspecting and rewriting send streams, plus libzpool which they all use.
 endef
 
 # --with-config=all: kernel modules and userspace in one configure/build.
@@ -102,6 +103,7 @@ CONFIGURE_ARGS += \
 	--disable-pam \
 	--disable-nls \
 	--disable-static \
+	--without-libunwind \
 	KERNEL_CC="$(KERNEL_CC)" \
 	KERNEL_CROSS_COMPILE="$(KERNEL_CROSS)" \
 	KERNEL_ARCH="$(LINUX_KARCH)"
@@ -120,7 +122,6 @@ define Package/zfs/install
 		$(PKG_INSTALL_DIR)/usr/sbin/zfs \
 		$(PKG_INSTALL_DIR)/usr/sbin/zpool \
 		$(PKG_INSTALL_DIR)/usr/sbin/zgenhostid \
-		$(PKG_INSTALL_DIR)/usr/sbin/zstream \
 		$(1)/usr/sbin/
 	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/sbin/mount.zfs $(1)/sbin/
 	$(CP) \
@@ -142,6 +143,7 @@ define Package/zfs-zdb/install
 		$(PKG_INSTALL_DIR)/usr/sbin/zdb \
 		$(PKG_INSTALL_DIR)/usr/sbin/zhack \
 		$(PKG_INSTALL_DIR)/usr/sbin/zinject \
+		$(PKG_INSTALL_DIR)/usr/sbin/zstream \
 		$(1)/usr/sbin/
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/libzpool.so* $(1)/usr/lib/
 endef

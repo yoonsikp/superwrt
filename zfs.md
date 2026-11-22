@@ -10,8 +10,8 @@ ZFS is split like Alpine's `zfs` + `zfs-lts`, but built in one
 | Package    | Runs in   | Contents                                              |
 |------------|-----------|-------------------------------------------------------|
 | `kmod-zfs` | kernel    | `spl.ko` (Solaris Porting Layer), `zfs.ko` (the filesystem, ARC, pools) |
-| `zfs`      | userspace | `zfs`, `zpool`, `mount.zfs`, `zgenhostid`, `zstream`, libzfs libraries, init script |
-| `zfs-zdb`  | userspace | `zdb`, `zhack`, `zinject` + `libzpool` (debug/repair) |
+| `zfs`      | userspace | `zfs`, `zpool`, `mount.zfs`, `zgenhostid`, libzfs libraries, init script |
+| `zfs-zdb`  | userspace | `zdb`, `zhack`, `zinject`, `zstream` + `libzpool` (debug/repair, send streams) |
 
 ```
  zpool / zfs / mount.zfs          (userspace, libzfs)
