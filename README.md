@@ -142,10 +142,20 @@ the desktop exits. Needs busybox `chvt` (`CONFIG_BUSYBOX_CONFIG_CHVT=y` in
 `diffconfig`). `/etc/uci-defaults/95-console-menu` points tty1 in
 `/etc/inittab` at the menu on first boot and after each sysupgrade.
 
-`files/etc/sysctl.d/90-sysrq.conf` disables the magic SysRq key
-(`kernel.sysrq = 0`), which the kernel otherwise acts on from any keyboard
-(e.g. Alt+SysRq+B reboots). It's a config file, applied on every boot by
-`/etc/init.d/sysctl`, not a one-time script.
+### Boot-time console hardening (`diffconfig`)
+
+- `# CONFIG_KERNEL_MAGIC_SYSRQ is not set`: SysRq is compiled out of the
+  kernel. A `kernel.sysrq = 0` sysctl only takes effect at S11, so SysRq
+  (e.g. Alt+SysRq+B) would still work during early boot.
+- `CONFIG_TARGET_PREINIT_DISABLE_FAILSAFE=y`: no failsafe mode. Otherwise
+  preinit offers "press [f] + enter" (a root shell without password) on
+  every boot, and GRUB's "OpenWrt (failsafe)" entry does the same via
+  `failsafe=true`; with this set, preinit ignores both. Recovery is then by
+  reflashing, not failsafe.
+- Still open: GRUB lets anyone at the console edit the kernel command line
+  (e.g. `init=/bin/sh`). Closing that means a signed UKI booted directly by
+  EFI with the command line built in, plus a firmware password / boot
+  order lock against booting other media.
 
 For installs and `sysupgrade`, use
 `*-squashfs-combined-efi.img.gz`. Settings in `/etc/config` survive an
