@@ -12,7 +12,7 @@ making images from a package list.
 | `packages.txt` | packages for `image.sh` (on top of the target defaults) |
 | `feed/` | local package feed: `hid-multitouch-custom`, `openzfs` |
 | `firstboot/` | first-boot (uci-defaults) scripts for `image.sh -f` |
-| `files/` | files overlay for `image.sh -F files`: the tty1 console menu |
+| `files/` | files overlay for `image.sh -F files`: the tty1 desktop session |
 | `lxc/` | scripts for the GUI container (`udev-seat.sh`) and notes |
 | `kernel-config` | optional extra kernel symbols (`CONFIG_FOO=y` lines) |
 | `patches/` | optional patches applied to the OpenWrt tree |
@@ -125,25 +125,32 @@ servers; other packages come from the official 25.12 repositories. Run it on
 the same kind of host that ran `build.sh` (the ImageBuilder carries that
 host's tools).
 
-### Console menu (`files/`)
+### Desktop session on the console (`files/`)
 
-`./image.sh -F files ...` adds a menu on the local console (tty1) in place
-of OpenWrt's default, which gives a root shell without a password:
+`./image.sh -F files ...` replaces OpenWrt's tty1 login (which gives a root
+shell without a password) with a desktop session. There is no local shell
+or menu:
 
-1. **root shell**: `login root`, asks for the root password. Set one with
-   `passwd`; with an empty password `login` lets anyone in.
-2. **desktop**: starts the container (`CONTAINER`, default `jellyfin`) if
-   needed and runs `/root/sway.sh` in it via `lxc-attach`.
+- `/etc/inittab`: `tty1::respawn:/usr/libexec/desktop-session.sh` (set by
+  `/etc/uci-defaults/95-desktop-session` on first boot and after each
+  sysupgrade).
+- The session turns kernel messages off on the console, clears the screen,
+  hides the cursor, starts the container (`CONTAINER`, default `jellyfin`)
+  if needed and runs `/root/sway.sh` in it via `lxc-attach`.
+- The whole session runs under `vtguard` (local feed,
+  `feed/utils/vtguard`): VT switching locked and the console keyboard off
+  (`K_OFF`) from the start, so the screen stays black and deaf until the
+  desktop is up. sway never takes over the VT from inside a container, so
+  without this every key typed in sway would also reach the console, and
+  Ctrl+C, Ctrl+Alt+Fn and Ctrl+Alt+Del would act on it. sway still gets all
+  keys (it reads evdev directly).
+- If sway exits or crashes, procd runs the session again: a fresh desktop.
 
-While the desktop runs, `vtguard` (local feed, `feed/utils/vtguard`) locks
-VT switching and turns the console keyboard off (`K_OFF`). sway never takes
-over the VT from inside a container, so without this every key typed in
-sway would also be typed into the console, and Ctrl+C, Ctrl+Alt+Fn and
-Ctrl+Alt+Del would act on it. sway still gets all keys (it reads evdev
-directly). Afterwards the console is restored and queued input discarded.
-`vtguard` is in `packages.txt`; it comes from your build, like the kmods.
-`/etc/uci-defaults/95-console-menu` points tty1 in `/etc/inittab` at the
-menu on first boot and after each sysupgrade.
+Admin access: SSH, or edit the kernel command line in GRUB (e.g.
+`init=/bin/sh`). Serial/`hvc0` consoles keep `login.sh`, which asks for the
+root password (`ttylogin=1`, also set by `95-desktop-session`). Set one
+with `passwd`. `vtguard` is in `packages.txt`; it comes from your build,
+like the kmods.
 
 Only `base-files`, `libc`, the kernel, your kmods and the local feed come
 from your build; other packages (busybox included) come from the official

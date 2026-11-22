@@ -1,0 +1,12 @@
+#!/bin/sh
+# tty1: no login shell. Run the desktop session instead (black screen,
+# console keyboard off, desktop restarted whenever it exits). The default
+# login.sh would give a root shell without a password.
+# Runs on first boot and after sysupgrade.
+sed -i 's|^tty1::.*|tty1::respawn:/usr/libexec/desktop-session.sh|' /etc/inittab
+
+# Backup: consoles that still use login.sh (serial ttyS0, hvc0) ask for
+# the root password.
+uci -q set system.@system[0].ttylogin=1
+uci -q commit system
+exit 0
