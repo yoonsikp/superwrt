@@ -83,6 +83,11 @@ endef
 # --with-config=all: kernel modules and userspace in one configure/build.
 # KERNEL_* are OpenZFS's own variables for cross-building the modules
 # (config/kernel.m4, module/Makefile.in).
+# KERNEL_CC must be set: without it OpenZFS runs its kernel-compiler checks
+# (-Winfinite-recursion, -Wno-format-zero-length, -fno-ipa-sra) with the
+# host's plain "gcc" and the target CFLAGS. On an ARM build host that check
+# fails, the matching #pragma in module/lua/ldo.c is left out, and gcc 14
+# then stops with -Werror=infinite-recursion.
 CONFIGURE_ARGS += \
 	--with-config=all \
 	--with-linux="$(LINUX_DIR)" \
@@ -97,6 +102,7 @@ CONFIGURE_ARGS += \
 	--disable-pam \
 	--disable-nls \
 	--disable-static \
+	KERNEL_CC="$(KERNEL_CC)" \
 	KERNEL_CROSS_COMPILE="$(KERNEL_CROSS)" \
 	KERNEL_ARCH="$(LINUX_KARCH)"
 
