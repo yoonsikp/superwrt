@@ -104,8 +104,6 @@ fi
 chmod 666 /dev/dri/renderD128
 chmod 666 /dev/net/tun
 
-lxc-start jellyfin
-
 EOF
 
 exit 0
