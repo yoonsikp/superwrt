@@ -3,6 +3,8 @@
 # (which runs /etc/rc.local), so kmods, fstab mounts and the network are up.
 # The container boots its own GUI. The console is held by desktop-session.
 #   /etc/init.d/desktop start|stop|restart|enable|disable
+# Disabled by default: run 'enable' once. The enable state is kept across
+# sysupgrade (/lib/upgrade/keep.d/desktop).
 
 START=99
 STOP=10                               # stop it early on shutdown

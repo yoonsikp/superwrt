@@ -147,9 +147,10 @@ or menu:
 - `/etc/init.d/desktop` starts the desktop container (`CONTAINER`, default
   `jellyfin`) at `START=99`: after S95 `done` (which runs `/etc/rc.local`),
   so kmods, `fstab` mounts and the network are up. The container boots its
-  own GUI. It's enabled in the image (`files/etc/rc.d/S99desktop`,
-  `K10desktop`); manage it with `/etc/init.d/desktop
-  start|stop|restart|enable|disable`.
+  own GUI. **Disabled by default**: turn on autostart once with
+  `/etc/init.d/desktop enable` (also `start|stop|restart|disable`). The
+  enable state survives sysupgrade (`/lib/upgrade/keep.d/desktop` keeps the
+  `/etc/rc.d` links).
 
 Admin access: SSH, or edit the kernel command line in GRUB (e.g.
 `init=/bin/sh`). Serial/`hvc0` consoles keep `login.sh`, which asks for the

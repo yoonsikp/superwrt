@@ -1,0 +1,3 @@
+# Keep the enable state of /etc/init.d/desktop across sysupgrade
+/etc/rc.d/S99desktop
+/etc/rc.d/K10desktop
