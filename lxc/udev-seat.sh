@@ -86,8 +86,17 @@ done
 for card in "$SYS"/class/drm/card[0-9]*; do
 	# cardN only; skip connectors like card0-HDMI-A-1
 	[[ $(basename "$card") =~ ^card[0-9]+$ ]] && [ -e "$card/dev" ] || continue
-	pci=$(basename "$(readlink -f "$card/device")" | tr ':.' '__')
-	entry "c$(cat "$card/dev")" "seat master-of-seat uaccess" \
-		ID_SEAT=seat0 ID_FOR_SEAT=drm-pci-$pci
-	echo "drm    $(basename "$card") (pci $pci)"
+	# ID_FOR_SEAT is "drm-" + udev's path tag "<bus>-<device>", e.g.
+	# pci-0000_00_02_0 or platform-fde60000_gpu (non [A-Za-z0-9-] -> _).
+	# Only used for multi-seat; left out if the GPU has no bus (virtual).
+	dev=$(readlink -f "$card/device")
+	bus=$(basename "$(readlink -f "$dev/subsystem" 2>/dev/null)")
+	props=(ID_SEAT=seat0)
+	if [ -n "$bus" ] && [ -e "$card/device" ]; then
+		tag=$(echo "$bus-$(basename "$dev")" | sed 's/[^A-Za-z0-9-]\{1,\}/_/g; s/^_//; s/_$//')
+		props+=(ID_FOR_SEAT=drm-$tag)
+	fi
+	entry "c$(cat "$card/dev")" "seat master-of-seat uaccess" "${props[@]}"
+	echo "drm    $(basename "$card") (${tag:-no bus})"
+	unset tag
 done
