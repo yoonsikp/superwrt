@@ -142,6 +142,11 @@ the desktop exits. Needs busybox `chvt` (`CONFIG_BUSYBOX_CONFIG_CHVT=y` in
 `diffconfig`). `/etc/uci-defaults/95-console-menu` points tty1 in
 `/etc/inittab` at the menu on first boot and after each sysupgrade.
 
+`files/etc/sysctl.d/90-sysrq.conf` disables the magic SysRq key
+(`kernel.sysrq = 0`), which the kernel otherwise acts on from any keyboard
+(e.g. Alt+SysRq+B reboots). It's a config file, applied on every boot by
+`/etc/init.d/sysctl`, not a one-time script.
+
 For installs and `sysupgrade`, use
 `*-squashfs-combined-efi.img.gz`. Settings in `/etc/config` survive an
 upgrade; packages added later with `apk add` don't, so keep everything in
