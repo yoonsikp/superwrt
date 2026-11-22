@@ -17,6 +17,7 @@ making images from a package list.
 | `kernel-config` | optional extra kernel symbols (`CONFIG_FOO=y` lines) |
 | `patches/` | optional patches applied to the OpenWrt tree |
 | `zfs.md` | how the OpenZFS packages fit together |
+| `TODO.md` | open items |
 
 ## build.sh
 
