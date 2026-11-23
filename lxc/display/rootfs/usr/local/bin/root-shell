@@ -1,17 +1,17 @@
 #!/bin/sh
 # Ctrl+Alt+0: switch to workspace SYSTEM and open the host's root login
-# there (unless one is already open). The host runs /bin/login for each
-# connection to /run/display/login.sock (/etc/init.d/display-login).
+# there, unless one is already open (then just focus it). The terminal runs
+# root-login, which connects to the host's /bin/login.
 # Only trusted windows can be on SYSTEM: tagged windows are assigned to
 # their own workspaces (and closed if they land on SYSTEM).
 
 swaymsg -q workspace SYSTEM
 
-open=$(swaymsg -t get_tree | jq '[.. | objects
-	| select(.type? == "workspace" and .name == "SYSTEM")
-	| .. | objects | select(.pid? != null)] | length')
-[ "${open:-0}" -gt 0 ] && exit 0
+# A window already on SYSTEM: focus it, done
+swaymsg -q '[workspace="^SYSTEM$"] focus' 2>/dev/null && exit 0
 
-exec foot -a superwrt-root -T "OpenWrt root shell" sh -c '
-	socat -,raw,echo=0 UNIX-CONNECT:/run/display/login.sock ||
-		{ echo "host login not available (display-login not running?)"; sleep 5; }'
+# Launch through sway *after* switching: sway puts a new window on the
+# workspace that was focused when it started the command. Launching foot
+# directly from this script would put it on the workspace focused when
+# Ctrl+Alt+0 was pressed (e.g. desktop1).
+exec swaymsg -q exec 'foot -a superwrt-root -T "OpenWrt root shell" /usr/local/bin/root-login'

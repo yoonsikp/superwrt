@@ -1,0 +1,6 @@
+#!/bin/sh
+# Run inside the Ctrl+Alt+0 terminal: connect to the host's login bridge
+# (/etc/init.d/display-login on the host runs /bin/login per connection).
+socat -,raw,echo=0 UNIX-CONNECT:/run/display/login.sock && exit 0
+echo "host login not available (is /etc/init.d/display-login running?)"
+sleep 5
