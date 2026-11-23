@@ -45,13 +45,13 @@ OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  rootfs /rom/usr/s
    desktop0 runs it from `/rom/...`, which nothing can write to. A
    sysupgrade updates it with the rest of the system.
 
-3. **On the box:**
+3. **On the box:** nothing to do. The ImageBuilder enables every init
+   script in the image, so `desktop` and `display-login` start at boot.
+   Without rebooting: `/etc/init.d/desktop start`.
 
-   ```sh
-   /etc/init.d/desktop enable && /etc/init.d/desktop start
-   ```
-
-   Disabled by default; the enable state survives sysupgrade.
+   `/etc/init.d/desktop disable` stops it starting at boot, but only until
+   the next sysupgrade: the enable links are part of the image, and
+   sysupgrade doesn't keep their removal.
 
 `/etc/init.d/desktop start`: creates `/run/display/desktop1…6`, starts the
 login bridge, links `/etc/superwrt/desktop0.lxc` to
