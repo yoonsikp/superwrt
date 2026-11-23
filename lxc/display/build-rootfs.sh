@@ -23,7 +23,8 @@ ALPINE=${ALPINE:-3.23}
 MIRROR=${MIRROR:-https://dl-cdn.alpinelinux.org/alpine}
 EXTRA_CA=${EXTRA_CA:-}
 ARCH=x86_64
-PACKAGES="sway seatd foot mesa-dri-gallium libinput font-dejavu socat jq tini"
+# bash: udev-seat.sh is a bash script (Alpine only has busybox sh)
+PACKAGES="sway seatd foot mesa-dri-gallium libinput font-dejavu socat jq tini bash"
 BUILD_DEPS="build-base wayland-dev wayland-protocols pkgconf"
 
 HERE=$(cd "$(dirname "$0")" && pwd)
