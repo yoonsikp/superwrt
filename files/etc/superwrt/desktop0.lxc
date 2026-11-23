@@ -27,17 +27,38 @@ lxc.mount.entry = /run/display run/display none bind,create=dir 0 0
 # Local sway settings, editable on the host, read-only here
 lxc.mount.entry = /etc/superwrt/sway.conf etc/sway/local.conf none bind,ro,optional 0 0
 
-# GPU (display + render) and input; nothing else
+# Devices: GPU (display + render) and input, plus the basics; nothing else.
+#
+# The cgroup2 device controller decides which device files processes in
+# the container may open, by type and major:minor ("c" = character device,
+# "*" = any minor; "rwm" = read, write, mknod). It is enforced by the
+# kernel, even for root here, and whatever device files exist: first deny
+# everything, then allow the list below. Which device files *exist* inside
+# is separate: LXC's autodev /dev (the basics) plus the bind mounts at the
+# end of this file.
 lxc.cgroup2.devices.deny = a
+# /dev/null, /dev/zero, /dev/full: needed by nearly every program
 lxc.cgroup2.devices.allow = c 1:3 rwm
 lxc.cgroup2.devices.allow = c 1:5 rwm
 lxc.cgroup2.devices.allow = c 1:7 rwm
+# /dev/random, /dev/urandom: random numbers
 lxc.cgroup2.devices.allow = c 1:8 rwm
 lxc.cgroup2.devices.allow = c 1:9 rwm
+# /dev/tty: a process's own controlling terminal (password prompts, pagers).
+# Part of the usual LXC baseline; nothing in desktop0 is known to need it.
+# Might need to be removed: try without it, and keep it out if the
+# Ctrl+Alt+0 root shell and sway still work.
 lxc.cgroup2.devices.allow = c 5:0 rwm
+# /dev/ptmx and /dev/pts/*: pseudo-terminals (foot, the container console)
 lxc.cgroup2.devices.allow = c 5:2 rwm
 lxc.cgroup2.devices.allow = c 136:* rwm
+# /dev/dri/*: the GPU, card0 (display, DRM/KMS) and renderD128 (rendering)
 lxc.cgroup2.devices.allow = c 226:* rwm
+# /dev/input/*: all input devices. Which ones the compositor *uses* is
+# decided by udev-seat.sh (built-in devices only); in a privileged
+# container that is a usage policy, not an access limit (lxc/ideas.md).
 lxc.cgroup2.devices.allow = c 13:* rwm
+# Make the host's GPU and input device files appear inside (optional: the
+# container still starts without them)
 lxc.mount.entry = /dev/dri dev/dri none bind,optional,create=dir 0 0
 lxc.mount.entry = /dev/input dev/input none bind,optional,create=dir 0 0
