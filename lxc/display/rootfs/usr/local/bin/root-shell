@@ -19,10 +19,19 @@ swaymsg -q '[workspace="^SYSTEM$"] focus' 2>/dev/null && exit 0
 # lands there even if another workspace is focused by the time it appears.
 swaymsg -q exec 'foot -a superwrt-root -T "OpenWrt root shell" /usr/local/bin/root-login'
 
-# Keep the lock until the window exists (at most 2 s)
+# Keep the lock until the window exists (at most 2 s). Only an untagged
+# window counts (sandbox_engine null): a desktop can name its own window
+# superwrt-root, but can't remove its tag. In sway's tree each window lists
+# app_id before sandbox_engine.
+login_open() {
+	swaymsg -t get_tree | awk '
+		/"app_id":/ { a = ($2 == "\"superwrt-root\",") }
+		/"sandbox_engine":/ { if (a && $2 == "null,") f = 1; a = 0 }
+		END { exit !f }'
+}
 i=0
 while [ $i -lt 20 ]; do
-	swaymsg -t get_tree | grep -q '"app_id": "superwrt-root"' && exit 0
+	login_open && exit 0
 	sleep 0.1
 	i=$((i + 1))
 done
