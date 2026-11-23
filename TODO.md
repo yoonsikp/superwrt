@@ -22,7 +22,8 @@
 - [ ] Unprivileged container: see `lxc/ideas.md`.
 - [ ] One trusted compositor in a minimal display container; app containers
       only get a Wayland socket (security-context, no GPU master/input):
-      see `lxc/compositor.md`.
+      see `lxc/compositor.md`. Tagging tested (sway 1.11 + `secctx`, 20/20);
+      LXC wiring, nested desktops and permissions still to do.
 
 ## Build
 
