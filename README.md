@@ -132,9 +132,12 @@ host's tools).
 shell without a password) with a desktop session. There is no local shell
 or menu:
 
-- `/etc/inittab`: `tty1::respawn:/usr/libexec/desktop-session.sh` (set by
-  `/etc/uci-defaults/95-desktop-session` on first boot and after each
-  sysupgrade).
+- `/etc/inittab` (shipped in the overlay, so procd reads it on the first
+  boot; a first-boot script can't do this, procd reads inittab before the
+  boot scripts run): `tty1::respawn:/usr/libexec/desktop-session.sh`, and
+  `ttyS0`/`hvc0` on `/bin/login`, which always asks for the root password.
+  `/etc/uci-defaults/95-desktop-session` fixes the `tty1` line on boxes
+  whose old inittab was kept by sysupgrade (from the next boot).
 - The session turns kernel messages off on the console, clears the screen
   and hides the cursor, then holds the console under `vtguard` (local
   feed, `feed/utils/vtguard`) for as long as the system runs: VT switching
@@ -153,10 +156,9 @@ or menu:
   enable state survives sysupgrade (`/lib/upgrade/keep.d/desktop` keeps the
   `/etc/rc.d` links).
 
-Admin access: SSH, or edit the kernel command line in GRUB (e.g.
-`init=/bin/sh`). Serial/`hvc0` consoles keep `login.sh`, which asks for the
-root password (`ttylogin=1`, also set by `95-desktop-session`). Set one
-with `passwd`. `vtguard` is in `packages.txt`; it comes from your build,
+Admin access: SSH, the serial console (password), or the kernel command
+line in GRUB (e.g. `init=/bin/sh`). Set a root password with `passwd`: with
+an empty one `login` lets anyone in. `vtguard` is in `packages.txt`; it comes from your build,
 like the kmods.
 
 Only `base-files`, `libc`, the kernel, your kmods and the local feed come

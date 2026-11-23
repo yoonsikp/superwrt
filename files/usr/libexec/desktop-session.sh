@@ -12,4 +12,8 @@ dmesg -n 1                            # kernel messages off this console
 printf '\033[2J\033[H\033[?25l'       # clear screen, hide cursor
 echo 0 > /sys/class/graphics/fbcon/cursor_blink 2>/dev/null
 
+command -v vtguard >/dev/null || {
+	logger -t desktop-session "vtguard not installed: console NOT locked"
+	exec sleep 2147483647             # don't respawn in a loop
+}
 exec vtguard sh -c 'while :; do sleep 3600; done' </dev/null >/dev/null 2>&1

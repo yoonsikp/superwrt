@@ -1,12 +1,11 @@
 #!/bin/sh
-# tty1: no login shell. Run the desktop session instead (black screen,
-# console keyboard off, desktop restarted whenever it exits). The default
-# login.sh would give a root shell without a password.
-# Runs on first boot and after sysupgrade.
+# The image ships /etc/inittab with tty1 running the desktop session and
+# serial/hvc0 on /bin/login (always asks for the password). procd reads
+# /etc/inittab before this runs, so this is only a backup for boxes whose
+# old /etc/inittab was kept by sysupgrade; it takes effect on the next boot.
 sed -i 's|^tty1::.*|tty1::respawn:/usr/libexec/desktop-session.sh|' /etc/inittab
 
-# Backup: consoles that still use login.sh (serial ttyS0, hvc0) ask for
-# the root password.
+# Consoles that still use login.sh ask for the root password.
 uci -q set system.@system[0].ttylogin=1
 uci -q commit system
 exit 0
