@@ -185,7 +185,7 @@ In a chroot on x86_64 (headless sway, pixman; no LXC, GPU or real input):
 | `root-shell` | one "OpenWrt root shell" window on `SYSTEM` (untagged), not duplicated; connected to a stand-in login bridge |
 | secctx (20 fresh sockets) | 20/20 work (way-secure 0.2.0: 1/20) |
 | secctx stopped / sway exits | socket removed, new clients refused, existing window keeps running / secctx exits |
-| `image.sh -F files -F <desktop0> -r 1024`, as a non-root user | overlays copied as non-root user; image build still running at this commit |
+| `image.sh -F files -F <desktop0> -r 1024`, as a non-root user (official 25.12.6 ImageBuilder) | builds; squashfs-combined-efi 105 MB; desktop0 at `/usr/share/superwrt/desktop0`, host files in place, all root-owned with permissions kept |
 
 Not tested: LXC on OpenWrt (read-only rootfs from `/rom`, mounts, cgroup
 device rules), real GPU and input, the host login bridge with `/bin/login`,
