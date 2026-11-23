@@ -17,7 +17,7 @@ OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  rootfs /rom/usr/s
   tty1: vtguard (console locked)      │    seatd + sway + secctx; card0, renderD128, /dev/input
   display-login: /bin/login on        │    /run/display (all slots + login.sock)
   /run/display/login.sock             │
-                                      ├─ desktop1  /run/display/desktop1/wayland-0 (tagged), renderD128 opt.
+                                      ├─ desktop1  /run/display/desktop1 at /mnt/wayland (tagged socket), renderD128 opt.
                                       └─ …desktop6
 ```
 
@@ -98,17 +98,43 @@ optionally the render node, and no `card0`, `/dev/input`, `/dev/tty*` or
 seatd:
 
 ```
-lxc.mount.entry = /run/display/desktop1 run/display/desktop1 none bind,create=dir 0 0
+lxc.mount.entry = /run/display/desktop1 mnt/wayland none bind,create=dir 0 0
 lxc.cgroup2.devices.allow = c 226:128 rwm
 lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0
 ```
 
+- **Mount it at `/mnt/wayland`, not under `/run`:** systemd (Debian and
+  most others) mounts a fresh tmpfs on `/run` at boot, which hides a bind
+  mount below it. The host side stays `/run/display/desktopN` (tmpfs,
+  emptied at boot, not on `/srv`).
+- **No `c 226:0` (`card0`) allow line:** without it root in the desktop
+  can't `mknod` the display device and fight desktop0 for the screen.
+- **No seatd:** with `WAYLAND_DISPLAY` set, wlroots uses its Wayland
+  backend and opens no display or input devices (Debian's sway needs the
+  `libseat1` library installed, not the daemon).
+
 Inside, start the session as a Wayland client of desktop0, e.g. nested
-sway:
+sway, as a systemd user service with lingering (that provides
+`XDG_RUNTIME_DIR` and a session bus, so PipeWire/PulseAudio work too):
 
 ```sh
-WAYLAND_DISPLAY=/run/display/desktop1/wayland-0 sway
+loginctl enable-linger USER
+# ~USER/.config/systemd/user/desktop-session.service:
+#   [Service]
+#   Environment=WAYLAND_DISPLAY=/mnt/wayland/wayland-0
+#   ExecStart=/usr/bin/sway
+#   Restart=always
+#   RestartSec=2
+#   [Install]
+#   WantedBy=default.target
+sudo -u USER XDG_RUNTIME_DIR=/run/user/$(id -u USER) systemctl --user enable --now desktop-session
 ```
+
+`Restart=always` waits for desktop0's socket at boot and reconnects when
+desktop0 restarts (the whole slot directory is mounted, so a new socket
+shows up). For a single app, `cage -- APP` instead of sway. Without access
+to `renderD128` (its owner/group numbers come from the host), set
+`WLR_RENDERER=pixman`.
 
 wlroots compositors (sway, labwc) and KDE's KWin run nested; GNOME's
 nested mode is the least reliable. The whole session is one window on
@@ -191,9 +217,16 @@ In a chroot on x86_64 (headless sway, pixman; no LXC, GPU or real input):
 | secctx stopped / sway exits | socket removed, new clients refused, existing window keeps running / secctx exits |
 | `image.sh -F files -F <desktop0> -r 1024`, as a non-root user (official 25.12.6 ImageBuilder) | builds; squashfs-combined-efi 105 MB; desktop0 at `/usr/share/superwrt/desktop0`, host files in place, all root-owned with permissions kept |
 
-Not tested: LXC on OpenWrt (read-only rootfs from `/rom`, mounts, cgroup
-device rules), real GPU and input, the host login bridge with `/bin/login`,
-nested desktops.
+On the box (OpenWrt 25.12.6, LXC, real GPU and input): desktop0 runs from
+`/rom`, keys and mouse work, Ctrl+Alt+0 gives the host's `/bin/login`;
+desktop1 (Debian trixie, no seatd, socket at `/mnt/wayland`) shows its
+nested sway on Ctrl+Alt+1. Found there: `secctx` not on PATH (LXC starts
+init with busybox's default PATH, without `/usr/local/bin`; fixed in
+`display-init`) and systemd hiding a bind mount under `/run` (hence
+`/mnt/wayland`).
+
+Not tested: the cgroup device rules in detail, the GPU in a desktop
+(`renderD128` permissions), other distributions as desktops.
 
 ## Open points
 

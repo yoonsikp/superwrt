@@ -3,6 +3,11 @@
 # devices, seatd without VTs, then sway as user "display", restarted if it
 # exits. Logs: /run/seatd.log, /run/sway.log (tmpfs).
 
+# LXC starts init without /usr/local in PATH (busybox's default is
+# /sbin:/usr/sbin:/bin:/usr/bin); sway and its scripts need secctx from
+# /usr/local/bin. su keeps it.
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
 /usr/local/bin/udev-seat.sh >/run/udev-seat.log 2>&1 ||
 	echo "udev-seat.sh failed, see /run/udev-seat.log"
 

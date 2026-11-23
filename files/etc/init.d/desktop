@@ -8,8 +8,8 @@
 #   3. every desktop1..desktop6 that exists, once desktop0's sockets are up
 # The console (tty1) is held separately by desktop-session.
 #   /etc/init.d/desktop start|stop|restart|enable|disable
-# Disabled by default: run 'enable' once. The enable state is kept across
-# sysupgrade (/lib/upgrade/keep.d/desktop).
+# Enabled by the image build (the ImageBuilder enables every init script);
+# a 'disable' lasts until the next sysupgrade.
 
 START=99
 STOP=10                               # stop early on shutdown
