@@ -44,4 +44,10 @@ for_window [sandbox_instance_id="^desktop6$"] mark --add desktop6
 for_window [sandbox_engine=".+" workspace="^SYSTEM$"] kill
 no_focus [sandbox_engine=".+"]
 
+# The root login (root-shell) always opens on SYSTEM, even if you switch
+# away before its window appears. After the desktop assigns: sway uses the
+# first matching assign, so a desktop window claiming this app id still
+# goes to its own workspace (and would be closed on SYSTEM anyway).
+assign [app_id="^superwrt-root$"] workspace SYSTEM
+
 workspace desktop1

@@ -69,7 +69,7 @@ does the reverse.
 | `…/usr/local/sbin/display-init` | desktop0's PID 1 (under `tini`): `udev-seat.sh`, seatd (`SEATD_VTBOUND=0`), sway as `display`; restarts sway |
 | `…/etc/sway/config` | built-in sway config: keys, slot sockets, tag rules |
 | `…/usr/local/bin/slot-socket` | one `secctx` per slot, restarted if it exits, stops with sway |
-| `…/usr/local/bin/root-shell` | Ctrl+Alt+0: switch to `SYSTEM`, focus the root shell there or start one (via `swaymsg exec`, so it opens on `SYSTEM`) |
+| `…/usr/local/bin/root-shell` | Ctrl+Alt+0: switch to `SYSTEM`, focus the root shell there or start one (app id `superwrt-root`, assigned to `SYSTEM`); one start at a time (`flock`) |
 | `…/usr/local/bin/root-login` | runs in that terminal: `socat` to the host's login bridge |
 | `lxc/display/secctx.c` | creates a tagged socket (see below) |
 | `lxc/udev-seat.sh` | fake udev database (built-in devices only), copied into desktop0 |
@@ -184,6 +184,9 @@ In a chroot on x86_64 (headless sway, pixman; no LXC, GPU or real input):
 | `slot-socket` | killed `secctx` restarted within 2 s; all of them end when sway exits |
 | Tagged window via `desktop2` | on workspace `desktop2`, fullscreen, mark `desktop2`, not focused |
 | `root-shell`, run through sway's `exec` like the key binding | from `desktop1`: opens on `SYSTEM` (untagged); pressed again, or after Ctrl+Alt+1: focuses the same window, no duplicate; connected to a stand-in login bridge |
+| Ctrl+Alt+0 pressed 2× and 3× quickly | one login (previous version: two) |
+| Login window appears after switching to `desktop1` | still opens on `SYSTEM` (without the assign: on `desktop1`) |
+| Tagged window (via `desktop2`) with app id `superwrt-root` | stays on `desktop2` |
 | secctx (20 fresh sockets) | 20/20 work (way-secure 0.2.0: 1/20) |
 | secctx stopped / sway exits | socket removed, new clients refused, existing window keeps running / secctx exits |
 | `image.sh -F files -F <desktop0> -r 1024`, as a non-root user (official 25.12.6 ImageBuilder) | builds; squashfs-combined-efi 105 MB; desktop0 at `/usr/share/superwrt/desktop0`, host files in place, all root-owned with permissions kept |
