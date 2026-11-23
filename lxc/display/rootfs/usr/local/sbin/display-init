@@ -1,0 +1,27 @@
+#!/bin/sh
+# desktop0's init (PID 1 under tini): fake udev database for the built-in
+# devices, seatd without VTs, then sway as user "display", restarted if it
+# exits. Logs: /run/seatd.log, /run/sway.log (tmpfs).
+
+/usr/local/bin/udev-seat.sh >/run/udev-seat.log 2>&1 ||
+	echo "udev-seat.sh failed, see /run/udev-seat.log"
+
+# Slot directories come from the host (/run/display, bind-mounted); the
+# compositor's user creates the sockets in them.
+for d in /run/display/desktop[1-6]; do
+	[ -d "$d" ] && chown display:display "$d" && chmod 755 "$d"
+done
+
+SEATD_VTBOUND=0 seatd -g seat >/run/seatd.log 2>&1 &
+i=0
+while [ ! -S /run/seatd.sock ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
+
+install -d -o display -g display -m 700 /run/user/1000
+
+while :; do
+	su -s /bin/sh display -c '
+		export XDG_RUNTIME_DIR=/run/user/1000 LIBSEAT_BACKEND=seatd
+		exec sway' >>/run/sway.log 2>&1
+	echo "$(date) sway exited ($?), restarting" >>/run/sway.log
+	sleep 2
+done

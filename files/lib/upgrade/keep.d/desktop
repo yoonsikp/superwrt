@@ -1,3 +1,5 @@
 # Keep the enable state of /etc/init.d/desktop across sysupgrade
 /etc/rc.d/S99desktop
 /etc/rc.d/K10desktop
+# Local sway settings for desktop0
+/etc/superwrt/sway.conf

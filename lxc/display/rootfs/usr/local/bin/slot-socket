@@ -1,0 +1,23 @@
+#!/bin/sh
+# slot-socket N...: run by sway. For each slot N, keep a tagged Wayland
+# socket at /run/display/desktopN/wayland-0 (secctx, tags desktopN) for as
+# long as sway runs; restart secctx if it exits.
+# Sockets are world-connectable (umask 0): each /run/display/desktopN is
+# mounted only into its own container, which is the access control.
+
+compositor="$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
+
+for n in "$@"; do
+	(
+		umask 0
+		dir=/run/display/desktop$n
+		while [ -S "$compositor" ]; do
+			if [ -d "$dir" ]; then
+				secctx -e org.superwrt.lxc -a "desktop$n" -i "desktop$n" \
+					"$dir/wayland-0" >/dev/null
+			fi
+			sleep 2
+		done
+	) &
+done
+wait

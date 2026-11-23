@@ -1,29 +1,33 @@
 # TODO
 
-## Boot / console hardening
+## Boot / console hardening (README: "Console and boot")
 
-- [ ] Add `sysctl.kernel.ctrl-alt-del=0` to the kernel command line
-      (`CONFIG_GRUB_BOOTOPTS` in `diffconfig`, later the UKI's built-in
-      cmdline). Until `vtguard` locks the console, Ctrl+Alt+Del does an
-      immediate hard reboot (kernel default `C_A_D = 1`; procd doesn't change
-      it). With `0` the kernel sends SIGINT to procd instead, which does a
-      clean reboot.
+- [ ] `sysctl.kernel.ctrl-alt-del=0` on the kernel command line
+      (`CONFIG_GRUB_BOOTOPTS`, later the UKI's built-in cmdline). Until
+      `vtguard` locks tty1, Ctrl+Alt+Del is an immediate hard reboot (kernel
+      default `C_A_D = 1`, procd doesn't change it); with `0` the kernel
+      signals procd, which reboots cleanly.
 - [ ] Signed UKI booted directly by EFI, command line built in: closes GRUB
-      command-line editing (`init=/bin/sh`), currently the admin path and the
+      command-line editing (`init=/bin/sh`), today the admin path and the
       open door.
-- [ ] Firmware password and locked boot order (no booting other media).
-- [ ] Optional: `quiet` in the kernel command line to hide the early boot log.
-- [ ] Optional: Ctrl+Alt+Del as a secure attention key that restarts the
-      desktop (watch physical, non-virtual keyboards; see chat notes).
+- [ ] Firmware password and locked boot order.
+- [ ] Optional: `quiet` on the kernel command line.
 
-## Container
+## Display (`lxc/compositor.md`)
 
-- [ ] Run everything in the container as non-root users.
-- [ ] Unprivileged container: see `lxc/ideas.md`.
-- [ ] One trusted compositor in a minimal display container; app containers
-      only get a Wayland socket (security-context, no GPU master/input):
-      see `lxc/compositor.md`. Tagging tested (sway 1.11 + `secctx`, 20/20);
-      LXC wiring, nested desktops and permissions still to do.
+- [ ] First boot with desktop0 on real hardware: read-only rootfs from
+      `/rom`, mounts, device rules, seatd/sway on the GPU, input via
+      `udev-seat.sh`.
+- [ ] Host login bridge (Ctrl+Alt+0) with the real `/bin/login`.
+- [ ] Move the current GUI container to `desktop1` (only its slot directory
+      + render node) with a nested session; check socket permissions.
+- [ ] Unprivileged desktops, then decide on desktop0 (`lxc/ideas.md`).
+- [ ] Run everything in the desktops as non-root users.
+
+## Audio
+
+- [ ] USB hotplug: host `/etc/hotplug.d/sound/` script loading the new card
+      into the desktop's PulseAudio + `module-switch-on-connect`.
 
 ## Build
 

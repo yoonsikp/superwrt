@@ -1,0 +1,136 @@
+#!/bin/sh
+# Build the root filesystem of desktop0, the trusted compositor container:
+# Alpine Linux (x86_64) with sway, seatd, foot, Mesa and secctx.
+#
+#   sudo lxc/display/build-rootfs.sh OUTDIR
+#
+# Result: OUTDIR/usr/share/superwrt/desktop0/, an overlay for image.sh:
+#   image.sh -F files -F OUTDIR -r 1024 ... ~/openwrt
+# The container runs it read-only from /rom/usr/share/superwrt/desktop0.
+#
+# Needs root (it runs Alpine's apk in a chroot) and an x86_64 build host,
+# or qemu-user with binfmt for x86_64 on other hosts (e.g. aarch64:
+# apt install qemu-user-static binfmt-support).
+#
+# Environment:
+#   ALPINE=3.23      Alpine release (sway >= 1.11 is needed: 3.23 or newer)
+#   MIRROR=...       Alpine mirror (default dl-cdn.alpinelinux.org)
+#   EXTRA_CA=FILE    extra CA certificates trusted during the build only
+#                    (e.g. a TLS-inspecting proxy); not left in the image
+set -eu
+
+ALPINE=${ALPINE:-3.23}
+MIRROR=${MIRROR:-https://dl-cdn.alpinelinux.org/alpine}
+EXTRA_CA=${EXTRA_CA:-}
+ARCH=x86_64
+PACKAGES="sway seatd foot mesa-dri-gallium libinput font-dejavu socat jq tini"
+BUILD_DEPS="build-base wayland-dev wayland-protocols pkgconf"
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+die() { echo "error: $*" >&2; exit 1; }
+log() { echo "==> $*"; }
+
+[ $# -eq 1 ] || die "usage: $0 OUTDIR"
+[ "$(id -u)" = 0 ] || die "must run as root (chroot)"
+OUT=$(mkdir -p "$1" && cd "$1" && pwd)
+ROOT=$OUT/usr/share/superwrt/desktop0
+[ ! -e "$ROOT" ] || die "$ROOT exists; remove it first"
+
+if [ "$(uname -m)" != "$ARCH" ] && [ ! -e /proc/sys/fs/binfmt_misc/qemu-x86_64 ]; then
+	die "not an x86_64 host and no qemu-x86_64 binfmt handler (install qemu-user-static)"
+fi
+for t in tar sha256sum chroot; do command -v $t >/dev/null || die "$t not found"; done
+if command -v curl >/dev/null; then fetch() { curl -fsSL -o "$2" "$1"; }
+elif command -v wget >/dev/null; then fetch() { wget -q -O "$2" "$1"; }
+else die "need curl or wget"; fi
+
+WORK=$(mktemp -d)
+cleanup() {
+	for m in tmp dev proc; do
+		mountpoint -q "$ROOT/$m" 2>/dev/null && umount -R "$ROOT/$m"
+	done
+	rm -rf "$WORK"
+}
+trap cleanup EXIT INT TERM
+
+# 1. Alpine minirootfs, checked against the release's published checksum
+log "Alpine $ALPINE $ARCH minirootfs"
+REL=$MIRROR/v$ALPINE/releases/$ARCH
+fetch "$REL/latest-releases.yaml" "$WORK/releases.yaml"
+set -- $(awk '
+	/flavor:/ { f = $2 }
+	f == "alpine-minirootfs" && /file:/ { file = $2 }
+	f == "alpine-minirootfs" && /sha256:/ { print file, $2; exit }' "$WORK/releases.yaml")
+[ $# -eq 2 ] || die "no minirootfs in $REL/latest-releases.yaml"
+fetch "$REL/$1" "$WORK/$1"
+echo "$2  $WORK/$1" | sha256sum -c - >/dev/null || die "checksum mismatch for $1"
+mkdir -p "$ROOT"
+tar -xzf "$WORK/$1" -C "$ROOT"
+log "extracted $1"
+
+# 2. chroot environment (network and CAs only for the build)
+cp /etc/resolv.conf "$ROOT/etc/resolv.conf"
+CA_FILES="etc/ssl/certs/ca-certificates.crt etc/apk/ca.pem"
+if [ -n "$EXTRA_CA" ]; then
+	for f in $CA_FILES; do
+		[ -f "$ROOT/$f" ] && cp -p "$ROOT/$f" "$WORK/$(echo "$f" | tr / _)"
+		cat "$EXTRA_CA" >> "$ROOT/$f"
+	done
+fi
+mount -t proc proc "$ROOT/proc"
+mount --rbind /dev "$ROOT/dev"
+mount -t tmpfs tmpfs "$ROOT/tmp"
+run() { chroot "$ROOT" /bin/sh -c "$*"; }
+
+# 3. Packages
+log "installing: $PACKAGES"
+run "apk update -q && apk add -q --no-cache $PACKAGES"
+run 'sway --version'
+
+# 4. secctx (built here, build tools removed again)
+log "building secctx"
+mkdir -p "$ROOT/tmp/secctx"
+cp "$HERE/secctx.c" "$HERE/Makefile" "$ROOT/tmp/secctx/"
+run "apk add -q --no-cache --virtual .secctx-build $BUILD_DEPS &&
+	make -s -C /tmp/secctx install PREFIX=/usr/local &&
+	apk del -q .secctx-build"
+
+# 5. User, groups, container files
+log "user and files"
+run 'getent group seat >/dev/null || addgroup -S seat
+	adduser -D -u 1000 -s /sbin/nologin display
+	for g in seat video input; do addgroup display $g; done'
+cp -R "$HERE/rootfs/." "$ROOT/"
+cp "$HERE/../udev-seat.sh" "$ROOT/usr/local/bin/udev-seat.sh"
+chmod 755 "$ROOT/usr/local/bin/"* "$ROOT/usr/local/sbin/"*
+chmod 644 "$ROOT/etc/sway/config" "$ROOT/etc/sway/local.conf"
+
+# 6. Clean up build-only state, record what's inside
+if [ -n "$EXTRA_CA" ]; then
+	for f in $CA_FILES; do
+		saved=$WORK/$(echo "$f" | tr / _)
+		if [ -f "$saved" ]; then cp -p "$saved" "$ROOT/$f"; else rm -f "$ROOT/$f"; fi
+	done
+fi
+rm -f "$ROOT/etc/resolv.conf"
+rm -rf "$ROOT/var/cache/apk/"* "$ROOT/root/.ash_history"
+{
+	echo "# desktop0 root filesystem, built $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+	echo "# Alpine $(cat "$ROOT/etc/alpine-release") $ARCH, $(run 'sway --version')"
+	awk '/^P:/ { p = substr($0, 3) } /^V:/ { print p "-" substr($0, 3) }' \
+		"$ROOT/lib/apk/db/installed" | sort
+} > "$ROOT/etc/superwrt-desktop0.packages"
+cleanup
+trap - EXIT INT TERM
+
+# OpenWrt packs its squashfs with -root-owned: in the image every file
+# belongs to root and only the permission bits count. Give the output to
+# the user who ran sudo, so image.sh (as that user) can read all of it,
+# including root-only files like /etc/shadow.
+if [ -n "${SUDO_UID:-}" ]; then
+	chown -R "$SUDO_UID:${SUDO_GID:-$SUDO_UID}" "$OUT"
+	log "output owned by uid $SUDO_UID (for image.sh)"
+fi
+
+log "done: $ROOT ($(du -sh "$ROOT" | cut -f1))"
+echo "    image.sh -F <repo>/files -F $OUT -r 1024 ... <openwrt-dir>"

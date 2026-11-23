@@ -12,12 +12,29 @@ making images from a package list.
 | `packages.txt` | packages for `image.sh` (on top of the target defaults) |
 | `feed/` | local package feed: `hid-multitouch-custom`, `openzfs` |
 | `firstboot/` | first-boot (uci-defaults) scripts for `image.sh -f` |
-| `files/` | files overlay for `image.sh -F files`: the tty1 desktop session |
-| `lxc/` | scripts for the GUI container (`udev-seat.sh`) and notes |
+| `files/` | host overlay for `image.sh -F files`: console session, desktop init, desktop0's LXC config |
+| `lxc/` | display: `desktop0` compositor ([`lxc/compositor.md`](lxc/compositor.md)), `udev-seat.sh`, unprivileged ideas |
 | `kernel-config` | optional extra kernel symbols (`CONFIG_FOO=y` lines) |
 | `patches/` | optional patches applied to the OpenWrt tree |
 | `zfs.md` | how the OpenZFS packages fit together |
 | `TODO.md` | open items |
+
+## Disk layout
+
+x86 `squashfs-combined-efi` image:
+
+```
+disk
+├── p1  boot     ext4, ~16 MB: GRUB + kernel
+└── p2  rootfs   size: image.sh -r (1024+ with desktop0)
+     ├── squashfs       the image, read-only, mounted at /rom
+     └── rootfs_data    rest of p2, created on first boot: /overlay
+/ = overlayfs: /rom + /overlay (your changes; sysupgrade keeps listed files)
+```
+
+Other disks (e.g. one mounted on `/srv` for LXC containers) are yours.
+desktop0's root filesystem is part of the squashfs
+(`/usr/share/superwrt/desktop0`) and is used from `/rom`.
 
 ## build.sh
 
@@ -106,13 +123,14 @@ much larger `build_dir/`. Switch it back on to save disk.
 ```sh
 ./image.sh [options] <openwrt-dir>
 ./image.sh -n lab -f firstboot/example.sh -r 1024 ~/openwrt
+./image.sh -F files -F ~/desktop0-out -r 1024 ~/openwrt   # with desktop0
 ```
 
 | Option | |
 |---|---|
 | `-p FILE` | package list (default `packages.txt`) |
 | `-f FILE` | first-boot script → `/etc/uci-defaults/99-<name>` |
-| `-F DIR` | extra files to put in the image |
+| `-F DIR` | extra files to put in the image; repeatable, applied in order (later ones win) |
 | `-n NAME` | variant name: output in `<openwrt-dir>/ib-work/images/NAME/`, name in file names |
 | `-r MB` | rootfs partition size (keep it the same across upgrades) |
 | `-P NAME` | profile (default `generic`) |
@@ -120,55 +138,37 @@ much larger `build_dir/`. Switch it back on to save disk.
 | `-o DIR` | work dir (default `<openwrt-dir>/ib-work`, so this repo is only read) |
 | `-x` | force re-extracting the ImageBuilder (automatic when the archive is newer than the extracted copy) |
 
-It copies this build's kmods and the local feed's packages into the
-ImageBuilder, because a custom kernel's kmods aren't on the official
-servers; other packages come from the official 25.12 repositories. Run it on
-the same kind of host that ran `build.sh` (the ImageBuilder carries that
-host's tools).
+From your build come `base-files`, `libc`, the kernel, the kmods (copied
+into the ImageBuilder: a custom kernel's kmods aren't on the official
+servers) and the local feed; everything else (busybox included) comes from
+the official 25.12 repositories. So changing a regular package's build
+options in `diffconfig` doesn't affect images: ship your own package in
+`feed/` instead. Run `image.sh` on the same kind of host that ran
+`build.sh` (the ImageBuilder carries that host's tools).
 
-### Desktop session on the console (`files/`)
+## Console and boot (`files/`, `diffconfig`)
 
-`./image.sh -F files ...` replaces OpenWrt's tty1 login (which gives a root
-shell without a password) with a desktop session. There is no local shell
-or menu:
+### tty1: no shell
 
-- `/etc/inittab` (shipped in the overlay, so procd reads it on the first
-  boot; a first-boot script can't do this, procd reads inittab before the
-  boot scripts run): `tty1::respawn:/usr/libexec/desktop-session.sh`, and
-  `ttyS0`/`hvc0` on `/bin/login`, which always asks for the root password.
-  `/etc/uci-defaults/95-desktop-session` fixes the `tty1` line on boxes
-  whose old inittab was kept by sysupgrade (from the next boot).
-- The session clears the screen and hides the cursor, then holds the
-  console under `vtguard` (local
-  feed, `feed/utils/vtguard`) for as long as the system runs: VT switching
-  locked and the console keyboard off (`K_OFF`). The screen stays black and
-  deaf. sway never takes over the VT from inside a container, so without
-  this every key typed in sway would also reach the console, and Ctrl+C,
-  Ctrl+Alt+Fn and Ctrl+Alt+Del would act on it. sway still gets all keys
-  (it reads evdev directly). Kernel messages still appear on the console
-  (loglevel unchanged). `vtguard` logs to syslog (`logread -e vtguard`):
-  the lock, errors, and when it ends.
-- procd starts `respawn` entries before the boot scripts, so the console
-  is locked from the start of boot.
-- `/etc/init.d/desktop` starts the desktop container (`CONTAINER`, default
-  `jellyfin`) at `START=99`: after S95 `done` (which runs `/etc/rc.local`),
-  so kmods, `fstab` mounts and the network are up. The container boots its
-  own GUI. **Disabled by default**: turn on autostart once with
-  `/etc/init.d/desktop enable` (also `start|stop|restart|disable`). The
-  enable state survives sysupgrade (`/lib/upgrade/keep.d/desktop` keeps the
-  `/etc/rc.d` links).
+`files/etc/inittab` (shipped in the image, so procd reads it on the first
+boot; procd reads inittab before any boot script runs) puts
+`tty1::respawn:/usr/libexec/desktop-session.sh` in place of OpenWrt's
+`login.sh` (a root shell without password), and `/bin/login` (always asks
+for the password) on `ttyS0`/`hvc0`. `95-desktop-session` fixes the `tty1`
+line on boxes whose old inittab was kept by sysupgrade.
 
-Admin access: SSH, the serial console (password), or the kernel command
-line in GRUB (e.g. `init=/bin/sh`). Set a root password with `passwd`: with
-an empty one `login` lets anyone in. `vtguard` is in `packages.txt`; it comes from your build,
-like the kmods.
+The session clears the screen and holds tty1 under `vtguard` (local feed)
+for as long as the system runs: VT switching locked, console keyboard off
+(`K_OFF`). sway in a container never takes over the VT, so without this
+keys typed in sway would also reach the console, and Ctrl+C, Ctrl+Alt+Fn,
+Ctrl+Alt+Del would act on it. Kernel messages still show. `respawn`
+entries start before the boot scripts, so tty1 is locked from early boot.
+`logread -e vtguard` shows the lock and errors.
 
-Only `base-files`, `libc`, the kernel, your kmods and the local feed come
-from your build; other packages (busybox included) come from the official
-repositories. So changing a regular package's build options in `diffconfig`
-does not affect images; ship your own package in `feed/` instead.
+The desktops (`/etc/init.d/desktop`, desktop0, Ctrl+Alt+0…6):
+[`lxc/compositor.md`](lxc/compositor.md).
 
-### Boot-time console hardening (`diffconfig`)
+### Boot hardening (`diffconfig`)
 
 - `# CONFIG_KERNEL_MAGIC_SYSRQ is not set`: SysRq is compiled out of the
   kernel. A `kernel.sysrq = 0` sysctl only takes effect at S11, so SysRq
@@ -183,7 +183,15 @@ does not affect images; ship your own package in `feed/` instead.
   EFI with the command line built in, plus a firmware password / boot
   order lock against booting other media.
 
-For installs and `sysupgrade`, use
-`*-squashfs-combined-efi.img.gz`. Settings in `/etc/config` survive an
-upgrade; packages added later with `apk add` don't, so keep everything in
-`packages.txt`.
+### Admin access
+
+SSH, the serial console, Ctrl+Alt+0 in desktop0 (all ask for the root
+password; set one with `passwd`, an empty one lets anyone in), or the
+kernel command line in GRUB (`init=/bin/sh`), until that's closed.
+
+## Install and upgrade
+
+Use `*-squashfs-combined-efi.img.gz` for installs and `sysupgrade`. Keep
+`-r` the same across upgrades. Settings in `/etc/config` and files on the
+keep lists survive an upgrade; packages added later with `apk add` don't,
+so keep everything in `packages.txt`.

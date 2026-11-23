@@ -1,0 +1,17 @@
+#!/bin/sh
+# Ctrl+Alt+0: switch to workspace SYSTEM and open the host's root login
+# there (unless one is already open). The host runs /bin/login for each
+# connection to /run/display/login.sock (/etc/init.d/display-login).
+# Only trusted windows can be on SYSTEM: tagged windows are assigned to
+# their own workspaces (and closed if they land on SYSTEM).
+
+swaymsg -q workspace SYSTEM
+
+open=$(swaymsg -t get_tree | jq '[.. | objects
+	| select(.type? == "workspace" and .name == "SYSTEM")
+	| .. | objects | select(.pid? != null)] | length')
+[ "${open:-0}" -gt 0 ] && exit 0
+
+exec foot -a superwrt-root -T "OpenWrt root shell" sh -c '
+	socat -,raw,echo=0 UNIX-CONNECT:/run/display/login.sock ||
+		{ echo "host login not available (display-login not running?)"; sleep 5; }'

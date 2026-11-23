@@ -1,0 +1,19 @@
+#!/bin/sh /etc/rc.common
+# Host side of Ctrl+Alt+0 in desktop0: /bin/login (password) on a pty for
+# each connection to /run/display/login.sock. Only desktop0 mounts
+# /run/display (desktop containers only get their own slot directory), and
+# the socket belongs to desktop0's compositor user (uid 1000), mode 0600.
+# Started and stopped by /etc/init.d/desktop; not enabled on its own.
+
+USE_PROCD=1
+SOCK=/run/display/login.sock
+
+start_service() {
+	mkdir -p /run/display
+	procd_open_instance
+	procd_set_param command socat \
+		"UNIX-LISTEN:$SOCK,fork,unlink-early,mode=0600,user=1000" \
+		"EXEC:/usr/libexec/superwrt-login,pty,setsid,ctty,stderr,sane"
+	procd_set_param respawn
+	procd_close_instance
+}

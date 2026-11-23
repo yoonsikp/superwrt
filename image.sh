@@ -4,7 +4,8 @@
 # Usage: ./image.sh [options] <openwrt-dir>
 #   -p FILE    package list (default: packages.txt next to this script)
 #   -f FILE    first-boot script, installed as /etc/uci-defaults/99-<name>
-#   -F DIR     extra files to put in the image (overlay, like OpenWrt FILES=)
+#   -F DIR     extra files to put in the image (overlay, like OpenWrt FILES=);
+#              repeatable, applied in order (later ones win)
 #   -n NAME    variant name: outputs go to <out>/images/NAME and image file
 #              names get NAME added (default: default)
 #   -o DIR     work dir (default: <openwrt-dir>/ib-work)
@@ -18,6 +19,7 @@
 #   ./image.sh ./openwrt
 #   ./image.sh -n lab -f firstboot/lab.sh ./openwrt
 #   ./image.sh -n kiosk -p kiosk-packages.txt -f firstboot/kiosk.sh -r 1024 ./openwrt
+#   ./image.sh -F files -F ~/desktop0-out -r 1024 ./openwrt   # with desktop0
 #
 # Run it on the same kind of host that ran build.sh: the ImageBuilder carries
 # that host's tools (a macOS-built ImageBuilder runs on macOS, and so on).
@@ -26,7 +28,7 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 PKG_FILE=$HERE/packages.txt
 FIRSTBOOT=""
-FILES_DIR=""
+FILES_DIRS=()
 NAME=default
 WORK=""
 ARCHIVE=""
@@ -43,7 +45,7 @@ while getopts "p:f:F:n:o:a:P:r:xh" opt; do
 	case $opt in
 		p) PKG_FILE=$OPTARG ;;
 		f) FIRSTBOOT=$OPTARG ;;
-		F) FILES_DIR=$OPTARG ;;
+		F) FILES_DIRS+=("$OPTARG") ;;
 		n) NAME=$OPTARG ;;
 		o) WORK=$OPTARG ;;
 		a) ARCHIVE=$OPTARG; ARCHIVE_GIVEN=1 ;;
@@ -70,7 +72,7 @@ fi
 [[ -z $ROOTFS_MB || $ROOTFS_MB =~ ^[0-9]+$ ]] || die "-r: size in MB, e.g. 1024"
 [[ -f $PKG_FILE ]] || die "package list not found: $PKG_FILE"
 [[ -z $FIRSTBOOT || -f $FIRSTBOOT ]] || die "first-boot script not found: $FIRSTBOOT"
-[[ -z $FILES_DIR || -d $FILES_DIR ]] || die "files dir not found: $FILES_DIR"
+for d in ${FILES_DIRS[@]+"${FILES_DIRS[@]}"}; do [[ -d $d ]] || die "files dir not found: $d"; done
 
 # 1. Find the ImageBuilder archive
 if [[ -z $ARCHIVE ]]; then
@@ -145,11 +147,14 @@ fi
 PACKAGES=$(sed -e 's/#.*//' "$PKG_FILE" | tr -s ' \t\r\n' '   ' | sed -e 's/^ *//;s/ *$//')
 log "packages: $(wc -w <<<"$PACKAGES" | tr -d ' ') from $PKG_FILE"
 
-# 5. Files overlay: -F dir + first-boot script, staged per variant
+# 5. Files overlay: -F dirs (in order) + first-boot script, staged per variant
 STAGE=$WORK/files/$NAME
 rm -rf "$STAGE"
 mkdir -p "$STAGE"
-[[ -n $FILES_DIR ]] && cp -R "$FILES_DIR"/. "$STAGE"/
+for d in ${FILES_DIRS[@]+"${FILES_DIRS[@]}"}; do
+	cp -R "$d"/. "$STAGE"/
+	log "files: $d"
+done
 if [[ -n $FIRSTBOOT ]]; then
 	fb=$(basename "$FIRSTBOOT")
 	fb=${fb%.sh}

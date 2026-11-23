@@ -1,0 +1,6 @@
+#!/bin/sh
+# Run by /etc/init.d/display-login (socat) for each Ctrl+Alt+0 connection
+# from desktop0: a normal password login on a pty. A script because socat's
+# EXEC: splits its command at spaces.
+export TERM=xterm-256color
+exec /bin/login

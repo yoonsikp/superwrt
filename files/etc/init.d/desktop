@@ -1,24 +1,59 @@
 #!/bin/sh /etc/rc.common
-# Start the desktop container at the end of boot: S99, after S95 "done"
-# (which runs /etc/rc.local), so kmods, fstab mounts and the network are up.
-# The container boots its own GUI. The console is held by desktop-session.
+# Desktops, at the end of boot (S99: after S95 "done" / rc.local, so kmods,
+# fstab mounts such as /srv, and the network are up):
+#   1. /run/display/desktop1..6 (slot sockets) and the Ctrl+Alt+0 login
+#      bridge (/etc/init.d/display-login)
+#   2. desktop0, the trusted compositor (LXC config from the image:
+#      /etc/superwrt/desktop0.lxc, linked into the LXC directory)
+#   3. every desktop1..desktop6 that exists, once desktop0's sockets are up
+# The console (tty1) is held separately by desktop-session.
 #   /etc/init.d/desktop start|stop|restart|enable|disable
 # Disabled by default: run 'enable' once. The enable state is kept across
 # sysupgrade (/lib/upgrade/keep.d/desktop).
 
 START=99
-STOP=10                               # stop it early on shutdown
+STOP=10                               # stop early on shutdown
 
-CONTAINER=jellyfin
+SLOTS="1 2 3 4 5 6"
+LXCPATH=$(sed -n 's/^[[:space:]]*lxc\.lxcpath[[:space:]]*=[[:space:]]*//p' \
+	/etc/lxc/lxc.conf 2>/dev/null)
+LXCPATH=${LXCPATH:-/srv/lxc}
 
-running() { lxc-ls --running | grep -qw "$CONTAINER"; }
+running() { lxc-ls --running -1 | grep -qx "$1"; }
+exists() { [ -f "$LXCPATH/$1/config" ]; }
 
 start() {
-	running && return 0
-	lxc-start -n "$CONTAINER" || logger -t desktop "lxc-start $CONTAINER failed"
+	mkdir -p /run/display
+	chmod 755 /run/display
+	for n in $SLOTS; do mkdir -p "/run/display/desktop$n"; done
+	/etc/init.d/display-login start
+
+	mkdir -p "$LXCPATH/desktop0"
+	ln -sf /etc/superwrt/desktop0.lxc "$LXCPATH/desktop0/config"
+	if ! running desktop0 && ! lxc-start -n desktop0; then
+		logger -t desktop "desktop0 (compositor) failed to start"
+		return 1
+	fi
+
+	i=0
+	while [ ! -S /run/display/desktop1/wayland-0 ] && [ $i -lt 30 ]; do
+		sleep 1; i=$((i + 1))
+	done
+	[ -S /run/display/desktop1/wayland-0 ] ||
+		logger -t desktop "desktop0 sockets not up after 30s, starting desktops anyway"
+
+	for n in $SLOTS; do
+		c=desktop$n
+		exists "$c" || continue
+		running "$c" && continue
+		lxc-start -n "$c" || logger -t desktop "$c failed to start"
+	done
 }
 
 stop() {
-	running || return 0
-	lxc-stop -n "$CONTAINER" -t 30 || logger -t desktop "lxc-stop $CONTAINER failed"
+	for n in 6 5 4 3 2 1; do
+		running "desktop$n" && lxc-stop -n "desktop$n" -t 30
+	done
+	running desktop0 && lxc-stop -n desktop0 -t 10
+	/etc/init.d/display-login stop
 }
