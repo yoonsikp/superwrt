@@ -138,14 +138,16 @@ or menu:
   `ttyS0`/`hvc0` on `/bin/login`, which always asks for the root password.
   `/etc/uci-defaults/95-desktop-session` fixes the `tty1` line on boxes
   whose old inittab was kept by sysupgrade (from the next boot).
-- The session turns kernel messages off on the console, clears the screen
-  and hides the cursor, then holds the console under `vtguard` (local
+- The session clears the screen and hides the cursor, then holds the
+  console under `vtguard` (local
   feed, `feed/utils/vtguard`) for as long as the system runs: VT switching
   locked and the console keyboard off (`K_OFF`). The screen stays black and
   deaf. sway never takes over the VT from inside a container, so without
   this every key typed in sway would also reach the console, and Ctrl+C,
   Ctrl+Alt+Fn and Ctrl+Alt+Del would act on it. sway still gets all keys
-  (it reads evdev directly).
+  (it reads evdev directly). Kernel messages still appear on the console
+  (loglevel unchanged). `vtguard` logs to syslog (`logread -e vtguard`):
+  the lock, errors, and when it ends.
 - procd starts `respawn` entries before the boot scripts, so the console
   is locked from the start of boot.
 - `/etc/init.d/desktop` starts the desktop container (`CONTAINER`, default
