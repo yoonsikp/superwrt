@@ -20,6 +20,9 @@
 
 - [ ] Run everything in the container as non-root users.
 - [ ] Unprivileged container: see `lxc/ideas.md`.
+- [ ] One trusted compositor in a minimal display container; app containers
+      only get a Wayland socket (security-context, no GPU master/input):
+      see `lxc/compositor.md`.
 
 ## Build
 
