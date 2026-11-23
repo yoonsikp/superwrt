@@ -47,7 +47,9 @@ else die "need curl or wget"; fi
 WORK=$(mktemp -d)
 cleanup() {
 	for m in tmp dev proc; do
-		mountpoint -q "$ROOT/$m" 2>/dev/null && umount -R "$ROOT/$m"
+		if mountpoint -q "$ROOT/$m" 2>/dev/null; then
+			umount -R "$ROOT/$m" 2>/dev/null || umount -Rl "$ROOT/$m"
+		fi
 	done
 	rm -rf "$WORK"
 }
@@ -79,6 +81,9 @@ if [ -n "$EXTRA_CA" ]; then
 fi
 mount -t proc proc "$ROOT/proc"
 mount --rbind /dev "$ROOT/dev"
+# On systemd hosts mounts are shared: without this, unmounting the chroot's
+# dev/pts later would propagate to the host's own /dev/pts.
+mount --make-rslave "$ROOT/dev"
 mount -t tmpfs tmpfs "$ROOT/tmp"
 run() { chroot "$ROOT" /bin/sh -c "$*"; }
 
