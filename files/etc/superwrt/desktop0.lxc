@@ -14,6 +14,11 @@ lxc.tty.max = 0
 lxc.mount.auto = proc:mixed sys:ro cgroup:mixed
 lxc.cap.drop = sys_module sys_rawio sys_time sys_boot mac_admin mac_override
 
+# Block system calls that are unsafe in privileged containers (loading
+# kernel modules, kexec, open_by_handle_at, ...): OpenWrt LXC's default
+# profile, also used by its common.conf.
+lxc.seccomp.profile = /usr/share/lxc/config/common.seccomp
+
 # No network: the compositor talks to nothing but local sockets
 lxc.net.0.type = empty
 
