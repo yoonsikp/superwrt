@@ -25,6 +25,10 @@ lxc.net.0.type = empty
 # Writable state lives in RAM only
 lxc.mount.entry = tmpfs run tmpfs rw,nosuid,nodev,mode=755 0 0
 lxc.mount.entry = tmpfs tmp tmpfs rw,nosuid,nodev,mode=1777 0 0
+# POSIX shared memory (shm_open): wlroots shares keymaps and the dmabuf
+# format table with clients through it. LXC's autodev /dev has none, and
+# without it sway gets no keymap and crashes on the first key press.
+lxc.mount.entry = tmpfs dev/shm tmpfs rw,nosuid,nodev,noexec,mode=1777,create=dir 0 0
 
 # Desktop slot sockets + host login bridge (/run/display/login.sock)
 lxc.mount.entry = /run/display run/display none bind,create=dir 0 0
