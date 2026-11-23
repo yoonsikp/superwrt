@@ -122,6 +122,7 @@ loginctl enable-linger USER
 # ~USER/.config/systemd/user/desktop-session.service:
 #   [Service]
 #   Environment=WAYLAND_DISPLAY=/mnt/wayland/wayland-0
+#   Environment=XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=sway
 #   ExecStart=/usr/bin/sway
 #   Restart=always
 #   RestartSec=2
@@ -129,6 +130,15 @@ loginctl enable-linger USER
 #   WantedBy=default.target
 sudo -u USER XDG_RUNTIME_DIR=/run/user/$(id -u USER) systemctl --user enable --now desktop-session
 ```
+
+A lingering user service runs without a login session, so nothing sets
+`XDG_SESSION_TYPE` or `XDG_CURRENT_DESKTOP` (a login or display manager
+normally does): set them here. Without `XDG_SESSION_TYPE=wayland`,
+Chromium-based browsers (Brave) pick X11 through Xwayland, with no pinch
+zoom or touchpad gestures (check `brave://gpu`, "Ozone platform"). Keep
+`include /etc/sway/config.d/*` in the desktop's sway config: on Debian it
+passes `WAYLAND_DISPLAY` and these variables on to user services
+(portals: file dialogs, screen sharing).
 
 `Restart=always` waits for desktop0's socket at boot and reconnects when
 desktop0 restarts (the whole slot directory is mounted, so a new socket
