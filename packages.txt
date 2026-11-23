@@ -32,6 +32,13 @@ kmod-sound-hda-intel
 kmod-sound-hda-codec-hdmi
 kmod-usb-audio
 alsa-utils
+# kmod-sound-hda-codec-realtek
+# kmod-sound-hda-codec-conexant
+# kmod-sound-hda-codec-cirrus
+# kmod-sound-hda-codec-idt
+# kmod-sound-hda-codec-analog
+# kmod-sound-hda-codec-ca0132
+# kmod-sound-hda-codec-via
 
 # Touch / input
 kmod-hid-generic
