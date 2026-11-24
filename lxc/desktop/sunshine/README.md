@@ -62,9 +62,16 @@ no `/dev/uinput`: screen capture finds the output, libvirtualhid creates
 the mouse, and sway lists `wlr_virtual_pointer_v1` and
 `wlr_virtual_keyboard_v1` as inputs; web UI on port 47990.
 
-**Not tested:** Sunshine end to end with Moonlight (pairing, streaming,
-input from a client), nested sway in a desktop, relative motion, scroll
-direction.
+Super (Windows key) + Enter through the Wayland keyboard fires a sway
+`Mod4+Return` binding.
+
+**On the box:** that package installed over Sunshine 2025.924 in desktop1
+(Debian trixie, nested sway on desktop0), existing config and pairing
+kept: streaming to Moonlight on iOS with keyboard and mouse input working.
+Cmd+Enter from the iPad didn't trigger `$mod+Return` (cause not found yet:
+the backend handles Super+Enter, so Cmd may not arrive from Moonlight).
+
+**Not tested:** relative motion, scroll direction.
 
 ### Limits
 
@@ -75,6 +82,10 @@ direction.
   work everywhere. Fix (TODO): a temporary keymap with the wanted keysym,
   like `wtype`.
 - **Gamepads** are not covered (they need uhid/uinput in the desktop).
+- **Cmd on iOS:** Moonlight on iOS may not send the Command key (iOS keeps
+  many Cmd shortcuts). Check with `wev` in the desktop (Cmd should show as
+  key 125, `Super_L`); workaround: `key_rightalt_to_key_win = enabled` in
+  `sunshine.conf` (right Option becomes the Windows key).
 
 ## Build Sunshine with the patched libvirtualhid (Debian trixie, inside the desktop)
 
@@ -151,3 +162,23 @@ apt install -y ./build/cpack_artifacts/sunshine_*.deb
   Moonlight. The desktop needs its own network (as desktop1 has: `br-lan`).
 - Sunshine's udev rules and `input` group (for uinput) aren't needed for
   this.
+
+### Installing over an existing Sunshine
+
+- `apt install ./sunshine_*.deb` (a path with `/`, else apt looks for a
+  package of that name) replaces a `sunshine` `.deb` in place; settings and
+  pairing (`~/.config/sunshine`) stay. Newer installed version: add
+  `--allow-downgrades`. Flatpak/AppImage: make sure `/usr/bin/sunshine` is
+  the one started.
+- The package's install script prints errors that don't matter in a
+  container: `modprobe: … uhid not found` (gamepads only), `udevadm not
+  found` (no udev; not needed for Wayland input).
+- It also gives the binary `cap_sys_admin,cap_sys_nice`, which only KMS
+  capture needs (reading the screen from the GPU). With `wlr` capture,
+  remove them, after every Sunshine update: `setcap -r /usr/bin/sunshine`.
+- If the desktop has `/dev/uinput`, Sunshine keeps using it: set
+  `LIBVIRTUALHID_LINUX_INPUT=wayland` (above) or remove uinput from the
+  container. Check after connecting from Moonlight:
+  `swaymsg -t get_inputs | grep identifier` should list
+  `wlr_virtual_pointer_v1` and `wlr_virtual_keyboard_v1`, not Sunshine's
+  uinput devices (`beef:dead`).
