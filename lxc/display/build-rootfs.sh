@@ -17,6 +17,8 @@
 #   MIRROR=...       Alpine mirror (default dl-cdn.alpinelinux.org)
 #   EXTRA_CA=FILE    extra CA certificates trusted during the build only
 #                    (e.g. a TLS-inspecting proxy); not left in the image
+#   SWAY_SOURCE=FILE sway source archive to use instead of downloading it
+#                    (then also SWAY_SHA512=its checksum)
 set -eu
 
 ALPINE=${ALPINE:-3.23}
@@ -26,6 +28,16 @@ ARCH=x86_64
 # bash: udev-seat.sh is a bash script (Alpine only has busybox sh)
 PACKAGES="sway seatd foot mesa-dri-gallium libinput font-dejavu socat tini bash"
 BUILD_DEPS="build-base wayland-dev wayland-protocols pkgconf"
+# sway is rebuilt with sway-sandboxed-placement.patch (see there). Same
+# source and checksum as Alpine's package (aports community/sway, 3.23);
+# the build stops if Alpine's sway is another version (patch not checked).
+SWAY_VERSION=1.11
+SWAY_URL=https://github.com/swaywm/sway/archive/$SWAY_VERSION/sway-$SWAY_VERSION.tar.gz
+SWAY_SHA512=${SWAY_SHA512:-7366b494308b8773e6051a67286e7abe422bb390f58def8df143d6334b949ef4c5df7e8086332053ff57ec65518f5b04f11a2c31bb57a31dd234eda82457aed5}
+SWAY_SOURCE=${SWAY_SOURCE:-}
+# Alpine's makedepends for sway (aports), plus the compiler (abuild adds
+# build-base itself) and patch
+SWAY_BUILD_DEPS="basu-dev cairo-dev eudev-dev gdk-pixbuf-dev json-c-dev libcap-utils libevdev-dev libinput-dev libxkbcommon-dev linux-pam-dev meson ninja pango-dev pcre2-dev wayland-dev wayland-protocols wlroots-dev build-base pkgconf patch"
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 die() { echo "error: $*" >&2; exit 1; }
@@ -101,6 +113,34 @@ run "apk add -q --no-cache --virtual .secctx-build $BUILD_DEPS &&
 	make -s -C /tmp/secctx install PREFIX=/usr/local &&
 	apk del -q .secctx-build"
 
+# 4b. sway, rebuilt with the patch for sandboxed (tagged) clients: they
+# can't move their windows to other workspaces, change fullscreen, or put
+# popups outside their window (sway-sandboxed-placement.patch). Installed
+# over Alpine's binary; build tools removed again.
+log "building sway $SWAY_VERSION with sway-sandboxed-placement.patch"
+installed=$(run "apk info -e sway >/dev/null && apk list -I sway 2>/dev/null" | sed -n 's/^sway-\([0-9.]*\)-r.*/\1/p')
+[ "$installed" = "$SWAY_VERSION" ] ||
+	die "Alpine's sway is '$installed', the patch is for $SWAY_VERSION: check and update it"
+if [ -n "$SWAY_SOURCE" ]; then cp "$SWAY_SOURCE" "$WORK/sway.tar.gz"
+else fetch "$SWAY_URL" "$WORK/sway.tar.gz"; fi
+echo "$SWAY_SHA512  $WORK/sway.tar.gz" | sha512sum -c - >/dev/null || die "checksum mismatch for the sway source"
+mkdir -p "$ROOT/tmp/sway"
+tar -xzf "$WORK/sway.tar.gz" -C "$ROOT/tmp/sway" --strip-components=1
+cp "$HERE/sway-sandboxed-placement.patch" "$ROOT/tmp/sway/"
+# Like Alpine's build: /usr, /etc, sd-bus via basu; only the sway binary is
+# replaced (swaybar, swaynag stay Alpine's). File capability as Alpine sets it.
+run "apk add -q --no-cache --virtual .sway-build $SWAY_BUILD_DEPS &&
+	cd /tmp/sway && patch -s -p1 < sway-sandboxed-placement.patch &&
+	{ meson setup build --prefix=/usr --sysconfdir=/etc -Dbuildtype=release \
+		-Db_lto=false -Dsd-bus-provider=basu -Dswaybar=false -Dswaynag=false \
+		-Dman-pages=disabled -Ddefault-wallpaper=false &&
+	  meson compile -C build sway/sway; } >/tmp/sway-build.log 2>&1 ||
+	{ tail -30 /tmp/sway-build.log; exit 1; }
+	install -m 755 build/sway/sway /usr/bin/sway &&
+	setcap cap_sys_nice+ep /usr/bin/sway &&
+	cd / && apk del -q .sway-build"
+run 'sway --version'
+
 # 5. User, groups, container files
 log "user and files"
 # display: uid/gid 65000, not 1000. In privileged containers uids aren't
@@ -129,6 +169,7 @@ rm -rf "$ROOT/var/cache/apk/"* "$ROOT/root/.ash_history"
 {
 	echo "# desktop0 root filesystem, built $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 	echo "# Alpine $(cat "$ROOT/etc/alpine-release") $ARCH, $(run 'sway --version')"
+	echo "# sway rebuilt from $SWAY_VERSION source with sway-sandboxed-placement.patch"
 	awk '/^P:/ { p = substr($0, 3) } /^V:/ { print p "-" substr($0, 3) }' \
 		"$ROOT/lib/apk/db/installed" | sort
 } > "$ROOT/etc/superwrt-desktop0.packages"

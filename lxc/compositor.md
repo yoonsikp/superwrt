@@ -30,7 +30,10 @@ OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  rootfs /rom/usr/s
    sudo lxc/display/build-rootfs.sh ~/desktop0-out
    ```
 
-   Alpine 3.23 (sway ≥ 1.11 is required for the tag rules), checked
+   Alpine 3.23 (sway ≥ 1.11 is required for the tag rules), sway rebuilt
+   from Alpine's source (same archive and checksum) with
+   `sway-sandboxed-placement.patch`: a few minutes on x86_64, much longer
+   under qemu-user (e.g. on an aarch64 build host). Checked
    against the release checksum; ~294 MB, ~88 MB in the squashfs.
    `/etc/superwrt-desktop0.packages` inside lists every package version.
 
@@ -64,7 +67,8 @@ does the reverse.
 
 | File | Role |
 |---|---|
-| `lxc/display/build-rootfs.sh` | builds desktop0's root filesystem |
+| `lxc/display/build-rootfs.sh` | builds desktop0's root filesystem (rebuilds sway with the patch below) |
+| `lxc/display/sway-sandboxed-placement.patch` | sway 1.11: tagged clients can't move their windows, change fullscreen or put popups outside their window |
 | `lxc/display/rootfs/` | desktop0's own files (copied in by the build) |
 | `…/usr/local/sbin/display-init` | desktop0's PID 1 (under `tini`): `udev-seat.sh`, seatd (`SEATD_VTBOUND=0`), sway as `display`; restarts sway, each time after stopping the old session's processes (everything running as `display`), recreating its runtime folder, and restarting seatd if it died |
 | `…/etc/sway/config` | built-in sway config: keys, slot sockets, tag rules |
@@ -230,10 +234,26 @@ fields in `get_tree`; 1.9 and 1.10 don't.
   (`mark`, set by the compositor), never focused on its own (`no_focus`,
   `focus_on_window_activation urgent`).
 - Only trusted (untagged) windows can be on `SYSTEM`; a tagged window that
-  lands there is closed.
+  appears there is closed.
+- **sway is patched** (`lxc/display/sway-sandboxed-placement.patch`, built
+  by `build-rootfs.sh`): sway's `assign`/`for_window` rules only run when a
+  window appears (and on title, app id or mark changes), and stock sway lets
+  any client request fullscreen *on a named output*, which moved the window
+  to that output's workspace: a desktop could move its window onto SYSTEM
+  (or another desktop's workspace) after appearing, or open on another
+  desktop's workspace past the `assign` rules. For tagged clients the patch
+  ignores fullscreen requests (the config decides) and keeps their popups
+  inside their own window. Found by testing; also still in upstream master
+  (2026-11).
 - A fullscreen desktop can draw a fake login screen: Ctrl+Alt+0 always
   switches to the real one (`bindsym --inhibited`, and tagged clients can't
   inhibit shortcuts). Press it before typing the root password.
+- Ctrl+Alt+0 focuses the login window by its mark (`superwrt-login`, set by
+  sway when it appears on SYSTEM; clients can't set marks), not "whatever is
+  on SYSTEM".
+- Dragging something from a desktop onto the root terminal, or middle-click
+  pasting a desktop's selection there, still pastes it: ordinary clipboard
+  behaviour, don't do that in the root shell.
 
 ## Tested
 
@@ -304,6 +324,20 @@ Without `dac_override` (4 capabilities, under LXC, started under umask
 planted there (file, hidden file, subfolder) are gone after a crash, the
 folder is 700/65000 with only the new sway's files; 6/6 slot sockets, the
 Ctrl+Alt+0 login works.
+
+Window placement by tagged clients (LXC, a test client through a desktop's
+slot socket; Alpine's sway vs the patched one built by `build-rootfs.sh`):
+
+| Case | Alpine's sway | patched |
+|---|---|---|
+| fullscreen request on the output after appearing, user on SYSTEM | window on SYSTEM | stays on its workspace |
+| same request while appearing, user on desktop1 | opens on desktop1 | on its own workspace |
+| leaving fullscreen by itself | leaves | stays fullscreen |
+| popup 300 px left of its window (two tiled windows) | x = -300 | x = 0 (inside) |
+| Ctrl+Alt+0 with a desktop's window put on SYSTEM by other means | genuine login focused (mark) | same |
+
+Also with the patched build: started under umask 077, 6/6 slot sockets,
+crash recovery as before; patched sway builds without warnings.
 
 Real-time priority for sway (`sys_nice` kept, Alpine's file capability left
 on sway; LXC, fresh build): sway starts and holds `cap_sys_nice`. On the

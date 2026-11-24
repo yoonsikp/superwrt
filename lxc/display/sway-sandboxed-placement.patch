@@ -1,0 +1,104 @@
+sway 1.11: sandboxed clients can't place their windows
+
+Clients that connect through a security context (security-context-v1;
+here: every desktop, tagged by desktop0's secctx) could:
+- request fullscreen naming an output, after mapping: sway moved the
+  window to that output's active workspace, e.g. a trusted one (SYSTEM);
+- request the same before mapping: the window opened on that workspace,
+  skipping the assign rules;
+- turn fullscreen on or off themselves (over a bar, or out of the
+  config's fullscreen);
+- place popups anywhere on the output.
+Assign and for_window rules only run on map and title/app_id/mark changes,
+so nothing put the window back. For sandboxed clients sway now ignores
+their fullscreen requests (answering with the unchanged state) and keeps
+their popups inside their own window. Unsandboxed clients are unchanged.
+
+Built by build-rootfs.sh. Base: sway 1.11 (upstream master unchanged in
+these places, 2026-11).
+
+diff --git a/include/sway/tree/view.h b/include/sway/tree/view.h
+index 9f084ee..3d066c5 100644
+--- a/include/sway/tree/view.h
++++ b/include/sway/tree/view.h
+@@ -223,6 +223,12 @@ uint32_t view_get_window_type(struct sway_view *view);
+ 
+ const char *view_get_sandbox_engine(struct sway_view *view);
+ 
++/**
++ * Whether the view's client connected through a security context
++ * (security-context-v1), i.e. is sandboxed. Only valid for mapped views.
++ */
++bool view_is_sandboxed(struct sway_view *view);
++
+ const char *view_get_sandbox_app_id(struct sway_view *view);
+ 
+ const char *view_get_sandbox_instance_id(struct sway_view *view);
+diff --git a/sway/desktop/xdg_shell.c b/sway/desktop/xdg_shell.c
+index 3aed4ec..2ae8114 100644
+--- a/sway/desktop/xdg_shell.c
++++ b/sway/desktop/xdg_shell.c
+@@ -61,6 +61,17 @@ static void popup_unconstrain(struct sway_xdg_popup *popup) {
+ 		.height = output->height,
+ 	};
+ 
++	// Popups of sandboxed clients stay inside their own window, so they
++	// can't draw over anything else on the output (e.g. a bar).
++	if (view_is_sandboxed(view)) {
++		output_toplevel_sx_box = (struct wlr_box){
++			.x = view->geometry.x,
++			.y = view->geometry.y,
++			.width = (int)view->container->pending.content_width,
++			.height = (int)view->container->pending.content_height,
++		};
++	}
++
+ 	wlr_xdg_popup_unconstrain_from_box(wlr_popup, &output_toplevel_sx_box);
+ }
+ 
+@@ -386,6 +397,15 @@ static void handle_request_fullscreen(struct wl_listener *listener, void *data)
+ 		return;
+ 	}
+ 
++	// Sandboxed clients don't control their fullscreen state: a request
++	// naming an output would move the view to that output's workspace,
++	// past the assign rules (and onto any workspace, e.g. a trusted one).
++	// The config decides; answer with the unchanged state.
++	if (view_is_sandboxed(view)) {
++		wlr_xdg_surface_schedule_configure(toplevel->base);
++		return;
++	}
++
+ 	struct sway_container *container = view->container;
+ 	struct wlr_xdg_toplevel_requested *req = &toplevel->requested;
+ 	if (req->fullscreen && req->fullscreen_output && req->fullscreen_output->data) {
+diff --git a/sway/tree/view.c b/sway/tree/view.c
+index 9a5cf06..4bd3b0c 100644
+--- a/sway/tree/view.c
++++ b/sway/tree/view.c
+@@ -166,6 +166,10 @@ static const struct wlr_security_context_v1_state *security_context_from_view(
+ 	return security_context;
+ }
+ 
++bool view_is_sandboxed(struct sway_view *view) {
++	return security_context_from_view(view) != NULL;
++}
++
+ const char *view_get_sandbox_engine(struct sway_view *view) {
+ 	const struct wlr_security_context_v1_state *security_context =
+ 		security_context_from_view(view);
+@@ -757,6 +761,14 @@ void view_map(struct sway_view *view, struct wlr_surface *wlr_surface,
+ 	view_populate_pid(view);
+ 	view->container = container_create(view);
+ 
++	// Sandboxed clients don't choose their workspace: a fullscreen request
++	// naming an output would open the view on that output's workspace and
++	// skip the assign rules. Fullscreen for them is up to the config.
++	if (view_is_sandboxed(view)) {
++		fullscreen = false;
++		fullscreen_output = NULL;
++	}
++
+ 	if (view->ctx == NULL) {
+ 		struct launcher_ctx *ctx = launcher_ctx_find_pid(view->pid);
+ 		if (ctx != NULL) {

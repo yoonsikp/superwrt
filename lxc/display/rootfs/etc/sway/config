@@ -53,5 +53,11 @@ no_focus [sandbox_engine=".+"]
 # first matching assign, so a desktop window claiming this app id still
 # goes to its own workspace (and would be closed on SYSTEM anyway).
 assign [app_id="^superwrt-root$"] workspace SYSTEM
+# The genuine login window gets a mark (set by sway, clients can't set or
+# fake marks); Ctrl+Alt+0 focuses only that window, never just "whatever is
+# on SYSTEM". Only a window appearing on SYSTEM gets it, and a tagged window
+# can't be there (assign rules always apply to tagged windows, and with the
+# sway patch they can't move or open elsewhere by asking for fullscreen).
+for_window [app_id="^superwrt-root$" workspace="^SYSTEM$"] mark --add superwrt-login
 
 workspace desktop1

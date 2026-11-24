@@ -2,8 +2,8 @@
 # Ctrl+Alt+0: switch to workspace SYSTEM and open the host's root login
 # there, unless one is already open (then just focus it). The terminal runs
 # root-login, which connects to the host's /bin/login.
-# Only trusted windows can be on SYSTEM: tagged windows are assigned to
-# their own workspaces (and closed if they land on SYSTEM).
+# The login window is recognised by the mark sway gives it ("superwrt-login",
+# see the sway config), not by being on SYSTEM: clients can't set marks.
 
 swaymsg -q workspace SYSTEM
 
@@ -12,22 +12,17 @@ swaymsg -q workspace SYSTEM
 exec 9>"${XDG_RUNTIME_DIR:-/tmp}/root-shell.lock"
 flock -n 9 || exit 0
 
-# A window already on SYSTEM: focus it, done
-swaymsg -q '[workspace="^SYSTEM$"] focus' 2>/dev/null && exit 0
+# The login window already open: focus it, done
+swaymsg -q '[con_mark="^superwrt-login$"] focus' 2>/dev/null && exit 0
 
 # The sway config assigns app id superwrt-root to SYSTEM, so the window
 # lands there even if another workspace is focused by the time it appears.
 swaymsg -q exec 'foot -a superwrt-root -T "OpenWrt root shell" /usr/local/bin/root-login'
 
-# Keep the lock until the window exists (at most 2 s). Only an untagged
-# window counts (sandbox_engine null): a desktop can name its own window
-# superwrt-root, but can't remove its tag. In sway's tree each window lists
-# app_id before sandbox_engine.
+# Keep the lock until the login window exists, i.e. carries its mark
+# (at most 2 s)
 login_open() {
-	swaymsg -t get_tree | awk '
-		/"app_id":/ { a = ($2 == "\"superwrt-root\",") }
-		/"sandbox_engine":/ { if (a && $2 == "null,") f = 1; a = 0 }
-		END { exit !f }'
+	swaymsg -t get_tree | grep -q '"superwrt-login"'
 }
 i=0
 while [ $i -lt 20 ]; do
