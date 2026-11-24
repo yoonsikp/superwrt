@@ -131,7 +131,7 @@ much larger `build_dir/`. Switch it back on to save disk.
 | Option | |
 |---|---|
 | `-p FILE` | package list (default `packages.txt`) |
-| `-f FILE` | first-boot script → `/etc/uci-defaults/99-<name>` |
+| `-f FILE` | first-boot script → `/etc/uci-defaults/99-<name>`; runs again after every sysupgrade, so make it safe to repeat or once-only with a marker (see `firstboot/example.sh`) |
 | `-F DIR` | extra files to put in the image; repeatable, applied in order (later ones win) |
 | `-n NAME` | variant name: output in `<openwrt-dir>/ib-work/images/NAME/`, name in file names |
 | `-r MB` | rootfs partition size (keep it the same across upgrades) |

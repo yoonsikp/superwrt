@@ -12,6 +12,15 @@
 # log potential errors
 exec >/tmp/setup.log 2>&1
 
+# Once only: uci-defaults scripts run again after every sysupgrade (the
+# image brings them back), and this one isn't safe to repeat (duplicate
+# sections, Wi-Fi reset to the values below). The marker is in
+# /etc/config/system, which sysupgrade keeps; a factory reset clears it.
+if [ "$(uci -q get system.@system[0].ec25_done)" = 1 ]; then
+    echo "ec25 setup already done, skipped"
+    exit 0
+fi
+
 # WiFi Settings
 SSID="WiFiFreedom"
 WIFI_PASS="my_password"
@@ -105,5 +114,8 @@ chmod 666 /dev/dri/renderD128
 chmod 666 /dev/net/tun
 
 EOF
+
+uci set system.@system[0].ec25_done=1
+uci commit system
 
 exit 0
