@@ -1,0 +1,68 @@
+kmod-fb: framebuffer only, don't force VTs and the framebuffer console
+
+In OpenWrt 25.12 kmod-drm depends on kmod-fb, and kmod-fb's KCONFIG forces
+CONFIG_VT=y, CONFIG_VT_CONSOLE=y, CONFIG_FRAMEBUFFER_CONSOLE=y: package
+KCONFIG is applied after env/kernel-config, so kernel-config's
+"# CONFIG_VT is not set" had no effect. Keep the framebuffer (/dev/fb0,
+CONFIG_FB_DEVICE); drop the console, VT and font symbols and the console
+font module (only built for the framebuffer console). In the 6.12 kernel
+the console menu (framebuffer console included) is "if VT", so with VTs
+off it goes away by itself. Applies to v25.12.6 (newer trees changed
+kmod-fb with the fbdev split).
+diff --git a/package/kernel/linux/modules/video.mk b/package/kernel/linux/modules/video.mk
+index 6e12475..e59df2a 100644
+--- a/package/kernel/linux/modules/video.mk
++++ b/package/kernel/linux/modules/video.mk
+@@ -101,44 +101,26 @@ $(eval $(call KernelPackage,backlight-pwm))
+ 
+ define KernelPackage/fb
+   SUBMENU:=$(VIDEO_MENU)
+-  TITLE:=Framebuffer and framebuffer console support
++  TITLE:=Framebuffer support (no console)
+   DEPENDS:=@DISPLAY_SUPPORT
+   KCONFIG:= \
+ 	CONFIG_FB \
+ 	CONFIG_FB_DEVICE=y \
+ 	CONFIG_FB_MXS=n \
+-	CONFIG_FB_SM750=n \
+-	CONFIG_FRAMEBUFFER_CONSOLE=y \
+-	CONFIG_FRAMEBUFFER_CONSOLE_DETECT_PRIMARY=y \
+-	CONFIG_FRAMEBUFFER_CONSOLE_ROTATION=y \
+-	CONFIG_FONTS=y \
+-	CONFIG_FONT_8x8=y \
+-	CONFIG_FONT_8x16=y \
+-	CONFIG_FONT_6x11=n \
+-	CONFIG_FONT_7x14=n \
+-	CONFIG_FONT_PEARL_8x8=n \
+-	CONFIG_FONT_ACORN_8x8=n \
+-	CONFIG_FONT_MINI_4x6=n \
+-	CONFIG_FONT_6x10=n \
+-	CONFIG_FONT_SUN8x16=n \
+-	CONFIG_FONT_SUN12x22=n \
+-	CONFIG_FONT_10x18=n \
+-	CONFIG_VT=y \
+-	CONFIG_CONSOLE_TRANSLATIONS=y \
+-	CONFIG_VT_CONSOLE=y \
+-	CONFIG_VT_HW_CONSOLE_BINDING=y
+-  FILES:=$(LINUX_DIR)/drivers/video/fbdev/core/fb.ko \
+-	$(LINUX_DIR)/lib/fonts/font.ko
+-  AUTOLOAD:=$(call AutoLoad,06,fb font)
++	CONFIG_FB_SM750=n
++  FILES:=$(LINUX_DIR)/drivers/video/fbdev/core/fb.ko
++  AUTOLOAD:=$(call AutoLoad,06,fb)
+ endef
+ 
+ define KernelPackage/fb/description
+- Kernel support for framebuffers and framebuffer console.
++ Kernel support for framebuffers (/dev/fb0). superwrt: without the
++ framebuffer console and VTs (kernel-config: CONFIG_VT off), which this
++ package used to force on.
+ endef
+ 
+ define KernelPackage/fb/x86
+   FILES+=$(LINUX_DIR)/arch/x86/video/video-common.ko
+-  AUTOLOAD:=$(call AutoLoad,06,video-common fb font)
++  AUTOLOAD:=$(call AutoLoad,06,video-common fb)
+ endef
+ 
+ $(eval $(call KernelPackage,fb))

@@ -7,4 +7,6 @@
 # sway can reach a console. The screen stays dark until desktop0's sway
 # starts; boot and kernel messages only on the serial console.
 # (Replaces vtguard, which locked tty1; its source stays in feed/utils.)
+# Needs patches/0001-kmod-fb-no-vt-console.patch: in OpenWrt 25.12 kmod-drm
+# pulls in kmod-fb, whose KCONFIG forced CONFIG_VT=y after this file.
 # CONFIG_VT is not set
