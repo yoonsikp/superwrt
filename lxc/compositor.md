@@ -66,7 +66,7 @@ does the reverse.
 |---|---|
 | `lxc/display/build-rootfs.sh` | builds desktop0's root filesystem |
 | `lxc/display/rootfs/` | desktop0's own files (copied in by the build) |
-| `…/usr/local/sbin/display-init` | desktop0's PID 1 (under `tini`): `udev-seat.sh`, seatd (`SEATD_VTBOUND=0`), sway as `display`; restarts sway, each time after stopping the old session's processes (everything running as `display`), recreating `/run/user/1000`, and restarting seatd if it died |
+| `…/usr/local/sbin/display-init` | desktop0's PID 1 (under `tini`): `udev-seat.sh`, seatd (`SEATD_VTBOUND=0`), sway as `display`; restarts sway, each time after stopping the old session's processes (everything running as `display`), recreating its runtime folder, and restarting seatd if it died |
 | `…/etc/sway/config` | built-in sway config: keys, slot sockets, tag rules |
 | `…/usr/local/bin/slot-socket` | one `secctx` per slot, restarted if it exits, stops with sway |
 | `…/usr/local/bin/root-shell` | Ctrl+Alt+0: switch to `SYSTEM`, focus the root shell there or start one (app id `superwrt-root`, assigned to `SYSTEM`); one start at a time (`flock`) |
@@ -85,6 +85,16 @@ network, tmpfs `/run` and `/tmp`, each slot folder and the login folder
 bind-mounted (not `/run/display` itself, which is root only), devices
 limited to the basics plus `226:*` (DRM) and `13:*` (input),
 `/etc/superwrt/sway.conf` mounted read-only at `/etc/sway/local.conf`.
+Capabilities: only `chown dac_override kill setuid setgid` (`lxc.cap.keep`),
+what `display-init` and `su` need; root inside can't mount, change the
+network, trace processes etc. sway's file capability (`cap_sys_nice`,
+from Alpine) is stripped in the build, otherwise it wouldn't start.
+Not kept: `sys_admin` (seatd is first to open the display device, so it
+becomes DRM master without it; if sway can't get the display on a box, add
+it first). The compositor user `display` is uid/gid 65000, not 1000: in
+privileged containers a desktop's first user (1000) would otherwise be the
+same kernel user and own its slot folder. Xwayland is disabled (its
+clients would carry no security-context tag).
 
 ### Changing sway settings
 
@@ -265,8 +275,18 @@ session's `slot-socket` and `secctx` survived and attached to the new sway
 too (14 and 12 processes instead of 7 and 6); now one set again, 6/6 slot
 sockets, stable. seatd killed and then sway crashing: seatd restarted
 before the next sway. After the crashes the Ctrl+Alt+0 login and a desktop
-through its slot work, and `/run/user/1000` holds only the current sway's
+through its slot work, and the runtime folder holds only the current sway's
 files.
+
+With `lxc.cap.keep` (5 capabilities), `display` as uid 65000 and
+`xwayland disable`, built from scratch by `build-rootfs.sh`: sway starts
+(after stripping its file capability, which made `exec` fail), 6/6 slot
+sockets owned by 65000; root in desktop0 can't mount; a desktop's uid 1000
+can connect through its slot but not create or delete files in the slot
+folder; the login bridge serves one login at a time (a second connection
+gets no prompt until the first closes); crash recovery works with these
+capabilities. Not testable here: DRM master for seatd without `sys_admin`
+(no GPU).
 
 On the box (OpenWrt 25.12.6, LXC, real GPU and input): desktop0 runs from
 `/rom`, keys and mouse work, Ctrl+Alt+0 gives the host's `/bin/login`;

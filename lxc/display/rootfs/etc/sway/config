@@ -5,6 +5,10 @@
 # It is included first; everything after it is policy and wins over it.
 include /etc/sway/local.conf
 
+# No X11 here: Xwayland's clients would carry no security-context tag
+# (not installed either; this keeps it off if a package ever pulls it in)
+xwayland disable
+
 default_border none
 default_floating_border none
 focus_on_window_activation urgent

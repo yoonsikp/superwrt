@@ -92,6 +92,16 @@ run() { chroot "$ROOT" /bin/sh -c "$*"; }
 log "installing: $PACKAGES"
 run "apk update -q && apk add -q --no-cache $PACKAGES"
 run 'sway --version'
+# Alpine's sway carries a file capability (cap_sys_nice, to raise its own
+# priority). desktop0 keeps only a few capabilities (lxc.cap.keep in
+# desktop0.lxc), and the kernel refuses to start a program whose file
+# capability can't be granted, so sway wouldn't start. Strip it; sway then
+# just runs at normal priority. Checked afterwards: no file capabilities left.
+run 'apk add -q --no-cache --virtual .setcap libcap-setcap libcap-getcap &&
+	setcap -r /usr/bin/sway &&
+	left=$(getcap -r /usr /bin /sbin /lib 2>/dev/null) &&
+	apk del -q .setcap &&
+	if [ -n "$left" ]; then echo "file capabilities left: $left" >&2; exit 1; fi'
 
 # 4. secctx (built here, build tools removed again)
 log "building secctx"
@@ -103,8 +113,14 @@ run "apk add -q --no-cache --virtual .secctx-build $BUILD_DEPS &&
 
 # 5. User, groups, container files
 log "user and files"
+# display: uid/gid 65000, not 1000. In privileged containers uids aren't
+# mapped, so a desktop's first user (usually 1000) would otherwise be the
+# same kernel user as desktop0's compositor (and own its slot folder).
+# 65000-65533 are reserved on Debian and unused by Alpine and OpenWrt.
+# Must match user= in files/etc/init.d/display-login.
 run 'getent group seat >/dev/null || addgroup -S seat
-	adduser -D -u 1000 -s /sbin/nologin display
+	addgroup -g 65000 display
+	adduser -D -u 65000 -G display -s /sbin/nologin display
 	for g in seat video input; do addgroup display $g; done'
 cp -R "$HERE/rootfs/." "$ROOT/"
 cp "$HERE/../udev-seat.sh" "$ROOT/usr/local/bin/udev-seat.sh"

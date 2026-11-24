@@ -29,11 +29,17 @@ umask 022
 # bind-mounted on its own); the compositor's user creates the sockets in them.
 # /run/display/ is created by LXC, this is not the host's /run/display/
 chmod 755 /run/display
+# Mode before owner: once a folder belongs to display, root can't change its
+# mode without the fowner capability, which desktop0 doesn't keep (the host
+# sets 755 too; the chmod only matters while the folder is still root's).
 for d in /run/display/desktop[1-6]; do
-	[ -d "$d" ] && chown display:display "$d" && chmod 755 "$d"
+	[ -d "$d" ] || continue
+	chmod 755 "$d" 2>/dev/null
+	chown display:display "$d"
 done
 
 DISPLAY_UID=$(id -u display)
+RUNTIME_DIR=/run/user/$DISPLAY_UID
 SEATD_PID=
 
 # seatd (hands the display and input devices to sway): start it if it isn't
@@ -77,20 +83,20 @@ stop_session() {
 # (LuCI's rpcd uses 077, which made /run/user root-only and sway unable to
 # create its socket)
 reset_runtime_dir() {
-	rm -rf /run/user/1000
-	mkdir -p /run/user/1000
+	rm -rf "$RUNTIME_DIR"
+	mkdir -p "$RUNTIME_DIR"
 	chmod 755 /run/user
-	chown display:display /run/user/1000
-	chmod 700 /run/user/1000
+	chmod 700 "$RUNTIME_DIR"         # mode before owner (no fowner, see above)
+	chown display:display "$RUNTIME_DIR"
 }
 
 while :; do
 	stop_session
 	reset_runtime_dir
 	ensure_seatd
-	su -s /bin/sh display -c '
-		export XDG_RUNTIME_DIR=/run/user/1000 LIBSEAT_BACKEND=seatd
-		exec sway' >>/run/sway.log 2>&1
+	su -s /bin/sh display -c "
+		export XDG_RUNTIME_DIR=$RUNTIME_DIR LIBSEAT_BACKEND=seatd
+		exec sway" >>/run/sway.log 2>&1
 	echo "$(date) sway exited ($?), restarting" >>/run/sway.log
 	sleep 2
 done
