@@ -68,8 +68,8 @@ Super (Windows key) + Enter through the Wayland keyboard fires a sway
 **On the box:** that package installed over Sunshine 2025.924 in desktop1
 (Debian trixie, nested sway on desktop0), existing config and pairing
 kept: streaming to Moonlight on macOS with keyboard and mouse input
-working. Ctrl, Alt and Shift arrive; Cmd doesn't (Moonlight's setting, see
-Limits). The backend itself handles Super+Enter.
+working, including Cmd+Enter as `$mod+Return` once Moonlight captures
+system shortcuts (see Limits).
 
 **Not tested:** relative motion, scroll direction.
 
@@ -85,7 +85,7 @@ Limits). The backend itself handles Super+Enter.
 - **Cmd from a Mac:** Moonlight on macOS keeps Cmd (system shortcuts) on
   the Mac by default; Ctrl, Alt and Shift go through. Moonlight's "Capture
   system keyboard shortcuts" setting sends Cmd as the Windows key (`Super`,
-  sway's `Mod4`); macOS may want Accessibility/Input Monitoring permission
+  sway's `Mod4`; confirmed on the box); macOS may want Accessibility/Input Monitoring permission
   for it. Or: `key_rightalt_to_key_win = enabled` in `sunshine.conf`
   (right Option becomes the Windows key). Check what arrives with
   `wev -f wl_keyboard:key` in the desktop (Cmd: key 125, `Super_L`).
