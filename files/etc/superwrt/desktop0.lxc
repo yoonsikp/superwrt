@@ -28,7 +28,9 @@ lxc.mount.auto = proc:mixed sys:ro cgroup:mixed
 #                 Whether sway gets it also depends on the kernel: with
 #                 RT group scheduling and CPU control on the container's
 #                 cgroup it is refused (silently) and sway runs normally.
-#                 Check: awk '{print $41}' /proc/$(pidof sway)/stat (2 = RR)
+#                 Check (on the host; desktops may run a sway too):
+#                 lxc-attach -n desktop0 -- sh -c
+#                   'awk "{print \$41}" /proc/$(pidof sway)/stat'   (2 = RR)
 # Not kept: sys_admin. seatd is the first to open the display device, which
 # makes it DRM master without it (tested in a VM with a real DRM driver:
 # seatd and sway master, also after a sway crash). If sway can't get the
