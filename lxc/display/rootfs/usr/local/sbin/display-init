@@ -29,6 +29,7 @@ umask 022
 # compositor's user creates the sockets in them.
 # /run/display itself is created by LXC (as the mount point for the slot and
 # login folders) with the starting umask: 700 when started from LuCI
+# (desktop0's own folder on its /run tmpfs, not the host's /run/display)
 chmod 755 /run/display
 for d in /run/display/desktop[1-6]; do
 	[ -d "$d" ] && chown display:display "$d" && chmod 755 "$d"
