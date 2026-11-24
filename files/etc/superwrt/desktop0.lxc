@@ -19,11 +19,21 @@ lxc.mount.auto = proc:mixed sys:ro cgroup:mixed
 #                 seatd gives its socket to the seat group
 #   kill          display-init stops the old session after a sway crash
 #   setuid setgid su to display
+#   sys_nice      sway: Alpine gives it a file capability (cap_sys_nice) to
+#                 run its main thread real-time (smooth cursor and frames
+#                 under load; what it starts runs normally). Without it in
+#                 this list the kernel refuses to start sway at all. Cost:
+#                 desktop0 can use real-time priority; the kernel keeps 5%
+#                 of CPU time for everything else (sched_rt_runtime_us).
+#                 Whether sway gets it also depends on the kernel: with
+#                 RT group scheduling and CPU control on the container's
+#                 cgroup it is refused (silently) and sway runs normally.
+#                 Check: awk '{print $41}' /proc/$(pidof sway)/stat (2 = RR)
 # Not kept: sys_admin. seatd is the first to open the display device, which
 # makes it DRM master without it (tested in a VM with a real DRM driver:
 # seatd and sway master, also after a sway crash). If sway can't get the
 # display on a box anyway, add sys_admin here first.
-lxc.cap.keep = chown kill setuid setgid
+lxc.cap.keep = chown kill setuid setgid sys_nice
 
 # Block system calls that are unsafe in privileged containers (loading
 # kernel modules, kexec, open_by_handle_at, ...): OpenWrt LXC's default

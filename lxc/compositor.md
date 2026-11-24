@@ -85,11 +85,13 @@ network, tmpfs `/run` and `/tmp`, each slot folder and the login folder
 bind-mounted (not `/run/display` itself, which is root only), devices
 limited to the basics plus `226:*` (DRM) and `13:*` (input),
 `/etc/superwrt/sway.conf` mounted read-only at `/etc/sway/local.conf`.
-Capabilities: only `chown kill setuid setgid` (`lxc.cap.keep`), what
-`display-init` and `su` need (`display` empties its own runtime folder, so
-root needs no `dac_override`); root inside can't mount, change the
-network, trace processes etc. sway's file capability (`cap_sys_nice`,
-from Alpine) is stripped in the build, otherwise it wouldn't start.
+Capabilities: only `chown kill setuid setgid sys_nice` (`lxc.cap.keep`):
+what `display-init` and `su` need (`display` empties its own runtime
+folder, so root needs no `dac_override`), plus `sys_nice` for sway, which
+Alpine gives a file capability to run its main thread real-time (without
+`sys_nice` in the list the kernel refuses to start it). Root inside can't
+mount, change the network, trace processes etc.; real-time use is capped by
+the kernel (5% of CPU kept for everything else).
 Not kept: `sys_admin` (seatd is first to open the display device, so it
 becomes DRM master without it; if sway can't get the display on a box, add
 it first). The compositor user `display` is uid/gid 65000, not 1000: in
@@ -302,6 +304,15 @@ Without `dac_override` (4 capabilities, under LXC, started under umask
 planted there (file, hidden file, subfolder) are gone after a crash, the
 folder is 700/65000 with only the new sway's files; 6/6 slot sockets, the
 Ctrl+Alt+0 login works.
+
+Real-time priority for sway (`sys_nice` kept, Alpine's file capability left
+on sway; LXC, fresh build): sway starts and holds `cap_sys_nice`. On the
+test host (cgroup v1 with RT group scheduling) the container's cgroup has a
+real-time budget of 0, so sway's request was refused silently (its main
+thread normal). With a budget given to the container for the test, sway's
+main thread runs SCHED_RR; what it starts (`slot-socket`, `secctx`) runs
+normally. On the box it depends on the kernel's RT group scheduling and
+cgroup setup; nothing breaks either way.
 
 On the box (OpenWrt 25.12.6, LXC, real GPU and input): desktop0 runs from
 `/rom`, keys and mouse work, Ctrl+Alt+0 gives the host's `/bin/login`;

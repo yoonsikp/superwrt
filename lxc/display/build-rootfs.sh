@@ -92,16 +92,6 @@ run() { chroot "$ROOT" /bin/sh -c "$*"; }
 log "installing: $PACKAGES"
 run "apk update -q && apk add -q --no-cache $PACKAGES"
 run 'sway --version'
-# Alpine's sway carries a file capability (cap_sys_nice, to raise its own
-# priority). desktop0 keeps only a few capabilities (lxc.cap.keep in
-# desktop0.lxc), and the kernel refuses to start a program whose file
-# capability can't be granted, so sway wouldn't start. Strip it; sway then
-# just runs at normal priority. Checked afterwards: no file capabilities left.
-run 'apk add -q --no-cache --virtual .setcap libcap-setcap libcap-getcap &&
-	setcap -r /usr/bin/sway &&
-	left=$(getcap -r /usr /bin /sbin /lib 2>/dev/null) &&
-	apk del -q .setcap &&
-	if [ -n "$left" ]; then echo "file capabilities left: $left" >&2; exit 1; fi'
 
 # 4. secctx (built here, build tools removed again)
 log "building secctx"
