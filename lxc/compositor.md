@@ -181,6 +181,91 @@ wlroots compositors (sway, labwc) and KDE's KWin run nested; GNOME's
 nested mode is the least reliable. The whole session is one window on
 workspace `desktopN`.
 
+### Unprivileged desktop (example: desktop2, Debian 13, Brave in cage)
+
+Root in an unprivileged desktop is an unprivileged host uid (here
+200000), so a root exploit in it doesn't become host root. The one
+difference for the slot: LXC mounts an unprivileged container's
+`lxc.mount.entry` lines *as its root*, which can't get through the host's
+root-only `/run/display`. So `/etc/init.d/desktop` gives every desktop
+with an `lxc.idmap = u 0 …` line its own entry point before starting it:
+`/run/lxc-slots/desktopN` (owned by that container's root, 0700) with its
+slot folder bind-mounted at `slot`, removed again on stop. Privileged
+desktops are started as before. (An LXC hook can't do this: hooks run
+inside the container's user namespace too.)
+
+On the host:
+
+```sh
+# 1. Kernel support (OpenWrt's default) and the render node
+zcat /proc/config.gz | grep CONFIG_USER_NS     # CONFIG_USER_NS=y
+ls -l /dev/dri/renderD128                       # crw-rw-rw-: usable as is;
+                                                # otherwise ideas.md, "Device ownership"
+# 2. An id range for the container (root 200000, its first user 201000)
+echo root:200000:65536 >> /etc/subuid
+echo root:200000:65536 >> /etc/subgid
+
+# 3. Config for the new container
+cat > /tmp/desktop2.conf <<'EOF'
+lxc.include = /usr/share/lxc/config/userns.conf
+lxc.idmap = u 0 200000 65536
+lxc.idmap = g 0 200000 65536
+lxc.net.0.type = veth
+lxc.net.0.link = br-lan
+lxc.net.0.flags = up
+EOF
+
+# 4. Create it from the LXC image server: rootfs comes out owned by 200000
+lxc-create -n desktop2 -f /tmp/desktop2.conf -t download -- -d debian -r trixie -a amd64
+```
+
+Then add to `/srv/lxc/desktop2/config`:
+
+```
+lxc.mount.entry = /run/lxc-slots/desktop2/slot mnt/wayland none bind,create=dir 0 0
+lxc.cgroup2.devices.allow = c 226:128 rwm
+lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0
+```
+
+and start it (`lxc-start -n desktop2`, the first time: `lxc-attach`
+needs it running; afterwards `/etc/init.d/desktop` starts it at boot).
+`/etc/init.d/desktop restart` (or start) sets up the entry point; a bare
+`lxc-start` before that fails with the slot mount.
+
+Inside (`lxc-attach -n desktop2`), as root:
+
+```sh
+apt update && apt install -y curl ca-certificates cage systemd-container
+curl -fsSLo /usr/share/keyrings/brave-browser-archive-keyring.gpg \
+    https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
+echo 'deb [signed-by=/usr/share/keyrings/brave-browser-archive-keyring.gpg] https://brave-browser-apt-release.s3.brave.com/ stable main' \
+    > /etc/apt/sources.list.d/brave-browser-release.list
+apt update && apt install -y brave-browser
+useradd -m -s /bin/bash browser
+loginctl enable-linger browser
+```
+
+Then the session unit as above, with cage instead of sway: in
+`desktop-session.service`
+
+```
+ExecStart=/usr/bin/cage -- /usr/bin/brave-browser --ozone-platform=wayland
+```
+
+(`WAYLAND_DISPLAY=/mnt/wayland/wayland-0` and `XDG_SESSION_TYPE=wayland`
+are already set there). Brave's own sandbox works unprivileged (it uses
+user namespaces inside the container's).
+
+Snags:
+
+- The container's rootfs path must be passable (`x`) for its root (host
+  uid 200000): fine under `/srv/lxc` (0755), not under a 0700 directory.
+- Logs as root: `journalctl` doesn't take `-M browser@` (`No machine
+  'browser@' known`; `systemctl --user -M browser@` works). Instead:
+  `su - browser -c 'XDG_RUNTIME_DIR=/run/user/1000 journalctl --user -u desktop-session'`.
+- `lxc.net.0.type = none` (share the host's network) doesn't work
+  unprivileged (sysfs can't be mounted): give it a veth (above) or `empty`.
+
 ## Tagging: security-context-v1 and secctx
 
 `secctx` (in desktop0, connected to sway's main, untagged socket) creates
@@ -356,6 +441,20 @@ init with busybox's default PATH, without `/usr/local/bin`; fixed in
 `display-init`) and systemd hiding a bind mount under `/run` (hence
 `/mnt/wayland`).
 
+Unprivileged desktop, with the real `/etc/init.d/desktop` (sourced as
+rc.common does, umask 077; display-login stubbed) under LXC 5.0.3 here:
+desktop0 (headless), desktop2 unprivileged (Debian 13, cage + Brave 158,
+root = host 200000) and desktop3 privileged, side by side:
+
+| Test | Result |
+|---|---|
+| `start` | all three running; `/run/lxc-slots/desktop2` owner 200000, 0700, slot mounted; nothing for desktop3 |
+| Brave in desktop2 | runs as `browser` (host uid 201000), window on workspace `desktop2`, tagged `desktop2` |
+| desktop3 (privileged) | socket at `/mnt/wayland` as before; no `/run/lxc-slots` in its mounts |
+| Host user `nobody` | `/run/lxc-slots/desktop2/slot`: Permission denied |
+| `start` again | no second mount |
+| `stop`, then `start` | mount and folder removed; then set up again, Brave's window back on `desktop2` |
+
 Not tested: the cgroup device rules in detail, the GPU in a desktop
 (`renderD128` permissions), other distributions as desktops.
 
@@ -371,6 +470,7 @@ Not tested: the cgroup device rules in detail, the GPU in a desktop
 - **X11 apps:** X11 has no isolation between clients; run Xwayland per
   desktop inside that desktop (e.g. `xwayland-satellite`), which then
   connects through the tagged socket.
-- **Unprivileged containers:** `ideas.md`.
+- **Unprivileged containers:** desktops: above ("Unprivileged desktop");
+  desktop0 and the render node's ownership: `ideas.md`.
 - **Audio:** not part of desktop0; desktops keep their own (PulseAudio with
   `/dev/snd`) for now.

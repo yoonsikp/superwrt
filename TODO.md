@@ -19,7 +19,9 @@
 - [ ] Host login bridge (Ctrl+Alt+0) with the real `/bin/login`.
 - [ ] Move the current GUI container to `desktop1` (only its slot directory
       + render node) with a nested session; check socket permissions.
-- [ ] Unprivileged desktops, then decide on desktop0 (`lxc/ideas.md`).
+- [ ] Unprivileged desktops: supported and tested here (desktop2, see
+      `lxc/compositor.md`); still to do: one on the box, GPU rendering
+      there, then decide on desktop0 (`lxc/ideas.md`).
 - [ ] Run everything in the desktops as non-root users.
 - [ ] Real-time priority for desktop0's sway (smoother cursor and frames
       under load). Today sway runs at normal priority on the box; it needs

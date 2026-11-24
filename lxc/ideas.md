@@ -1,7 +1,8 @@
 # Ideas: unprivileged containers
 
-Not implemented. All containers are privileged today: their root is host
-root, so everything in `compositor.md` holds against a compromised *app or
+Desktops can be unprivileged now (`compositor.md`, "Unprivileged
+desktop"; tested with desktop2); desktop0 and desktop1 are privileged:
+their root is host root, so everything in `compositor.md` holds against a compromised *app or
 user* in a desktop, but not against root in it. Unprivileged containers
 (root mapped to an unprivileged host uid range) make the container the
 actual boundary.
@@ -75,6 +76,8 @@ An unprivileged container expects its files shifted by the map (uid 0 →
 
 ## To do
 
-- [ ] One desktop unprivileged: idmap, rootfs, render node via a pre-start
-      hook; check it can use its slot socket and GPU-render.
+- [x] One desktop unprivileged: idmap, rootfs from `lxc-create -t download`,
+      slot through `/run/lxc-slots` (`compositor.md`). Slot socket works.
+- [ ] GPU rendering in an unprivileged desktop on the box (`renderD128`
+      ownership, above, if it isn't 0666).
 - [ ] Decide whether desktop0 stays privileged.

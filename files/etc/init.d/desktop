@@ -11,6 +11,7 @@ STOP=10                               # stop early on shutdown
 #   2. desktop0, the trusted compositor (LXC config from the image:
 #      /etc/superwrt/desktop0.lxc, linked into the LXC directory)
 #   3. every desktop1..desktop6 that exists, once desktop0's sockets are up
+#      (unprivileged ones get their slot through /run/lxc-slots, see below)
 # There is no console on the screen (kernel built without VTs, kernel-config).
 #   /etc/init.d/desktop start|stop|restart|enable|disable
 # Enabled by the image build (the ImageBuilder enables every init script);
@@ -23,6 +24,36 @@ LXCPATH=${LXCPATH:-/srv/lxc}
 
 running() { lxc-ls --running -1 | grep -qx "$1"; }
 exists() { [ -f "$LXCPATH/$1/config" ]; }
+
+# Unprivileged desktops (an "lxc.idmap = u 0 HOSTUID COUNT" line in their
+# config): LXC sets up their lxc.mount.entry mounts as the container's
+# root (HOSTUID), which can't get through the root-only /run/display. Each
+# gets a private entry point instead: /run/lxc-slots/desktopN, owned by its
+# root, 0700, with its slot folder bind-mounted at .../slot. Its config
+# mounts from there:
+#   lxc.mount.entry = /run/lxc-slots/desktopN/slot mnt/wayland none bind,create=dir 0 0
+# Non-root host users get through neither /run/display nor this folder.
+idmap_root() {  # idmap_root NAME u|g -> host id of the container's root
+	sed -n "s/^[[:space:]]*lxc\.idmap[[:space:]]*=[[:space:]]*$2[[:space:]]\{1,\}0[[:space:]]\{1,\}\([0-9]\{1,\}\)[[:space:]].*/\1/p" \
+		"$LXCPATH/$1/config" | head -n1
+}
+slot_mounted() { grep -q " /run/lxc-slots/$1/slot " /proc/mounts; }
+entry_point_up() {
+	uid=$(idmap_root "$1" u)
+	[ -n "$uid" ] || return 0              # privileged: mounts as real root
+	gid=$(idmap_root "$1" g)
+	mkdir -p "/run/lxc-slots/$1/slot"
+	chmod 755 /run/lxc-slots
+	chmod 700 "/run/lxc-slots/$1"          # mode before owner
+	chown "$uid:${gid:-$uid}" "/run/lxc-slots/$1"
+	slot_mounted "$1" || mount --bind "/run/display/$1" "/run/lxc-slots/$1/slot"
+}
+entry_point_down() {
+	[ -d "/run/lxc-slots/$1" ] || return 0
+	slot_mounted "$1" && umount "/run/lxc-slots/$1/slot"
+	rmdir "/run/lxc-slots/$1/slot" "/run/lxc-slots/$1" 2>/dev/null
+	return 0
+}
 
 start() {
 	# umask 022 (new files rw-r--r--, folders rwxr-xr-x), the Linux default.
@@ -68,6 +99,7 @@ start() {
 		c=desktop$n
 		exists "$c" || continue
 		running "$c" && continue
+		entry_point_up "$c"
 		lxc-start -n "$c" || logger -t desktop "$c failed to start"
 	done
 }
@@ -75,6 +107,7 @@ start() {
 stop() {
 	for n in 6 5 4 3 2 1; do
 		running "desktop$n" && lxc-stop -n "desktop$n" -t 30
+		entry_point_down "desktop$n"
 	done
 	running desktop0 && lxc-stop -n desktop0 -t 10
 	/etc/init.d/display-login stop
