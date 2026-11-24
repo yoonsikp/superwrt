@@ -27,9 +27,7 @@ umask 022
 
 # Slot directories come from the host (/run/display/desktop1..6, each
 # bind-mounted on its own); the compositor's user creates the sockets in them.
-# /run/display itself is created by LXC (as the mount point for the slot and
-# login folders) with the starting umask: 700 when started from LuCI
-# (desktop0's own folder on its /run tmpfs, not the host's /run/display)
+# /run/display/ is created by LXC, this is not the host's /run/display/
 chmod 755 /run/display
 for d in /run/display/desktop[1-6]; do
 	[ -d "$d" ] && chown display:display "$d" && chmod 755 "$d"
