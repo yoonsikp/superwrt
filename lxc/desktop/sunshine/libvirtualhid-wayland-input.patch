@@ -1,0 +1,1101 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 424afc8..24fad27 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -42,6 +42,10 @@ option(LIBVIRTUALHID_TOOLS_FULLY_STATIC "Attempt to link libvirtualhid tools as
+ option(LIBVIRTUALHID_TOOLS_STATIC_SDL3 "Prefer a static SDL3 diagnostic UI dependency when available" ON)
+ option(LIBVIRTUALHID_ENABLE_OUTPUT_MAPPING "Enable KDE Wayland output assignment when GIO is available" ON)
+ option(LIBVIRTUALHID_ENABLE_XTEST "Enable X11/XTest keyboard and mouse fallback on evdev platforms" ON)
++option(LIBVIRTUALHID_ENABLE_WAYLAND "Enable Wayland virtual keyboard/pointer input on Linux (wlroots compositors)" ON)
++if(LIBVIRTUALHID_ENABLE_WAYLAND AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
++    enable_language(C)  # wayland-scanner generates C protocol tables
++endif()
+ option(LIBVIRTUALHID_BUILD_WINDOWS_DRIVER "Build the Windows UMDF2 driver package with the WDK/MSVC toolchain" OFF)
+ option(LIBVIRTUALHID_BUILD_WINDOWS_BROKER
+        "Build the Windows broker service used by the monetized UMDF driver package"
+@@ -65,6 +69,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
+     set(LIBVIRTUALHID_USES_THREADS ON)
+ endif()
+ set(LIBVIRTUALHID_USES_XTEST OFF)
++set(LIBVIRTUALHID_USES_WAYLAND OFF)
+ 
+ set(LIBVIRTUALHID_USES_LIZARDBYTE_COMMON OFF)
+ if(WIN32 AND LIBVIRTUALHID_BUILD_WINDOWS_BROKER)
+@@ -171,6 +176,10 @@ if(LIBVIRTUALHID_INSTALL)
+         string(APPEND LIBVIRTUALHID_CONFIG_DEPENDENCIES
+           "find_dependency(X11 COMPONENTS Xtst)\n")
+     endif()
++    if(LIBVIRTUALHID_USES_WAYLAND)
++        string(APPEND LIBVIRTUALHID_CONFIG_DEPENDENCIES
++          "pkg_check_modules(LIBVIRTUALHID_WAYLAND REQUIRED IMPORTED_TARGET wayland-client xkbcommon)\n")
++    endif()
+ 
+     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/LICENSES/MIT.md"
+       DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/libvirtualhid"
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index d03952b..6bf31ee 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -1,3 +1,39 @@
++# Wayland virtual keyboard/pointer input (optional): generated protocol code,
++# wayland-client and xkbcommon.
++function(libvirtualhid_add_wayland_input target_name)
++    find_package(PkgConfig REQUIRED)
++    pkg_check_modules(LIBVIRTUALHID_WAYLAND QUIET IMPORTED_TARGET wayland-client xkbcommon)
++    find_program(LIBVIRTUALHID_WAYLAND_SCANNER wayland-scanner)
++    if(NOT LIBVIRTUALHID_WAYLAND_FOUND OR NOT LIBVIRTUALHID_WAYLAND_SCANNER)
++        message(STATUS "libvirtualhid: Wayland input disabled (needs wayland-client, xkbcommon, wayland-scanner)")
++        return()
++    endif()
++
++    set(protocol_dir "${PROJECT_SOURCE_DIR}/third-party/wayland-protocols")
++    set(generated_dir "${CMAKE_CURRENT_BINARY_DIR}/wayland-protocols")
++    file(MAKE_DIRECTORY "${generated_dir}")
++    set(generated_sources "")
++    foreach(protocol virtual-keyboard-unstable-v1 wlr-virtual-pointer-unstable-v1)
++        set(xml "${protocol_dir}/${protocol}.xml")
++        set(header "${generated_dir}/${protocol}-client-protocol.h")
++        set(code "${generated_dir}/${protocol}-protocol.c")
++        add_custom_command(OUTPUT "${header}"
++          COMMAND "${LIBVIRTUALHID_WAYLAND_SCANNER}" client-header "${xml}" "${header}"
++          DEPENDS "${xml}" VERBATIM)
++        add_custom_command(OUTPUT "${code}"
++          COMMAND "${LIBVIRTUALHID_WAYLAND_SCANNER}" private-code "${xml}" "${code}"
++          DEPENDS "${xml}" VERBATIM)
++        list(APPEND generated_sources "${header}" "${code}")
++        set_source_files_properties("${code}" PROPERTIES COMPILE_OPTIONS "-w")
++    endforeach()
++
++    target_sources(${target_name} PRIVATE ${generated_sources})
++    target_include_directories(${target_name} PRIVATE "${generated_dir}")
++    target_compile_definitions(${target_name} PRIVATE LIBVIRTUALHID_HAVE_WAYLAND=1)
++    target_link_libraries(${target_name} PRIVATE PkgConfig::LIBVIRTUALHID_WAYLAND)
++    set(LIBVIRTUALHID_USES_WAYLAND ON PARENT_SCOPE)
++endfunction()
++
+ # Apply the same language, runtime, and warning requirements to both library copies.
+ function(libvirtualhid_configure_compiler target_name)
+     target_compile_features(${target_name} PUBLIC cxx_std_23)
+@@ -73,6 +109,10 @@ function(libvirtualhid_add_library target_name)
+           Threads::Threads
+           PRIVATE
+           PkgConfig::LIBEVDEV)
++        if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND LIBVIRTUALHID_ENABLE_WAYLAND)
++            libvirtualhid_add_wayland_input(${target_name})
++            set(LIBVIRTUALHID_USES_WAYLAND ${LIBVIRTUALHID_USES_WAYLAND} PARENT_SCOPE)
++        endif()
+         if(LIBVIRTUALHID_ENABLE_XTEST AND X11_FOUND AND X11_XTest_FOUND)
+             set(LIBVIRTUALHID_USES_XTEST ON PARENT_SCOPE)
+             target_compile_definitions(${target_name}
+@@ -143,6 +183,7 @@ set_target_properties(${PROJECT_NAME} PROPERTIES
+   EXPORT_NAME libvirtualhid
+   OUTPUT_NAME virtualhid)
+ set(LIBVIRTUALHID_USES_XTEST ${LIBVIRTUALHID_USES_XTEST} PARENT_SCOPE)
++set(LIBVIRTUALHID_USES_WAYLAND ${LIBVIRTUALHID_USES_WAYLAND} PARENT_SCOPE)
+ set(LIBVIRTUALHID_USES_GIO ${LIBVIRTUALHID_USES_GIO} PARENT_SCOPE)
+ 
+ if(LIBVIRTUALHID_INSTALL)
+diff --git a/src/platform/linux/uhid_backend.cpp b/src/platform/linux/uhid_backend.cpp
+index 34d68e2..dc7ce44 100644
+--- a/src/platform/linux/uhid_backend.cpp
++++ b/src/platform/linux/uhid_backend.cpp
+@@ -49,6 +49,16 @@
+ #include <sys/socket.h>
+ #include <unistd.h>
+ 
++#if defined(LIBVIRTUALHID_HAVE_WAYLAND)
++  #include <cstdlib>
++  #include <ctime>
++  #include <sys/mman.h>
++  #include <virtual-keyboard-unstable-v1-client-protocol.h>
++  #include <wayland-client.h>
++  #include <wlr-virtual-pointer-unstable-v1-client-protocol.h>
++  #include <xkbcommon/xkbcommon.h>
++#endif
++
+ #if defined(LIBVIRTUALHID_HAVE_XTEST)
+   #include <X11/extensions/XTest.h>
+   #include <X11/keysym.h>
+@@ -2661,6 +2671,550 @@ namespace lvh::detail {
+     }
+ #endif
+ 
++#if defined(LIBVIRTUALHID_HAVE_WAYLAND)
++    /*
++     * Wayland keyboard and mouse: input injected as a client of the session's
++     * own wlroots compositor (zwp_virtual_keyboard_v1, zwlr_virtual_pointer_v1),
++     * like wayvnc. No kernel input device is created, so this works without
++     * /dev/uinput and udev (containers, nested or sandboxed compositors), and
++     * the input only reaches the compositor that WAYLAND_DISPLAY points at.
++     *
++     * Used when /dev/uinput is unavailable, or always for keyboard and mouse
++     * with LIBVIRTUALHID_LINUX_INPUT=wayland. Gamepads, touch and pen keep the
++     * uhid/uinput paths. Optional:
++     *   LIBVIRTUALHID_WAYLAND_OUTPUT=NAME  absolute pointer motion maps to that
++     *                                      output (default: whole layout)
++     *   XKB_DEFAULT_LAYOUT etc.            keymap sent to the compositor
++     */
++
++    /// Wheel scroll value per detent in wl_pointer.axis units (libinput: 15).
++    constexpr double wayland_scroll_value_per_detent = 15.0;
++
++    std::uint32_t wayland_time_ms() {
++      timespec now {};
++      clock_gettime(CLOCK_MONOTONIC, &now);
++      return static_cast<std::uint32_t>(now.tv_sec * 1000 + now.tv_nsec / 1'000'000);
++    }
++
++    bool wayland_input_forced() {
++      const auto *value = std::getenv("LIBVIRTUALHID_LINUX_INPUT");
++      return value != nullptr && std::string_view {value} == "wayland";
++    }
++
++    /**
++     * @brief One client connection to the compositor with the virtual-input globals.
++     */
++    class WaylandConnection {
++    public:
++      WaylandConnection() = default;
++      WaylandConnection(const WaylandConnection &) = delete;
++      WaylandConnection &operator=(const WaylandConnection &) = delete;
++
++      ~WaylandConnection() {
++        disconnect();
++      }
++
++      OperationStatus connect() {
++        if (std::getenv("WAYLAND_DISPLAY") == nullptr) {
++          return OperationStatus::failure(ErrorCode::backend_unavailable, "WAYLAND_DISPLAY is not set");
++        }
++        display_ = wl_display_connect(nullptr);
++        if (display_ == nullptr) {
++          return OperationStatus::failure(ErrorCode::backend_unavailable, "failed to connect to the Wayland display");
++        }
++        registry_ = wl_display_get_registry(display_);
++        wl_registry_add_listener(registry_, &registry_listener, this);
++        // First roundtrip: globals; second: wl_output names
++        if (wl_display_roundtrip(display_) < 0 || wl_display_roundtrip(display_) < 0) {
++          disconnect();
++          return OperationStatus::failure(ErrorCode::backend_unavailable, "Wayland roundtrip failed");
++        }
++        return OperationStatus::success();
++      }
++
++      void disconnect() {
++        for (auto &output : outputs_) {
++          wl_output_destroy(output.output);
++        }
++        outputs_.clear();
++        if (keyboard_manager_ != nullptr) {
++          zwp_virtual_keyboard_manager_v1_destroy(keyboard_manager_);
++          keyboard_manager_ = nullptr;
++        }
++        if (pointer_manager_ != nullptr) {
++          zwlr_virtual_pointer_manager_v1_destroy(pointer_manager_);
++          pointer_manager_ = nullptr;
++        }
++        if (seat_ != nullptr) {
++          wl_seat_destroy(seat_);
++          seat_ = nullptr;
++        }
++        if (registry_ != nullptr) {
++          wl_registry_destroy(registry_);
++          registry_ = nullptr;
++        }
++        if (display_ != nullptr) {
++          wl_display_disconnect(display_);
++          display_ = nullptr;
++        }
++      }
++
++      /// Wait for the compositor to process everything sent so far.
++      OperationStatus roundtrip(std::string_view what) {
++        if (wl_display_roundtrip(display_) < 0) {
++          return failure(what);
++        }
++        return OperationStatus::success();
++      }
++
++      /// Send queued requests without blocking on replies; read and dispatch
++      /// whatever the compositor sent meanwhile, so protocol errors surface.
++      OperationStatus flush(std::string_view what) {
++        while (wl_display_flush(display_) < 0) {
++          if (errno != EAGAIN) {
++            return failure(what);
++          }
++          pollfd writable {.fd = wl_display_get_fd(display_), .events = POLLOUT, .revents = 0};
++          if (poll(&writable, 1, 100) <= 0) {
++            return failure(what);
++          }
++        }
++        while (wl_display_prepare_read(display_) != 0) {
++          wl_display_dispatch_pending(display_);
++        }
++        pollfd readable {.fd = wl_display_get_fd(display_), .events = POLLIN, .revents = 0};
++        if (poll(&readable, 1, 0) > 0) {
++          wl_display_read_events(display_);
++        } else {
++          wl_display_cancel_read(display_);
++        }
++        if (wl_display_dispatch_pending(display_) < 0) {
++          return failure(what);
++        }
++        return OperationStatus::success();
++      }
++
++      wl_seat *seat() const {
++        return seat_;
++      }
++
++      zwp_virtual_keyboard_manager_v1 *keyboard_manager() const {
++        return keyboard_manager_;
++      }
++
++      zwlr_virtual_pointer_manager_v1 *pointer_manager() const {
++        return pointer_manager_;
++      }
++
++      std::uint32_t pointer_manager_version() const {
++        return pointer_manager_version_;
++      }
++
++      wl_output *output_named(std::string_view name) const {
++        const auto it = std::ranges::find_if(outputs_, [name](const auto &output) {
++          return output.name == name;
++        });
++        return it == outputs_.end() ? nullptr : it->output;
++      }
++
++    private:
++      struct Output {
++        wl_output *output = nullptr;
++        std::string name;
++      };
++
++      OperationStatus failure(std::string_view what) const {
++        const auto error = wl_display_get_error(display_);
++        std::string message {what};
++        message += error == EPROTO ? ": Wayland protocol error" : ": Wayland connection error";
++        if (error != 0 && error != EPROTO) {
++          message += " (";
++          message += std::generic_category().message(error);
++          message += ")";
++        }
++        return OperationStatus::failure(ErrorCode::backend_failure, message);
++      }
++
++      static void handle_global(void *data, wl_registry *registry, std::uint32_t name, const char *interface, std::uint32_t version) {
++        auto *self = static_cast<WaylandConnection *>(data);
++        const std::string_view iface {interface};
++        if (iface == wl_seat_interface.name && self->seat_ == nullptr) {
++          self->seat_ = static_cast<wl_seat *>(wl_registry_bind(registry, name, &wl_seat_interface, 1));
++        } else if (iface == zwp_virtual_keyboard_manager_v1_interface.name) {
++          self->keyboard_manager_ = static_cast<zwp_virtual_keyboard_manager_v1 *>(
++            wl_registry_bind(registry, name, &zwp_virtual_keyboard_manager_v1_interface, 1)
++          );
++        } else if (iface == zwlr_virtual_pointer_manager_v1_interface.name) {
++          self->pointer_manager_version_ = std::min<std::uint32_t>(version, 2);
++          self->pointer_manager_ = static_cast<zwlr_virtual_pointer_manager_v1 *>(
++            wl_registry_bind(registry, name, &zwlr_virtual_pointer_manager_v1_interface, self->pointer_manager_version_)
++          );
++        } else if (iface == wl_output_interface.name && version >= WL_OUTPUT_NAME_SINCE_VERSION) {
++          auto *output = static_cast<wl_output *>(
++            wl_registry_bind(registry, name, &wl_output_interface, WL_OUTPUT_NAME_SINCE_VERSION)
++          );
++          self->outputs_.push_back({.output = output, .name = {}});
++          wl_output_add_listener(output, &output_listener, self);
++        }
++      }
++
++      static void handle_global_remove(void * /*data*/, wl_registry * /*registry*/, std::uint32_t /*name*/) {}
++
++      static void handle_output_name(void *data, wl_output *output, const char *name) {
++        auto *self = static_cast<WaylandConnection *>(data);
++        for (auto &entry : self->outputs_) {
++          if (entry.output == output) {
++            entry.name = name;
++          }
++        }
++      }
++
++      static void ignore_geometry(void *, wl_output *, std::int32_t, std::int32_t, std::int32_t, std::int32_t, std::int32_t, const char *, const char *, std::int32_t) {}
++
++      static void ignore_mode(void *, wl_output *, std::uint32_t, std::int32_t, std::int32_t, std::int32_t) {}
++
++      static void ignore_done(void *, wl_output *) {}
++
++      static void ignore_scale(void *, wl_output *, std::int32_t) {}
++
++      static void ignore_description(void *, wl_output *, const char *) {}
++
++      static constexpr wl_registry_listener registry_listener {
++        .global = handle_global,
++        .global_remove = handle_global_remove,
++      };
++
++      static constexpr wl_output_listener output_listener {
++        .geometry = ignore_geometry,
++        .mode = ignore_mode,
++        .done = ignore_done,
++        .scale = ignore_scale,
++        .name = handle_output_name,
++        .description = ignore_description,
++      };
++
++      wl_display *display_ = nullptr;
++      wl_registry *registry_ = nullptr;
++      wl_seat *seat_ = nullptr;
++      zwp_virtual_keyboard_manager_v1 *keyboard_manager_ = nullptr;
++      zwlr_virtual_pointer_manager_v1 *pointer_manager_ = nullptr;
++      std::uint32_t pointer_manager_version_ = 0;
++      std::vector<Output> outputs_;
++    };
++
++    /// Can a keyboard and a mouse be created through the compositor?
++    bool can_use_wayland() {
++      WaylandConnection connection;
++      return connection.connect().ok() && connection.seat() != nullptr &&
++             connection.keyboard_manager() != nullptr && connection.pointer_manager() != nullptr;
++    }
++
++    /**
++     * @brief Backend keyboard injected through zwp_virtual_keyboard_v1.
++     *
++     * Keys are Linux key codes (key_code_to_linux, as for uinput) interpreted
++     * with an XKB keymap this keyboard uploads. Clients repeat held keys
++     * themselves on Wayland, so repeated presses of a held key are dropped.
++     */
++    class WaylandKeyboard final: public BackendKeyboard {
++    public:
++      WaylandKeyboard() = default;
++
++      ~WaylandKeyboard() override {
++        static_cast<void>(close());
++      }
++
++      OperationStatus create() {
++        if (const auto status = connection_.connect(); !status.ok()) {
++          return status;
++        }
++        if (connection_.seat() == nullptr || connection_.keyboard_manager() == nullptr) {
++          return OperationStatus::failure(ErrorCode::backend_unavailable, "compositor offers no zwp_virtual_keyboard_manager_v1");
++        }
++        if (const auto status = create_keymap(); !status.ok()) {
++          return status;
++        }
++
++        keyboard_ = zwp_virtual_keyboard_manager_v1_create_virtual_keyboard(connection_.keyboard_manager(), connection_.seat());
++        const auto keymap_text = std::unique_ptr<char, decltype(&std::free)> {
++          xkb_keymap_get_as_string(keymap_, XKB_KEYMAP_FORMAT_TEXT_V1),
++          &std::free
++        };
++        if (!keymap_text) {
++          return OperationStatus::failure(ErrorCode::backend_failure, "failed to serialize the XKB keymap");
++        }
++        const auto size = std::strlen(keymap_text.get()) + 1;
++        const auto fd = memfd_create("libvirtualhid-keymap", MFD_CLOEXEC);
++        if (fd < 0 || write(fd, keymap_text.get(), size) != static_cast<ssize_t>(size)) {
++          if (fd >= 0) {
++            ::close(fd);
++          }
++          return system_error_status(ErrorCode::backend_failure, "failed to pass the XKB keymap", errno);
++        }
++        zwp_virtual_keyboard_v1_keymap(keyboard_, WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1, fd, static_cast<std::uint32_t>(size));
++        ::close(fd);
++        // The compositor refuses unauthorized clients with a protocol error
++        return connection_.roundtrip("Wayland virtual keyboard");
++      }
++
++      OperationStatus submit(const KeyboardEvent &event) override {
++        if (keyboard_ == nullptr) {
++          return OperationStatus::failure(ErrorCode::device_closed, "Wayland keyboard is closed");
++        }
++        const auto linux_key = key_code_to_linux(event.key_code);
++        if (linux_key < 0) {
++          return OperationStatus::failure(ErrorCode::invalid_argument, "keyboard key code is not supported by the Linux backend");
++        }
++        const auto key = static_cast<std::uint32_t>(linux_key);
++        const auto held = std::ranges::find(pressed_, key);
++        if (event.pressed == (held != pressed_.end())) {
++          return OperationStatus::success();  // repeat of a held key, or release of a key not held
++        }
++        if (event.pressed) {
++          pressed_.push_back(key);
++        } else {
++          pressed_.erase(held);
++        }
++        send_key(key, event.pressed);
++        return connection_.flush("Wayland virtual keyboard");
++      }
++
++      OperationStatus type_text(const KeyboardTextEvent &event) override {
++        // TODO: on Wayland, typing via a temporary keymap with the wanted
++        // keysyms (like wtype) works in every client; Ctrl+Shift+U only in
++        // GTK/IBus ones.
++        return type_text_with_unicode_hex(event.text, [this](const KeyboardEvent &key_event) {
++          return submit(key_event);
++        });
++      }
++
++      OperationStatus close() override {
++        if (keyboard_ != nullptr) {
++          for (const auto key : std::vector {pressed_}) {
++            send_key(key, false);  // no stuck keys in the session
++          }
++          pressed_.clear();
++          static_cast<void>(connection_.flush("Wayland virtual keyboard"));
++          zwp_virtual_keyboard_v1_destroy(keyboard_);
++          keyboard_ = nullptr;
++        }
++        if (state_ != nullptr) {
++          xkb_state_unref(state_);
++          state_ = nullptr;
++        }
++        if (keymap_ != nullptr) {
++          xkb_keymap_unref(keymap_);
++          keymap_ = nullptr;
++        }
++        if (context_ != nullptr) {
++          xkb_context_unref(context_);
++          context_ = nullptr;
++        }
++        connection_.disconnect();
++        return OperationStatus::success();
++      }
++
++    private:
++      OperationStatus create_keymap() {
++        // Default rule names; xkbcommon reads XKB_DEFAULT_LAYOUT etc.
++        context_ = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
++        if (context_ != nullptr) {
++          keymap_ = xkb_keymap_new_from_names(context_, nullptr, XKB_KEYMAP_COMPILE_NO_FLAGS);
++        }
++        if (keymap_ != nullptr) {
++          state_ = xkb_state_new(keymap_);
++        }
++        if (state_ == nullptr) {
++          return OperationStatus::failure(ErrorCode::backend_failure, "failed to compile an XKB keymap");
++        }
++        return OperationStatus::success();
++      }
++
++      /// Key, then the modifier state it results in (as wl_keyboard does).
++      void send_key(std::uint32_t key, bool pressed) {
++        zwp_virtual_keyboard_v1_key(
++          keyboard_,
++          wayland_time_ms(),
++          key,
++          pressed ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED
++        );
++        // XKB key codes are evdev key codes + 8
++        xkb_state_update_key(state_, key + 8, pressed ? XKB_KEY_DOWN : XKB_KEY_UP);
++        const std::array mods {
++          xkb_state_serialize_mods(state_, XKB_STATE_MODS_DEPRESSED),
++          xkb_state_serialize_mods(state_, XKB_STATE_MODS_LATCHED),
++          xkb_state_serialize_mods(state_, XKB_STATE_MODS_LOCKED),
++          xkb_state_serialize_layout(state_, XKB_STATE_LAYOUT_EFFECTIVE),
++        };
++        if (mods != sent_mods_) {
++          zwp_virtual_keyboard_v1_modifiers(keyboard_, mods[0], mods[1], mods[2], mods[3]);
++          sent_mods_ = mods;
++        }
++      }
++
++      WaylandConnection connection_;
++      zwp_virtual_keyboard_v1 *keyboard_ = nullptr;
++      xkb_context *context_ = nullptr;
++      xkb_keymap *keymap_ = nullptr;
++      xkb_state *state_ = nullptr;
++      std::array<std::uint32_t, 4> sent_mods_ {};
++      std::vector<std::uint32_t> pressed_;
++    };
++
++    /**
++     * @brief Backend mouse injected through zwlr_virtual_pointer_v1.
++     */
++    class WaylandMouse final: public BackendMouse {
++    public:
++      WaylandMouse() = default;
++
++      ~WaylandMouse() override {
++        static_cast<void>(close());
++      }
++
++      OperationStatus create(const CreateMouseOptions &options) {
++        desktop_ = options.desktop;
++        viewport_ = options.viewport;
++        if (const auto status = connection_.connect(); !status.ok()) {
++          return status;
++        }
++        if (connection_.pointer_manager() == nullptr) {
++          return OperationStatus::failure(ErrorCode::backend_unavailable, "compositor offers no zwlr_virtual_pointer_manager_v1");
++        }
++
++        wl_output *output = nullptr;
++        if (const auto *name = std::getenv("LIBVIRTUALHID_WAYLAND_OUTPUT"); name != nullptr) {
++          output = connection_.output_named(name);
++          if (output == nullptr) {
++            return OperationStatus::failure(ErrorCode::invalid_argument, "LIBVIRTUALHID_WAYLAND_OUTPUT names no output of this compositor");
++          }
++        }
++        if (output != nullptr && connection_.pointer_manager_version() >= 2) {
++          pointer_ = zwlr_virtual_pointer_manager_v1_create_virtual_pointer_with_output(
++            connection_.pointer_manager(),
++            connection_.seat(),
++            output
++          );
++        } else {
++          pointer_ = zwlr_virtual_pointer_manager_v1_create_virtual_pointer(connection_.pointer_manager(), connection_.seat());
++        }
++        return connection_.roundtrip("Wayland virtual pointer");
++      }
++
++      OperationStatus submit(const MouseEvent &event) override {
++        if (pointer_ == nullptr) {
++          return OperationStatus::failure(ErrorCode::device_closed, "Wayland mouse is closed");
++        }
++        const auto time = wayland_time_ms();
++        switch (event.kind) {
++          using enum MouseEventKind;
++
++          case relative_motion:
++            zwlr_virtual_pointer_v1_motion(pointer_, time, wl_fixed_from_int(event.x), wl_fixed_from_int(event.y));
++            break;
++          case absolute_motion:
++            if (!send_absolute_motion(time, event)) {
++              return OperationStatus::failure(ErrorCode::invalid_argument, "absolute mouse motion needs a target width and height");
++            }
++            break;
++          case button:
++            send_button(time, event.button, event.pressed);
++            break;
++          case vertical_scroll:
++            // Positive high-resolution scroll is away from the user (up, as
++            // REL_WHEEL); positive wl_pointer axis values scroll down.
++            send_scroll(time, WL_POINTER_AXIS_VERTICAL_SCROLL, -event.high_resolution_scroll, vertical_scroll_remainder_);
++            break;
++          case horizontal_scroll:
++            send_scroll(time, WL_POINTER_AXIS_HORIZONTAL_SCROLL, event.high_resolution_scroll, horizontal_scroll_remainder_);
++            break;
++        }
++        zwlr_virtual_pointer_v1_frame(pointer_);
++        return connection_.flush("Wayland virtual pointer");
++      }
++
++      OperationStatus close() override {
++        if (pointer_ != nullptr) {
++          for (const auto button : std::vector {buttons_down_}) {
++            send_button(wayland_time_ms(), button, false);
++          }
++          zwlr_virtual_pointer_v1_frame(pointer_);
++          static_cast<void>(connection_.flush("Wayland virtual pointer"));
++          zwlr_virtual_pointer_v1_destroy(pointer_);
++          pointer_ = nullptr;
++        }
++        connection_.disconnect();
++        return OperationStatus::success();
++      }
++
++    private:
++      /// Map the client's coordinates into the target viewport within the
++      /// desktop when given (as the uinput mouse does), else use them as is.
++      bool send_absolute_motion(std::uint32_t time, const MouseEvent &event) {
++        if (event.width <= 0 || event.height <= 0) {
++          return false;
++        }
++        const auto x = event.has_fractional_absolute_coordinates ? event.absolute_x : static_cast<float>(event.x);
++        const auto y = event.has_fractional_absolute_coordinates ? event.absolute_y : static_cast<float>(event.y);
++        const auto map = [](float value, std::int32_t size, std::int32_t view_offset, std::int32_t view_size, std::int32_t desktop_offset, std::int32_t desktop_size) {
++          if (view_size > 0 && desktop_size > 0) {
++            const auto position = static_cast<double>(view_offset - desktop_offset) + static_cast<double>(value) * view_size / size;
++            return std::pair {static_cast<std::uint32_t>(std::clamp(position, 0.0, static_cast<double>(desktop_size))), static_cast<std::uint32_t>(desktop_size)};
++          }
++          return std::pair {static_cast<std::uint32_t>(std::clamp(static_cast<double>(value), 0.0, static_cast<double>(size))), static_cast<std::uint32_t>(size)};
++        };
++        const auto [px, x_extent] = map(x, event.width, viewport_.offset_x, viewport_.width, desktop_.offset_x, desktop_.width);
++        const auto [py, y_extent] = map(y, event.height, viewport_.offset_y, viewport_.height, desktop_.offset_y, desktop_.height);
++        zwlr_virtual_pointer_v1_motion_absolute(pointer_, time, px, py, x_extent, y_extent);
++        return true;
++      }
++
++      void send_button(std::uint32_t time, MouseButton button, bool pressed) {
++        const auto held = std::ranges::find(buttons_down_, button);
++        if (pressed && held == buttons_down_.end()) {
++          buttons_down_.push_back(button);
++        } else if (!pressed && held != buttons_down_.end()) {
++          buttons_down_.erase(held);
++        }
++        zwlr_virtual_pointer_v1_button(
++          pointer_,
++          time,
++          static_cast<std::uint32_t>(mouse_button_to_linux(button)),
++          pressed ? WL_POINTER_BUTTON_STATE_PRESSED : WL_POINTER_BUTTON_STATE_RELEASED
++        );
++      }
++
++      /// distance: 120 units per wheel detent, in wl_pointer axis direction.
++      void send_scroll(std::uint32_t time, std::uint32_t axis, std::int32_t distance, std::int32_t &remainder) {
++        const auto converted = accumulated_legacy_scroll(remainder, distance);
++        remainder = converted.remainder;
++        const auto value = wl_fixed_from_double(distance * wayland_scroll_value_per_detent / mouse_scroll_units_per_detent);
++        zwlr_virtual_pointer_v1_axis_source(pointer_, WL_POINTER_AXIS_SOURCE_WHEEL);
++        if (converted.detents != 0) {
++          zwlr_virtual_pointer_v1_axis_discrete(pointer_, time, axis, value, converted.detents);
++        } else {
++          zwlr_virtual_pointer_v1_axis(pointer_, time, axis, value);
++        }
++      }
++
++      WaylandConnection connection_;
++      zwlr_virtual_pointer_v1 *pointer_ = nullptr;
++      PointerViewport desktop_;
++      PointerViewport viewport_;
++      std::vector<MouseButton> buttons_down_;
++      std::int32_t vertical_scroll_remainder_ = 0;
++      std::int32_t horizontal_scroll_remainder_ = 0;
++    };
++#else
++    bool can_use_wayland() {
++      return false;
++    }
++
++    bool wayland_input_forced() {
++      return false;
++    }
++#endif
++
+     struct UinputRumbleEffect {
+       std::uint16_t start_weak_magnitude = 0;
+       std::uint16_t start_strong_magnitude = 0;
+@@ -3647,6 +4201,7 @@ namespace lvh::detail {
+         const auto uhid_accessible = can_access_uhid();
+         const auto uinput_accessible = can_access_uinput();
+         const auto xtest_accessible = can_use_xtest();
++        const auto wayland_accessible = can_use_wayland();
+ #if defined(__FreeBSD__)
+         capabilities_.backend_name = "freebsd-uinput";
+ #else
+@@ -3654,8 +4209,8 @@ namespace lvh::detail {
+ #endif
+         capabilities_.supports_virtual_hid = uhid_accessible || uinput_accessible;
+         capabilities_.supports_gamepad = uhid_accessible || uinput_accessible;
+-        capabilities_.supports_keyboard = uinput_accessible || xtest_accessible;
+-        capabilities_.supports_mouse = uinput_accessible || xtest_accessible;
++        capabilities_.supports_keyboard = uinput_accessible || wayland_accessible || xtest_accessible;
++        capabilities_.supports_mouse = uinput_accessible || wayland_accessible || xtest_accessible;
+         capabilities_.supports_touchscreen = uinput_accessible;
+         capabilities_.supports_trackpad = uinput_accessible;
+         capabilities_.supports_pen_tablet = uinput_accessible;
+@@ -3715,15 +4270,18 @@ namespace lvh::detail {
+       }
+ 
+       BackendKeyboardCreationResult create_keyboard(DeviceId id, const CreateKeyboardOptions &options) override {
++        if (wayland_input_forced()) {
++          return create_wayland_keyboard();
++        }
+         const auto fd = open_uinput(O_RDWR | O_CLOEXEC | O_NONBLOCK);
+         if (fd < 0) {
+-          return create_xtest_keyboard();
++          return create_fallback_keyboard();
+         }
+ 
+         auto keyboard = std::make_unique<UinputKeyboard>(fd);
+         if (const auto status = keyboard->create(id, options); !status.ok()) {
+           static_cast<void>(keyboard->close());
+-          auto fallback = create_xtest_keyboard();
++          auto fallback = create_fallback_keyboard();
+           if (fallback) {
+             return fallback;
+           }
+@@ -3734,21 +4292,24 @@ namespace lvh::detail {
+       }
+ 
+       BackendMouseCreationResult create_mouse(DeviceId id, const CreateMouseOptions &options) override {
++        if (wayland_input_forced()) {
++          return create_wayland_mouse(options);
++        }
+         const auto relative_fd = open_uinput(O_RDWR | O_CLOEXEC | O_NONBLOCK);
+         if (relative_fd < 0) {
+-          return create_xtest_mouse(options);
++          return create_fallback_mouse(options);
+         }
+ 
+         const auto absolute_fd = open_uinput(O_RDWR | O_CLOEXEC | O_NONBLOCK);
+         if (absolute_fd < 0) {
+           static_cast<void>(system_close(relative_fd));
+-          return create_xtest_mouse(options);
++          return create_fallback_mouse(options);
+         }
+ 
+         auto mouse = std::make_unique<UinputMouse>(relative_fd, absolute_fd);
+         if (const auto status = mouse->create(id, options); !status.ok()) {
+           static_cast<void>(mouse->close());
+-          auto fallback = create_xtest_mouse(options);
++          auto fallback = create_fallback_mouse(options);
+           if (fallback) {
+             return fallback;
+           }
+@@ -3807,6 +4368,64 @@ namespace lvh::detail {
+       }
+ 
+     private:
++      /// Without uinput: the session's Wayland compositor first, then XTest.
++      BackendKeyboardCreationResult create_fallback_keyboard() {
++        auto wayland = create_wayland_keyboard();
++        if (wayland) {
++          return wayland;
++        }
++        auto xtest = create_xtest_keyboard();
++        if (!xtest) {
++          xtest.status = combined_fallback_failure(wayland.status, xtest.status);
++        }
++        return xtest;
++      }
++
++      BackendMouseCreationResult create_fallback_mouse(const CreateMouseOptions &options) {
++        auto wayland = create_wayland_mouse(options);
++        if (wayland) {
++          return wayland;
++        }
++        auto xtest = create_xtest_mouse(options);
++        if (!xtest) {
++          xtest.status = combined_fallback_failure(wayland.status, xtest.status);
++        }
++        return xtest;
++      }
++
++      /// Neither uinput nor a fallback works: say why for each.
++      static OperationStatus combined_fallback_failure(const OperationStatus &wayland, const OperationStatus &xtest) {
++        std::string message {"no uinput access; Wayland: "};
++        message += wayland.message();
++        message += "; XTest: ";
++        message += xtest.message();
++        return OperationStatus::failure(ErrorCode::backend_unavailable, message);
++      }
++
++      BackendKeyboardCreationResult create_wayland_keyboard() {
++#if defined(LIBVIRTUALHID_HAVE_WAYLAND)
++        auto keyboard = std::make_unique<WaylandKeyboard>();
++        if (const auto status = keyboard->create(); !status.ok()) {
++          return {status, nullptr};
++        }
++        return {OperationStatus::success(), std::move(keyboard)};
++#else
++        return {OperationStatus::failure(ErrorCode::backend_unavailable, "built without Wayland input support"), nullptr};
++#endif
++      }
++
++      BackendMouseCreationResult create_wayland_mouse([[maybe_unused]] const CreateMouseOptions &options) {
++#if defined(LIBVIRTUALHID_HAVE_WAYLAND)
++        auto mouse = std::make_unique<WaylandMouse>();
++        if (const auto status = mouse->create(options); !status.ok()) {
++          return {status, nullptr};
++        }
++        return {OperationStatus::success(), std::move(mouse)};
++#else
++        return {OperationStatus::failure(ErrorCode::backend_unavailable, "built without Wayland input support"), nullptr};
++#endif
++      }
++
+       BackendKeyboardCreationResult create_xtest_keyboard() {
+ #if defined(LIBVIRTUALHID_HAVE_XTEST)
+         auto keyboard = std::make_unique<XTestKeyboard>();
+@@ -3815,11 +4434,11 @@ namespace lvh::detail {
+         }
+         return {OperationStatus::success(), std::move(keyboard)};
+ #else
+-        return {OperationStatus::failure(ErrorCode::backend_unavailable, "failed to open /dev/uinput"), nullptr};
++        return {OperationStatus::failure(ErrorCode::backend_unavailable, "built without XTest support"), nullptr};
+ #endif
+       }
+ 
+-      BackendMouseCreationResult create_xtest_mouse(const CreateMouseOptions &options) {
++      BackendMouseCreationResult create_xtest_mouse([[maybe_unused]] const CreateMouseOptions &options) {
+ #if defined(LIBVIRTUALHID_HAVE_XTEST)
+         auto mouse = std::make_unique<XTestMouse>();
+         if (const auto status = mouse->create(options); !status.ok()) {
+@@ -3827,7 +4446,7 @@ namespace lvh::detail {
+         }
+         return {OperationStatus::success(), std::move(mouse)};
+ #else
+-        return {OperationStatus::failure(ErrorCode::backend_unavailable, "failed to open /dev/uinput"), nullptr};
++        return {OperationStatus::failure(ErrorCode::backend_unavailable, "built without XTest support"), nullptr};
+ #endif
+       }
+ 
+diff --git a/third-party/wayland-protocols/virtual-keyboard-unstable-v1.xml b/third-party/wayland-protocols/virtual-keyboard-unstable-v1.xml
+new file mode 100644
+index 0000000..a888e5f
+--- /dev/null
++++ b/third-party/wayland-protocols/virtual-keyboard-unstable-v1.xml
+@@ -0,0 +1,112 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<protocol name="virtual_keyboard_unstable_v1">
++  <copyright>
++    Copyright © 2008-2011  Kristian Høgsberg
++    Copyright © 2010-2013  Intel Corporation
++    Copyright © 2012-2013  Collabora, Ltd.
++    Copyright © 2018       Purism SPC
++
++    Permission is hereby granted, free of charge, to any person obtaining a
++    copy of this software and associated documentation files (the "Software"),
++    to deal in the Software without restriction, including without limitation
++    the rights to use, copy, modify, merge, publish, distribute, sublicense,
++    and/or sell copies of the Software, and to permit persons to whom the
++    Software is furnished to do so, subject to the following conditions:
++
++    The above copyright notice and this permission notice (including the next
++    paragraph) shall be included in all copies or substantial portions of the
++    Software.
++
++    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
++    THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
++    FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
++    DEALINGS IN THE SOFTWARE.
++  </copyright>
++
++  <interface name="zwp_virtual_keyboard_v1" version="1">
++    <description summary="virtual keyboard">
++      The virtual keyboard provides an application with requests which emulate
++      the behaviour of a physical keyboard.
++
++      This interface can be used by clients on its own to provide raw input
++      events, or it can accompany the input method protocol.
++    </description>
++
++    <request name="keymap">
++      <description summary="keyboard mapping">
++        Provide a file descriptor to the compositor which can be
++        memory-mapped to provide a keyboard mapping description.
++      </description>
++      <arg name="format" type="uint" enum="wl_keyboard.keymap_format" summary="keymap format"/>
++      <arg name="fd" type="fd" summary="keymap file descriptor"/>
++      <arg name="size" type="uint" summary="keymap size, in bytes"/>
++    </request>
++
++    <enum name="error">
++      <entry name="no_keymap" value="0" summary="No keymap was set"/>
++      <entry name="invalid_keymap_format" value="1" summary="Invalid keymap format"/>
++    </enum>
++
++    <request name="key">
++      <description summary="key event">
++        A key was pressed or released.
++        The time argument is a timestamp with millisecond granularity, with an
++        undefined base. All requests regarding a single object must share the
++        same clock.
++
++        Keymap must be set before issuing this request.
++
++        State carries a value from the key_state enumeration.
++      </description>
++      <arg name="time" type="uint" summary="timestamp with millisecond granularity"/>
++      <arg name="key" type="uint" summary="key that produced the event"/>
++      <arg name="state" type="uint" summary="physical state of the key"/>
++    </request>
++
++    <request name="modifiers">
++      <description summary="modifier and group state">
++        Notifies the compositor that the modifier and/or group state has
++        changed, and it should update state.
++
++        The client should use wl_keyboard.modifiers event to synchronize its
++        internal state with seat state.
++
++        Keymap must be set before issuing this request.
++      </description>
++      <arg name="mods_depressed" type="uint" summary="depressed modifiers"/>
++      <arg name="mods_latched" type="uint" summary="latched modifiers"/>
++      <arg name="mods_locked" type="uint" summary="locked modifiers"/>
++      <arg name="group" type="uint" summary="keyboard layout"/>
++    </request>
++
++    <request name="destroy" type="destructor" since="1">
++      <description summary="destroy the virtual keyboard keyboard object"/>
++    </request>
++  </interface>
++
++  <interface name="zwp_virtual_keyboard_manager_v1" version="1">
++    <description summary="virtual keyboard manager">
++      A virtual keyboard manager allows an application to provide keyboard
++      input events as if they came from a physical keyboard.
++    </description>
++
++    <enum name="error">
++      <entry name="unauthorized" value="0" summary="client not authorized to use the interface"/>
++    </enum>
++
++    <request name="create_virtual_keyboard">
++      <description summary="Create a new virtual keyboard">
++        Creates a new virtual keyboard associated to a seat.
++
++        If the compositor enables a keyboard to perform arbitrary actions, it
++        should present an error when an untrusted client requests a new
++        keyboard.
++      </description>
++      <arg name="seat" type="object" interface="wl_seat"/>
++      <arg name="id" type="new_id" interface="zwp_virtual_keyboard_v1"/>
++    </request>
++  </interface>
++</protocol>
+diff --git a/third-party/wayland-protocols/wlr-virtual-pointer-unstable-v1.xml b/third-party/wayland-protocols/wlr-virtual-pointer-unstable-v1.xml
+new file mode 100644
+index 0000000..ea243e7
+--- /dev/null
++++ b/third-party/wayland-protocols/wlr-virtual-pointer-unstable-v1.xml
+@@ -0,0 +1,152 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<protocol name="wlr_virtual_pointer_unstable_v1">
++  <copyright>
++    Copyright © 2019 Josef Gajdusek
++
++    Permission is hereby granted, free of charge, to any person obtaining a
++    copy of this software and associated documentation files (the "Software"),
++    to deal in the Software without restriction, including without limitation
++    the rights to use, copy, modify, merge, publish, distribute, sublicense,
++    and/or sell copies of the Software, and to permit persons to whom the
++    Software is furnished to do so, subject to the following conditions:
++
++    The above copyright notice and this permission notice (including the next
++    paragraph) shall be included in all copies or substantial portions of the
++    Software.
++
++    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
++    THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
++    FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
++    DEALINGS IN THE SOFTWARE.
++  </copyright>
++
++  <interface name="zwlr_virtual_pointer_v1" version="2">
++    <description summary="virtual pointer">
++      This protocol allows clients to emulate a physical pointer device. The
++      requests are mostly mirror opposites of those specified in wl_pointer.
++    </description>
++
++    <enum name="error">
++      <entry name="invalid_axis" value="0"
++        summary="client sent invalid axis enumeration value" />
++      <entry name="invalid_axis_source" value="1"
++        summary="client sent invalid axis source enumeration value" />
++    </enum>
++
++    <request name="motion">
++      <description summary="pointer relative motion event">
++        The pointer has moved by a relative amount to the previous request.
++
++        Values are in the global compositor space.
++      </description>
++      <arg name="time" type="uint" summary="timestamp with millisecond granularity"/>
++      <arg name="dx" type="fixed" summary="displacement on the x-axis"/>
++      <arg name="dy" type="fixed" summary="displacement on the y-axis"/>
++    </request>
++
++    <request name="motion_absolute">
++      <description summary="pointer absolute motion event">
++        The pointer has moved in an absolute coordinate frame.
++
++        Value of x can range from 0 to x_extent, value of y can range from 0
++        to y_extent.
++      </description>
++      <arg name="time" type="uint" summary="timestamp with millisecond granularity"/>
++      <arg name="x" type="uint" summary="position on the x-axis"/>
++      <arg name="y" type="uint" summary="position on the y-axis"/>
++      <arg name="x_extent" type="uint" summary="extent of the x-axis"/>
++      <arg name="y_extent" type="uint" summary="extent of the y-axis"/>
++    </request>
++
++    <request name="button">
++      <description summary="button event">
++        A button was pressed or released.
++      </description>
++      <arg name="time" type="uint" summary="timestamp with millisecond granularity"/>
++      <arg name="button" type="uint" summary="button that produced the event"/>
++      <arg name="state" type="uint" enum="wl_pointer.button_state" summary="physical state of the button"/>
++    </request>
++
++    <request name="axis">
++      <description summary="axis event">
++        Scroll and other axis requests.
++      </description>
++      <arg name="time" type="uint" summary="timestamp with millisecond granularity"/>
++      <arg name="axis" type="uint" enum="wl_pointer.axis" summary="axis type"/>
++      <arg name="value" type="fixed" summary="length of vector in touchpad coordinates"/>
++    </request>
++
++    <request name="frame">
++      <description summary="end of a pointer event sequence">
++        Indicates the set of events that logically belong together.
++      </description>
++    </request>
++
++    <request name="axis_source">
++      <description summary="axis source event">
++        Source information for scroll and other axis.
++      </description>
++      <arg name="axis_source" type="uint" enum="wl_pointer.axis_source" summary="source of the axis event"/>
++    </request>
++
++    <request name="axis_stop">
++      <description summary="axis stop event">
++        Stop notification for scroll and other axes.
++      </description>
++      <arg name="time" type="uint" summary="timestamp with millisecond granularity"/>
++      <arg name="axis" type="uint" enum="wl_pointer.axis" summary="the axis stopped with this event"/>
++    </request>
++
++    <request name="axis_discrete">
++      <description summary="axis click event">
++        Discrete step information for scroll and other axes.
++
++        This event allows the client to extend data normally sent using the axis
++        event with discrete value.
++      </description>
++      <arg name="time" type="uint" summary="timestamp with millisecond granularity"/>
++      <arg name="axis" type="uint" enum="wl_pointer.axis" summary="axis type"/>
++      <arg name="value" type="fixed" summary="length of vector in touchpad coordinates"/>
++      <arg name="discrete" type="int" summary="number of steps"/>
++    </request>
++
++    <request name="destroy" type="destructor" since="1">
++      <description summary="destroy the virtual pointer object"/>
++    </request>
++  </interface>
++
++  <interface name="zwlr_virtual_pointer_manager_v1" version="2">
++    <description summary="virtual pointer manager">
++      This object allows clients to create individual virtual pointer objects.
++    </description>
++
++    <request name="create_virtual_pointer">
++      <description summary="Create a new virtual pointer">
++        Creates a new virtual pointer. The optional seat is a suggestion to the
++        compositor.
++      </description>
++      <arg name="seat" type="object" interface="wl_seat" allow-null="true"/>
++      <arg name="id" type="new_id" interface="zwlr_virtual_pointer_v1"/>
++    </request>
++
++    <request name="destroy" type="destructor" since="1">
++      <description summary="destroy the virtual pointer manager"/>
++    </request>
++
++    <!-- Version 2 additions -->
++    <request name="create_virtual_pointer_with_output" since="2">
++      <description summary="Create a new virtual pointer">
++        Creates a new virtual pointer. The seat and the output arguments are
++        optional. If the seat argument is set, the compositor should assign the
++        input device to the requested seat. If the output argument is set, the
++        compositor should map the input device to the requested output.
++      </description>
++      <arg name="seat" type="object" interface="wl_seat" allow-null="true"/>
++      <arg name="output" type="object" interface="wl_output" allow-null="true"/>
++      <arg name="id" type="new_id" interface="zwlr_virtual_pointer_v1"/>
++    </request>
++  </interface>
++</protocol>

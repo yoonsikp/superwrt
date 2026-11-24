@@ -75,6 +75,7 @@ does the reverse.
 | `lxc/udev-seat.sh` | fake udev database (built-in devices only), copied into desktop0 |
 | `files/etc/superwrt/desktop0.lxc` | desktop0's LXC config |
 | `lxc/desktop/desktop-session.service` | for desktop1…6: their session (nested sway) as a systemd user service |
+| `lxc/desktop/sunshine/` | Sunshine in a desktop: libvirtualhid patch for Wayland keyboard/mouse input, build instructions |
 | `files/etc/superwrt/sway.conf` | **local sway settings** (outputs, keyboard layout), edited on the host |
 | `files/etc/init.d/desktop` | starts/stops desktop0 and the desktops |
 | `files/etc/init.d/display-login`, `files/usr/libexec/superwrt-login` | Ctrl+Alt+0 host side: `socat` runs `/bin/login` per connection |
