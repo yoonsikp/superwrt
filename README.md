@@ -171,7 +171,11 @@ x86/64). `kernel-config` also turns off the DRM fbdev emulation and the
 fbdev layer: no `/dev/fb0` (otherwise drm and i915 would need fbdev helper
 modules no package ships any more). `build.sh` checks all of it. On the box:
 `zcat /proc/config.gz | grep -E '^CONFIG_VT=|^CONFIG_FRAMEBUFFER_CONSOLE=|^CONFIG_FB='`
-prints nothing, and there's no `/dev/tty1` or `/dev/fb0`.
+prints nothing, and there's no `/dev/tty1` or `/dev/fb0`. Checked with `build.sh … prep` on a
+v25.12.6 tree: the backport applies, `kmod-drm`, `kmod-drm-kms-helper`,
+`kmod-drm-i915` and `kmod-backlight` stay selected, no `kmod-fb*` package
+is, and the merged kernel config has the three symbols off (the kernel
+itself not built there).
 
 `files/etc/inittab` (shipped in the image; procd reads it before any boot
 script runs) has only `/bin/login` (always asks for the password) on
