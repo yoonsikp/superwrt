@@ -1,13 +1,14 @@
 #!/bin/sh
 # Reproducible custom OpenWrt x86/64 build: pinned release + local patches +
-# local package feed + saved build selection (diffconfig) + /dev/fb0.
+# local package feed + saved build selection (diffconfig) + extra kernel
+# symbols (kernel-config: no VTs, no fbdev).
 #
 # Layout (this directory, keep it in its own git repo):
 #   build.sh        this script
 #   diffconfig      build selection (official release config.buildinfo based)
 #   feed/           local package feed (hid-multitouch-custom)
 #   patches/*.patch optional, applied to the OpenWrt tree with git apply
-#   kernel-config   optional extra kernel symbols (CONFIG_FOO=y lines)
+#   kernel-config   extra kernel symbols (CONFIG_FOO=y, # CONFIG_FOO is not set)
 #
 # Usage:
 #   ./build.sh [-u] [openwrt-dir]              prepare tree, then build
@@ -38,11 +39,6 @@ while getopts "uh" opt; do
 done
 shift $((OPTIND - 1))
 
-# "kernel: cut fbdev out of the DRM kmod chain" (main, 2026-09-26).
-# Before it, kmod-fb is selectable on x86/64 and sets CONFIG_FB_DEVICE=y.
-# From it on, kmod-fb is limited to bcm27xx/sunxi/x86 legacy/geode, and
-# /dev/fb0 needs CONFIG_FB_DEVICE=y in the kernel config instead.
-FBDEV_SPLIT_COMMIT=791c30a253804f064ebddb664602117be3b5ed5c
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 TREE=${1:-$HERE/openwrt}
@@ -147,30 +143,11 @@ setup_feeds() {
 	echo "$sum" > "$STAMP_FEEDS"
 }
 
-# 4. How /dev/fb0 is provided by this tree: "kmod" (kmod-fb) or "kernel"
-fbdev_mode() {
-	if git cat-file -e "$FBDEV_SPLIT_COMMIT^{commit}" 2>/dev/null; then
-		# Full history: exact version check
-		if git merge-base --is-ancestor "$FBDEV_SPLIT_COMMIT" HEAD; then
-			echo kernel
-		else
-			echo kmod
-		fi
-	elif grep -q '^FBDEV_TARGETS' package/kernel/linux/modules/video.mk; then
-		# Shallow clone: detect the change by its content
-		echo kernel
-	else
-		echo kmod
-	fi
-}
-
 # 5. Extra kernel symbols -> env/kernel-config (merged after the
 #    generic/target/subtarget configs)
 write_kernel_config() {
-	fbmode=$1
 	tmp=$(mktemp)
-	[ -s "$HERE/kernel-config" ] && grep -v '^CONFIG_FB_DEVICE[= ]' "$HERE/kernel-config" >> "$tmp"
-	[ "$fbmode" = kernel ] && echo 'CONFIG_FB_DEVICE=y' >> "$tmp"
+	[ -s "$HERE/kernel-config" ] && cat "$HERE/kernel-config" >> "$tmp"
 	if [ -s "$tmp" ]; then
 		mkdir -p env
 		{ echo "$GEN_MARK"; cat "$tmp"; } > env/kernel-config.new
@@ -188,15 +165,10 @@ write_kernel_config() {
 
 # 6. Build selection
 load_config() {
-	fbmode=$1
 	[ -f "$HERE/diffconfig" ] || die "$HERE/diffconfig missing"
 	# Keep the old .config (with its timestamp) to compare against
 	[ -f .config ] && cp -p .config .config.prev
 	cp "$HERE/diffconfig" .config
-	# Old trees: make sure kmod-fb (which sets CONFIG_FB_DEVICE=y) is built
-	if [ "$fbmode" = kmod ] && ! grep -qE '^CONFIG_PACKAGE_kmod-fb=(y|m)' .config; then
-		echo 'CONFIG_PACKAGE_kmod-fb=m' >> .config
-	fi
 	make defconfig >/dev/null
 	if [ -f .config.prev ] && cmp -s .config .config.prev; then
 		mv .config.prev .config      # same contents: restore old timestamp
@@ -209,33 +181,34 @@ load_config() {
 
 # 7. Sanity checks on the result
 verify() {
-	fbmode=$1
 	grep -q '^CONFIG_TARGET_x86_64=y' .config || die "x86/64 target not selected"
 	grep -qE "^CONFIG_PACKAGE_$HIDMT=(y|m)" .config || warn "$HIDMT not selected"
 	if [ "$HIDMT" = kmod-hid-multitouch ] && grep -q '^CONFIG_PACKAGE_kmod-hid-multitouch-custom=' .config; then
 		die "both hid-multitouch packages selected"
 	fi
 
-	if [ "$fbmode" = kmod ]; then
-		grep -qE '^CONFIG_PACKAGE_kmod-fb=(y|m)' .config || \
-			die "kmod-fb not selectable; /dev/fb0 would be missing"
-		log "/dev/fb0: provided by kmod-fb (tree before fbdev split)"
-	else
-		kver=$(sed -n 's/^KERNEL_PATCHVER:=//p' target/linux/x86/Makefile)
-		set --
-		for f in target/linux/generic/config-$kver target/linux/x86/config-$kver \
-			target/linux/x86/64/config-$kver env/kernel-config; do
-			[ -f "$f" ] && set -- "$@" "$f"
-		done
-		# kconfig.pl merges N files with N-1 leading "+" operators
-		ops=""; i=1; while [ $i -lt $# ]; do ops="$ops +"; i=$((i + 1)); done
-		# shellcheck disable=SC2086
-		merged=$(./scripts/kconfig.pl $ops "$@")
-		for s in CONFIG_FB_CORE=y CONFIG_DRM_FBDEV_EMULATION=y CONFIG_FB_DEVICE=y; do
-			echo "$merged" | grep -qx "$s" || die "$s missing from merged kernel config"
-		done
-		log "/dev/fb0: CONFIG_FB_DEVICE=y via env/kernel-config (tree after fbdev split)"
-	fi
+	# No VTs: kmod-fb's KCONFIG forces CONFIG_VT=y and the framebuffer
+	# console, and package KCONFIG wins over env/kernel-config. Trees before
+	# "kernel: cut fbdev out of the DRM kmod chain" (OpenWrt 25.12) pull
+	# kmod-fb in with every DRM driver; patches/ backports that change.
+	grep -q '^FBDEV_TARGETS' package/kernel/linux/modules/video.mk ||
+		die "tree without the fbdev split (patches/*cut-fbdev*): kmod-fb would force VTs on"
+	grep -qE '^CONFIG_PACKAGE_kmod-fb=(y|m)' .config &&
+		die "kmod-fb is selected: it forces CONFIG_VT=y (no VTs wanted, kernel-config)"
+	kver=$(sed -n 's/^KERNEL_PATCHVER:=//p' target/linux/x86/Makefile)
+	set --
+	for f in target/linux/generic/config-$kver target/linux/x86/config-$kver \
+		target/linux/x86/64/config-$kver env/kernel-config; do
+		[ -f "$f" ] && set -- "$@" "$f"
+	done
+	# kconfig.pl merges N files with N-1 leading "+" operators
+	ops=""; i=1; while [ $i -lt $# ]; do ops="$ops +"; i=$((i + 1)); done
+	# shellcheck disable=SC2086
+	merged=$(./scripts/kconfig.pl $ops "$@")
+	for s in CONFIG_VT CONFIG_DRM_FBDEV_EMULATION CONFIG_FB; do
+		echo "$merged" | grep -qx "# $s is not set" || die "$s is not off in the merged kernel config"
+	done
+	log "kernel config: no VTs, no fbdev (kernel-config)"
 }
 
 build() {
@@ -267,10 +240,9 @@ build_pkgs() {
 prepare_tree
 apply_patches
 setup_feeds
-FB=$(fbdev_mode)
-write_kernel_config "$FB"
-load_config "$FB"
-verify "$FB"
+write_kernel_config
+load_config
+verify
 case $MODE in
 	prep) log "tree ready: $TREE" ;;
 	pkg) build_pkgs ;;

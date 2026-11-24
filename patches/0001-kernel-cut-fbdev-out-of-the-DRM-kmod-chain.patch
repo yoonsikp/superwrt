@@ -1,0 +1,135 @@
+kernel: cut fbdev out of the DRM kmod chain (backport to v25.12.6)
+
+Backport of OpenWrt commit 791c30a253804f064ebddb664602117be3b5ed5c
+(Daniel Golle, 2026-09-26), adapted to v25.12.6's video.mk (which uses
+@DISPLAY_SUPPORT and has no kmod-drm-client-lib, so that part is left out).
+
+Upstream: "kmod-drm pulled kmod-fb in unconditionally and
+kmod-drm-kms-helper pulled in six fbdev helper packages, so any target
+that shipped a DRM kmod got CONFIG_FB, the framebuffer console, the fonts
+and CONFIG_VT switched on whatever its kernel fragment said."
+
+superwrt: with this, kernel-config's "# CONFIG_VT is not set" takes effect
+on x86/64; kmod-fb and the fbdev helpers aren't selectable there any more.
+kernel-config also turns off DRM_FBDEV_EMULATION and FB (otherwise drm and
+i915 would select fbdev helper modules that no package ships).
+
+diff --git a/package/kernel/linux/modules/video.mk b/package/kernel/linux/modules/video.mk
+index 6e12475..7cf31c8 100644
+--- a/package/kernel/linux/modules/video.mk
++++ b/package/kernel/linux/modules/video.mk
+@@ -8,6 +8,8 @@
+ 
+ VIDEO_MENU:=Video Support
+ 
++FBDEV_TARGETS:=@(TARGET_bcm27xx||TARGET_sunxi||TARGET_x86_legacy||TARGET_x86_geode)
++
+ V4L2_DIR=v4l2-core
+ V4L2_USB_DIR=usb
+ V4L2_MEM2MEM_DIR=platform
+@@ -63,7 +65,7 @@ $(eval $(call KernelPackage,acpi-video))
+ define KernelPackage/backlight
+ 	SUBMENU:=$(VIDEO_MENU)
+ 	TITLE:=Backlight support
+-	DEPENDS:=@DISPLAY_SUPPORT +kmod-fb
++	DEPENDS:=@DISPLAY_SUPPORT
+ 	HIDDEN:=1
+ 	KCONFIG:=CONFIG_BACKLIGHT_CLASS_DEVICE \
+ 		CONFIG_BACKLIGHT_LCD_SUPPORT=y \
+@@ -102,7 +104,7 @@ $(eval $(call KernelPackage,backlight-pwm))
+ define KernelPackage/fb
+   SUBMENU:=$(VIDEO_MENU)
+   TITLE:=Framebuffer and framebuffer console support
+-  DEPENDS:=@DISPLAY_SUPPORT
++  DEPENDS:=@DISPLAY_SUPPORT $(FBDEV_TARGETS)
+   KCONFIG:= \
+ 	CONFIG_FB \
+ 	CONFIG_FB_DEVICE=y \
+@@ -194,6 +196,7 @@ $(eval $(call KernelPackage,fb-cfb-imgblt))
+ define KernelPackage/fb-io-fops
+   SUBMENU:=$(VIDEO_MENU)
+   TITLE:=Fbdev helpers for framebuffers in I/O memory
++  DEPENDS:=$(FBDEV_TARGETS) +kmod-fb
+   HIDDEN:=1
+   KCONFIG:=CONFIG_FB_IOMEM_FOPS
+   FILES:=$(LINUX_DIR)/drivers/video/fbdev/core/fb_io_fops.ko
+@@ -246,7 +249,7 @@ define KernelPackage/fb-tft
+   SUBMENU:=$(VIDEO_MENU)
+   TITLE:=Support for small TFT LCD display modules
+   DEPENDS:= \
+-	  @GPIO_SUPPORT +kmod-backlight \
++	  @GPIO_SUPPORT @TARGET_bcm27xx +kmod-backlight \
+ 	  +kmod-fb +kmod-fb-sys-fops +kmod-fb-sys-ram +kmod-spi-bitbang
+   KCONFIG:= \
+        CONFIG_FB_BACKLIGHT=y \
+@@ -284,8 +287,7 @@ define KernelPackage/drm
+   SUBMENU:=$(VIDEO_MENU)
+   TITLE:=Direct Rendering Manager (DRM) support
+   HIDDEN:=1
+-  DEPENDS:=+kmod-dma-buf +kmod-i2c-core +PACKAGE_kmod-backlight:kmod-backlight \
+-	+kmod-fb
++  DEPENDS:=+kmod-dma-buf +kmod-i2c-core +PACKAGE_kmod-backlight:kmod-backlight
+   KCONFIG:=CONFIG_DRM
+   FILES:= \
+ 	$(LINUX_DIR)/drivers/gpu/drm/drm.ko \
+@@ -449,11 +451,8 @@ $(eval $(call KernelPackage,drm-ttm-helper))
+ define KernelPackage/drm-kms-helper
+   SUBMENU:=$(VIDEO_MENU)
+   TITLE:=CRTC helpers for KMS drivers
+-  DEPENDS:=@DISPLAY_SUPPORT +kmod-drm +kmod-fb +kmod-fb-sys-fops +kmod-fb-cfb-copyarea \
+-	+kmod-fb-cfb-fillrect +kmod-fb-cfb-imgblt +kmod-fb-sys-ram
+-  KCONFIG:= \
+-    CONFIG_DRM_KMS_HELPER \
+-    CONFIG_DRM_KMS_FB_HELPER=y
++  DEPENDS:=@DISPLAY_SUPPORT +kmod-drm
++  KCONFIG:=CONFIG_DRM_KMS_HELPER
+   FILES:=$(LINUX_DIR)/drivers/gpu/drm/drm_kms_helper.ko
+   AUTOLOAD:=$(call AutoProbe,drm_kms_helper)
+ endef
+@@ -559,8 +558,7 @@ define KernelPackage/drm-i915
+ 	CONFIG_DRM_I915_TIMESLICE_DURATION=1 \
+ 	CONFIG_DRM_I915_USERFAULT_AUTOSUSPEND=250 \
+ 	CONFIG_DRM_I915_USERPTR=y \
+-	CONFIG_DRM_I915_WERROR=n \
+-	CONFIG_FB_INTEL=n
++	CONFIG_DRM_I915_WERROR=n
+   FILES:=$(LINUX_DIR)/drivers/gpu/drm/i915/i915.ko
+   AUTOLOAD:=$(call AutoProbe,i915)
+ endef
+@@ -591,15 +589,12 @@ define KernelPackage/drm-imx
+   TITLE:=Freescale i.MX DRM support
+   DEPENDS:=@TARGET_imx +kmod-drm-kms-helper
+   KCONFIG:=CONFIG_DRM_IMX \
+-	CONFIG_DRM_FBDEV_EMULATION=y \
+-	CONFIG_DRM_FBDEV_OVERALLOC=100 \
+ 	CONFIG_IMX_IPUV3_CORE \
+ 	CONFIG_RESET_CONTROLLER=y \
+ 	CONFIG_DRM_IMX_IPUV3 \
+ 	CONFIG_IMX_IPUV3 \
+ 	CONFIG_DRM_GEM_CMA_HELPER=y \
+ 	CONFIG_DRM_KMS_CMA_HELPER=y \
+-	CONFIG_DRM_IMX_FB_HELPER \
+ 	CONFIG_DRM_IMX_PARALLEL_DISPLAY=n \
+ 	CONFIG_DRM_IMX_TVE=n \
+ 	CONFIG_DRM_IMX_LDB=n \
+@@ -665,9 +660,7 @@ define KernelPackage/drm-panel-mipi-dbi
+   SUBMENU:=$(VIDEO_MENU)
+   TITLE:=Generic MIPI DBI LCD panel
+   DEPENDS:=+kmod-drm-mipi-dbi +kmod-drm-dma-helper
+-  KCONFIG:=CONFIG_DRM_PANEL_MIPI_DBI \
+-	CONFIG_DRM_FBDEV_EMULATION=y \
+-	CONFIG_DRM_FBDEV_OVERALLOC=100
++  KCONFIG:=CONFIG_DRM_PANEL_MIPI_DBI
+   FILES:= \
+ 	$(LINUX_DIR)/drivers/gpu/drm/tiny/panel-mipi-dbi.ko
+   AUTOLOAD:=$(call AutoProbe,panel-mipi-dbi)
+@@ -723,8 +716,7 @@ define KernelPackage/drm-radeon
+   TITLE:=Radeon DRM support
+   DEPENDS:=@TARGET_x86 @DISPLAY_SUPPORT +kmod-backlight +kmod-drm-kms-helper \
+ 	+kmod-drm-ttm +kmod-drm-ttm-helper +kmod-i2c-algo-bit +radeon-firmware \
+-	+kmod-drm-display-helper +kmod-acpi-video +kmod-drm-suballoc-helper \
+-	+kmod-fb-io-fops
++	+kmod-drm-display-helper +kmod-acpi-video +kmod-drm-suballoc-helper
+   KCONFIG:=CONFIG_DRM_RADEON
+   FILES:=$(LINUX_DIR)/drivers/gpu/drm/radeon/radeon.ko
+   AUTOLOAD:=$(call AutoProbe,radeon)

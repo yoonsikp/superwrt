@@ -15,7 +15,7 @@ making images from a package list.
 | `files/` | host overlay for `image.sh -F files`: inittab (serial login only), desktop init, desktop0's LXC config |
 | `lxc/` | display: `desktop0` compositor ([`lxc/compositor.md`](lxc/compositor.md)), `udev-seat.sh`, unprivileged ideas |
 | `kernel-config` | extra kernel symbols (`CONFIG_FOO=y`, `# CONFIG_FOO is not set`): no VTs |
-| `patches/` | patches applied to the OpenWrt tree: `kmod-fb` without the VT/console it forced on |
+| `patches/` | patches applied to the OpenWrt tree: backport of the upstream fbdev split (no `kmod-fb` with DRM) |
 | `zfs.md` | how the OpenZFS packages fit together |
 | `TODO.md` | open items |
 
@@ -73,14 +73,16 @@ TAG=v25.12.7 ./build.sh ...              # use a different tag or branch
 
    It also picks the hid-multitouch module: the upstream `kmod-hid-multitouch`
    if the tree has it (main since 2026-11-11), else the custom one.
-4. **`/dev/fb0`.** Before the upstream fbdev split (all 25.12 releases)
-   `kmod-fb` provides it; after it (main since 2026-09-26)
-   `CONFIG_FB_DEVICE=y` goes into `env/kernel-config`. That file is only
-   rewritten when its contents change.
+4. **Kernel symbols.** `kernel-config` → `env/kernel-config` (merged after
+   OpenWrt's generic/target configs). Only rewritten when its contents
+   change.
 5. **Config.** `diffconfig` → `.config` → `make defconfig`. If the result is
    identical to the previous `.config`, the old file (and its timestamp) is
    kept.
-6. **Checks:** x86/64 target, the hid-multitouch module, `/dev/fb0` settings.
+6. **Checks:** x86/64 target, the hid-multitouch module; no VTs: the tree
+   has the fbdev split (upstream or `patches/`), `kmod-fb` isn't selected,
+   and the merged kernel config has `CONFIG_VT`, `CONFIG_DRM_FBDEV_EMULATION`
+   and `CONFIG_FB` off. Stops otherwise.
 7. **Build.** The full `make download` pass runs once per feed update
    (stamp `.superwrt-downloaded`); after that `make` fetches anything new
    itself. Then `make -j<cores> IGNORE_ERRORS=m`: like the official builders,
@@ -159,13 +161,17 @@ dark if it stops; boot and kernel messages only go to the serial console.
 (This replaces `vtguard`, which held and locked tty1; its source stays in
 `feed/utils/vtguard`, it's no longer built or installed.)
 
-On OpenWrt 25.12 this also needs `patches/0001-kmod-fb-no-vt-console.patch`:
-`kmod-drm` depends on `kmod-fb`, and `kmod-fb` forced `CONFIG_VT=y`,
-`CONFIG_VT_CONSOLE` and the framebuffer console; package settings are
-applied after `kernel-config`, so they won. The patch keeps the framebuffer
-(`/dev/fb0`) and drops the console part. Check on the box:
-`zcat /proc/config.gz | grep -E '^CONFIG_VT=|^CONFIG_FRAMEBUFFER_CONSOLE='`
-prints nothing, and there's no `/dev/tty1`.
+On OpenWrt 25.12 this also needs
+`patches/0001-kernel-cut-fbdev-out-of-the-DRM-kmod-chain.patch`, a backport
+of the upstream change of that name: in 25.12 `kmod-drm` depends on
+`kmod-fb`, and `kmod-fb` forces `CONFIG_VT=y`, `CONFIG_VT_CONSOLE` and the
+framebuffer console; package settings are applied after `kernel-config`, so
+they won. With the backport `kmod-fb` isn't pulled in (nor selectable on
+x86/64). `kernel-config` also turns off the DRM fbdev emulation and the
+fbdev layer: no `/dev/fb0` (otherwise drm and i915 would need fbdev helper
+modules no package ships any more). `build.sh` checks all of it. On the box:
+`zcat /proc/config.gz | grep -E '^CONFIG_VT=|^CONFIG_FRAMEBUFFER_CONSOLE=|^CONFIG_FB='`
+prints nothing, and there's no `/dev/tty1` or `/dev/fb0`.
 
 `files/etc/inittab` (shipped in the image; procd reads it before any boot
 script runs) has only `/bin/login` (always asks for the password) on
