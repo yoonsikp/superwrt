@@ -6,16 +6,19 @@ STOP=11                               # after desktop (K10)
 USE_PROCD=1
 
 # Host side of Ctrl+Alt+0 in desktop0: /bin/login (password) on a pty for
-# each connection to /run/display/login.sock. Only desktop0 mounts
-# /run/display (desktop containers only get their own slot directory), and
-# the socket belongs to desktop0's compositor user (uid 1000), mode 0600.
+# each connection to /run/display/login/login.sock. /run/display is root-only
+# (0700) and only desktop0 gets the login folder mounted; the socket belongs
+# to desktop0's compositor user (uid 1000), mode 0600. In its own folder
+# because socat recreates the socket on restart (a mount of the socket file
+# itself would keep pointing at the old one).
 # Starts at boot (enabled by the image build); /etc/init.d/desktop also
 # starts and stops it.
 
-SOCK=/run/display/login.sock
+SOCK=/run/display/login/login.sock
 
 start_service() {
-	mkdir -p /run/display
+	mkdir -p /run/display/login
+	chmod 700 /run/display
 	procd_open_instance
 	procd_set_param command socat \
 		"UNIX-LISTEN:$SOCK,fork,unlink-early,mode=0600,user=1000" \

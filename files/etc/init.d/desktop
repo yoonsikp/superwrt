@@ -25,9 +25,12 @@ running() { lxc-ls --running -1 | grep -qx "$1"; }
 exists() { [ -f "$LXCPATH/$1/config" ]; }
 
 start() {
+	# Root only: slots and the login socket are reached through their own
+	# bind mounts (desktop0 gets each, a desktop only its own slot)
 	mkdir -p /run/display
-	chmod 755 /run/display
+	chmod 700 /run/display
 	for n in $SLOTS; do mkdir -p "/run/display/desktop$n"; done
+	mkdir -p /run/display/login
 	/etc/init.d/display-login start
 
 	mkdir -p "$LXCPATH/desktop0"

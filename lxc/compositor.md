@@ -15,8 +15,8 @@ Video/Wayland only (audio is separate).
 ```
 OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  rootfs /rom/usr/share/superwrt/desktop0 (read-only)
   tty1: vtguard (console locked)      │    seatd + sway + secctx; card0, renderD128, /dev/input
-  display-login: /bin/login on        │    /run/display (all slots + login.sock)
-  /run/display/login.sock             │
+  display-login: /bin/login on        │    /run/display/desktop1..6 + login/ (each mounted)
+  /run/display/login/login.sock       │
                                       ├─ desktop1  /run/display/desktop1 at /mnt/wayland (tagged socket), renderD128 opt.
                                       └─ …desktop6
 ```
@@ -53,8 +53,8 @@ OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  rootfs /rom/usr/s
    the next sysupgrade: the enable links are part of the image, and
    sysupgrade doesn't keep their removal.
 
-`/etc/init.d/desktop start`: creates `/run/display/desktop1…6`, starts the
-login bridge, links `/etc/superwrt/desktop0.lxc` to
+`/etc/init.d/desktop start`: creates `/run/display` (root only, 0700) with
+`desktop1…6` and `login/` in it, starts the login bridge, links `/etc/superwrt/desktop0.lxc` to
 `<lxcpath>/desktop0/config` (lxcpath from `/etc/lxc/lxc.conf`, default
 `/srv/lxc`; a separate disk on `/srv` is fine), starts desktop0, waits for
 its sockets, then starts every `desktop1`…`desktop6` that exists. `stop`
@@ -81,7 +81,8 @@ does the reverse.
 | `files/etc/init.d/display-login`, `files/usr/libexec/superwrt-login` | Ctrl+Alt+0 host side: `socat` runs `/bin/login` per connection |
 
 desktop0's LXC config: rootfs read-only from `/rom`, `tini` as init, no
-network, tmpfs `/run` and `/tmp`, `/run/display` bind-mounted, devices
+network, tmpfs `/run` and `/tmp`, each slot folder and the login folder
+bind-mounted (not `/run/display` itself, which is root only), devices
 limited to the basics plus `226:*` (DRM) and `13:*` (input),
 `/etc/superwrt/sway.conf` mounted read-only at `/etc/sway/local.conf`.
 
@@ -240,6 +241,16 @@ In a chroot on x86_64 (headless sway, pixman; no LXC, GPU or real input):
 | secctx stopped / sway exits | socket removed, new clients refused, existing window keeps running / secctx exits |
 | `image.sh -F files -F <desktop0> -r 1024`, as a non-root user (official 25.12.6 ImageBuilder) | builds; squashfs-combined-efi 105 MB; desktop0 at `/usr/share/superwrt/desktop0`, host files in place, all root-owned with permissions kept |
 
+Under LXC 5.0 on x86_64 (Ubuntu host; headless sway, no GPU; cgroup
+device rules left out, the host has no cgroup2 device controller):
+desktop0 starts with the per-folder mounts and creates all slot sockets;
+the host's `/run/display` is 0700 and a non-root host user can't list it
+or connect to a slot or the login socket; through a desktop-style mount of
+one slot, an unrelated uid connects (31 globals, none for capture, input
+injection or security contexts) but can't create files there; desktop0's
+`display` reaches every slot and `login/`, and gets the host's `login:`
+prompt; still after the login bridge is restarted (new socket).
+
 On the box (OpenWrt 25.12.6, LXC, real GPU and input): desktop0 runs from
 `/rom`, keys and mouse work, Ctrl+Alt+0 gives the host's `/bin/login`;
 desktop1 (Debian trixie, no seatd, socket at `/mnt/wayland`) shows its
@@ -253,9 +264,13 @@ Not tested: the cgroup device rules in detail, the GPU in a desktop
 
 ## Open points
 
-- **Socket permissions across containers:** slot sockets are mode 0777;
-  each slot directory is only mounted into its own container. Check from a
-  real desktop container.
+- **Socket permissions:** slot sockets are mode 0777 (desktops' users have
+  any uid); the folders are the gate. The host's `/run/display` is root
+  only (0700), so non-root host users reach no slot and no login socket;
+  desktop0 gets each slot folder and `login/` mounted on its own, a desktop
+  only its own slot. The login socket has its own folder because socat
+  recreates it on restart (a mount of the socket file would keep the old
+  one).
 - **X11 apps:** X11 has no isolation between clients; run Xwayland per
   desktop inside that desktop (e.g. `xwayland-satellite`), which then
   connects through the tagged socket.
