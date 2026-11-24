@@ -285,8 +285,15 @@ sockets owned by 65000; root in desktop0 can't mount; a desktop's uid 1000
 can connect through its slot but not create or delete files in the slot
 folder; the login bridge serves one login at a time (a second connection
 gets no prompt until the first closes); crash recovery works with these
-capabilities. Not testable here: DRM master for seatd without `sys_admin`
-(no GPU).
+capabilities.
+
+DRM master without `sys_admin`, in a QEMU VM (Alpine's linux-virt 6.18,
+standard VGA with the `bochs` DRM driver, desktop0's root filesystem,
+`display-init` started with only the 5 capabilities): the kernel's client
+list (`/sys/kernel/debug/dri/0/clients`) shows seatd and sway as master;
+after sway is killed with SIGSEGV, the new sway is master again (new file
+handles). The box runs 6.12; the master rules involved are the same since
+5.8.
 
 On the box (OpenWrt 25.12.6, LXC, real GPU and input): desktop0 runs from
 `/rom`, keys and mouse work, Ctrl+Alt+0 gives the host's `/bin/login`;

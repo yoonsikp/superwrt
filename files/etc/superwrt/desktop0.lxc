@@ -21,8 +21,9 @@ lxc.mount.auto = proc:mixed sys:ro cgroup:mixed
 #   kill          display-init stops the old session after a sway crash
 #   setuid setgid su to display
 # Not kept: sys_admin. seatd is the first to open the display device, which
-# makes it DRM master without it. If sway can't get the display on a box,
-# add sys_admin here first.
+# makes it DRM master without it (tested in a VM with a real DRM driver:
+# seatd and sway master, also after a sway crash). If sway can't get the
+# display on a box anyway, add sys_admin here first.
 lxc.cap.keep = chown dac_override kill setuid setgid
 
 # Block system calls that are unsafe in privileged containers (loading
