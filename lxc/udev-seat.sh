@@ -23,6 +23,9 @@ BUILTIN=" 0010 0011 0018 0019 001c 001d 001f 0020 "
 # Start clean, so devices left out now aren't still tagged from before
 rm -f "$DB"/c13:* "$DB"/c226:* "$TAGS"/*/c13:* "$TAGS"/*/c226:*
 mkdir -p "$DB" "$TAGS"/seat "$TAGS"/master-of-seat "$TAGS"/uaccess
+# Explicit modes: readable by the compositor's user (libinput reads the
+# database as that user), whatever umask this runs under (LuCI's rpcd: 077)
+chmod 755 "${DB%/*}" "$DB" "$TAGS" "$TAGS"/seat "$TAGS"/master-of-seat "$TAGS"/uaccess
 
 # /sys input bitmaps are hex words, highest first, one per C "long" of the
 # reading process: 64-bit on x86_64, 32-bit for a 32-bit userland
@@ -52,7 +55,8 @@ entry() {
 		printf 'E:%s\n' "$@"
 		for t in $tags; do echo "G:$t"; echo "Q:$t"; done
 	} > "$DB/$id"
-	for t in $tags; do : > "$TAGS/$t/$id"; done
+	chmod 644 "$DB/$id"
+	for t in $tags; do : > "$TAGS/$t/$id"; chmod 644 "$TAGS/$t/$id"; done
 }
 
 for ev in "$SYS"/class/input/event*; do

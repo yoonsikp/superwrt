@@ -13,6 +13,9 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 # Slot directories come from the host (/run/display, bind-mounted); the
 # compositor's user creates the sockets in them.
+# /run/display itself is created by LXC (as the mount point for the slot and
+# login folders) with the starting umask: 700 when started from LuCI
+chmod 755 /run/display
 for d in /run/display/desktop[1-6]; do
 	[ -d "$d" ] && chown display:display "$d" && chmod 755 "$d"
 done
@@ -21,7 +24,13 @@ SEATD_VTBOUND=0 seatd -g seat >/run/seatd.log 2>&1 &
 i=0
 while [ ! -S /run/seatd.sock ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
 
-install -d -o display -g display -m 700 /run/user/1000
+# Explicit modes for every level: whoever starts desktop0 decides the umask
+# (LuCI's rpcd uses 077, which made /run/user root-only and sway unable to
+# create its socket)
+mkdir -p /run/user/1000
+chmod 755 /run/user
+chown display:display /run/user/1000
+chmod 700 /run/user/1000
 
 while :; do
 	su -s /bin/sh display -c '

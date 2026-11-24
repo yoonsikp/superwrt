@@ -251,6 +251,15 @@ injection or security contexts) but can't create files there; desktop0's
 `display` reaches every slot and `login/`, and gets the host's `login:`
 prompt; still after the login bridge is restarted (new socket).
 
+The same, with the host side and desktop0 started under umask 077 (as
+LuCI's Start button does: rpcd sets 077): sway starts, all 6 slot sockets,
+`/run/user` 755, `/run/display` (desktop0's mount point) 755, the
+Ctrl+Alt+0 login reachable, a desktop connects through its slot, the host's
+`/run/display` still closed to non-root users; `udev-seat.sh`'s database
+(fake keyboard) is 755/644 and readable by `display`. Before these fixes,
+077 made `/run/user` root only and sway couldn't create its socket (seen
+on the box).
+
 On the box (OpenWrt 25.12.6, LXC, real GPU and input): desktop0 runs from
 `/rom`, keys and mouse work, Ctrl+Alt+0 gives the host's `/bin/login`;
 desktop1 (Debian trixie, no seatd, socket at `/mnt/wayland`) shows its
