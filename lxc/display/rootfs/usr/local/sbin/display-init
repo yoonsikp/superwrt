@@ -83,7 +83,14 @@ stop_session() {
 # (LuCI's rpcd uses 077, which made /run/user root-only and sway unable to
 # create its socket)
 reset_runtime_dir() {
-	rm -rf "$RUNTIME_DIR"
+	if [ -d "$RUNTIME_DIR" ]; then
+		# The folder is display's (700): display empties it itself, root
+		# then removes the empty folder from root's /run/user. Root doing
+		# it all would need dac_override, which desktop0 doesn't keep.
+		su -s /bin/sh display -c "rm -rf $RUNTIME_DIR/* $RUNTIME_DIR/.[!.]* $RUNTIME_DIR/..?*"
+		rmdir "$RUNTIME_DIR" ||
+			echo "$(date) $RUNTIME_DIR not empty, reusing it" >>/run/sway.log
+	fi
 	mkdir -p "$RUNTIME_DIR"
 	chmod 755 /run/user
 	chmod 700 "$RUNTIME_DIR"         # mode before owner (no fowner, see above)

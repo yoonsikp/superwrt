@@ -85,8 +85,9 @@ network, tmpfs `/run` and `/tmp`, each slot folder and the login folder
 bind-mounted (not `/run/display` itself, which is root only), devices
 limited to the basics plus `226:*` (DRM) and `13:*` (input),
 `/etc/superwrt/sway.conf` mounted read-only at `/etc/sway/local.conf`.
-Capabilities: only `chown dac_override kill setuid setgid` (`lxc.cap.keep`),
-what `display-init` and `su` need; root inside can't mount, change the
+Capabilities: only `chown kill setuid setgid` (`lxc.cap.keep`), what
+`display-init` and `su` need (`display` empties its own runtime folder, so
+root needs no `dac_override`); root inside can't mount, change the
 network, trace processes etc. sway's file capability (`cap_sys_nice`,
 from Alpine) is stripped in the build, otherwise it wouldn't start.
 Not kept: `sys_admin` (seatd is first to open the display device, so it
@@ -278,7 +279,7 @@ before the next sway. After the crashes the Ctrl+Alt+0 login and a desktop
 through its slot work, and the runtime folder holds only the current sway's
 files.
 
-With `lxc.cap.keep` (5 capabilities), `display` as uid 65000 and
+With `lxc.cap.keep` (5 capabilities, later 4), `display` as uid 65000 and
 `xwayland disable`, built from scratch by `build-rootfs.sh`: sway starts
 (after stripping its file capability, which made `exec` fail), 6/6 slot
 sockets owned by 65000; root in desktop0 can't mount; a desktop's uid 1000
@@ -289,11 +290,18 @@ capabilities.
 
 DRM master without `sys_admin`, in a QEMU VM (Alpine's linux-virt 6.18,
 standard VGA with the `bochs` DRM driver, desktop0's root filesystem,
-`display-init` started with only the 5 capabilities): the kernel's client
+`display-init` started with only the 5, and again with the final 4
+capabilities): the kernel's client
 list (`/sys/kernel/debug/dri/0/clients`) shows seatd and sway as master;
 after sway is killed with SIGSEGV, the new sway is master again (new file
 handles). The box runs 6.12; the master rules involved are the same since
 5.8.
+
+Without `dac_override` (4 capabilities, under LXC, started under umask
+077): root in desktop0 can't look into `display`'s runtime folder; leftovers
+planted there (file, hidden file, subfolder) are gone after a crash, the
+folder is 700/65000 with only the new sway's files; 6/6 slot sockets, the
+Ctrl+Alt+0 login works.
 
 On the box (OpenWrt 25.12.6, LXC, real GPU and input): desktop0 runs from
 `/rom`, keys and mouse work, Ctrl+Alt+0 gives the host's `/bin/login`;

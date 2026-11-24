@@ -17,14 +17,13 @@ lxc.mount.auto = proc:mixed sys:ro cgroup:mixed
 # network, trace processes, load modules...
 #   chown         display-init gives slot and runtime folders to display;
 #                 seatd gives its socket to the seat group
-#   dac_override  display-init empties display's private runtime folder
 #   kill          display-init stops the old session after a sway crash
 #   setuid setgid su to display
 # Not kept: sys_admin. seatd is the first to open the display device, which
 # makes it DRM master without it (tested in a VM with a real DRM driver:
 # seatd and sway master, also after a sway crash). If sway can't get the
 # display on a box anyway, add sys_admin here first.
-lxc.cap.keep = chown dac_override kill setuid setgid
+lxc.cap.keep = chown kill setuid setgid
 
 # Block system calls that are unsafe in privileged containers (loading
 # kernel modules, kexec, open_by_handle_at, ...): OpenWrt LXC's default
