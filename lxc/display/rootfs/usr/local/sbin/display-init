@@ -25,8 +25,8 @@ umask 022
 /usr/local/bin/udev-seat.sh >/run/udev-seat.log 2>&1 ||
 	echo "udev-seat.sh failed, see /run/udev-seat.log"
 
-# Slot directories come from the host (/run/display, bind-mounted); the
-# compositor's user creates the sockets in them.
+# Slot directories come from the host (/run/display/desktop1..6, each
+# bind-mounted on its own); the compositor's user creates the sockets in them.
 # /run/display itself is created by LXC (as the mount point for the slot and
 # login folders) with the starting umask: 700 when started from LuCI
 # (desktop0's own folder on its /run tmpfs, not the host's /run/display)
