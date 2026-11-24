@@ -34,19 +34,61 @@ for d in /run/display/desktop[1-6]; do
 	[ -d "$d" ] && chown display:display "$d" && chmod 755 "$d"
 done
 
-SEATD_VTBOUND=0 seatd -g seat >/run/seatd.log 2>&1 &
-i=0
-while [ ! -S /run/seatd.sock ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
+DISPLAY_UID=$(id -u display)
+SEATD_PID=
 
+# seatd (hands the display and input devices to sway): start it if it isn't
+# running, the first time and whenever it died since the last round.
+# No VTs here (SEATD_VTBOUND=0); its socket is for the "seat" group.
+ensure_seatd() {
+	if [ -n "$SEATD_PID" ] && kill -0 "$SEATD_PID" 2>/dev/null &&
+		[ -S /run/seatd.sock ]; then
+		return
+	fi
+	rm -f /run/seatd.sock
+	SEATD_VTBOUND=0 seatd -g seat >/run/seatd.log 2>&1 &
+	SEATD_PID=$!
+	i=0
+	while [ ! -S /run/seatd.sock ] && [ $i -lt 10 ]; do sleep 1; i=$((i + 1)); done
+}
+
+# Processes of the session user (by real uid; busybox pkill has no -u)
+display_pids() {
+	awk -v uid="$DISPLAY_UID" '
+		FNR == 1 { pid = FILENAME; sub("^/proc/", "", pid); sub("/status$", "", pid) }
+		/^Uid:/ && $2 == uid { print pid; nextfile }' /proc/[0-9]*/status 2>/dev/null
+}
+
+# Leftovers of the previous session: everything running as "display"
+# belongs to it (sway's children survive it: slot-socket and secctx would
+# otherwise attach to the next sway too, the Ctrl+Alt+0 terminal...).
+# Politely, then by force after 5 s.
+stop_session() {
+	pids=$(display_pids)
+	[ -n "$pids" ] || return
+	kill $pids 2>/dev/null
+	i=0
+	while [ -n "$(display_pids)" ] && [ $i -lt 5 ]; do sleep 1; i=$((i + 1)); done
+	pids=$(display_pids)
+	[ -n "$pids" ] && kill -9 $pids 2>/dev/null
+}
+
+# A fresh runtime folder for each sway (old sockets of a crashed one gone).
 # Explicit modes for every level: whoever starts desktop0 decides the umask
 # (LuCI's rpcd uses 077, which made /run/user root-only and sway unable to
 # create its socket)
-mkdir -p /run/user/1000
-chmod 755 /run/user
-chown display:display /run/user/1000
-chmod 700 /run/user/1000
+reset_runtime_dir() {
+	rm -rf /run/user/1000
+	mkdir -p /run/user/1000
+	chmod 755 /run/user
+	chown display:display /run/user/1000
+	chmod 700 /run/user/1000
+}
 
 while :; do
+	stop_session
+	reset_runtime_dir
+	ensure_seatd
 	su -s /bin/sh display -c '
 		export XDG_RUNTIME_DIR=/run/user/1000 LIBSEAT_BACKEND=seatd
 		exec sway' >>/run/sway.log 2>&1

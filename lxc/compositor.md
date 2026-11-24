@@ -66,7 +66,7 @@ does the reverse.
 |---|---|
 | `lxc/display/build-rootfs.sh` | builds desktop0's root filesystem |
 | `lxc/display/rootfs/` | desktop0's own files (copied in by the build) |
-| `…/usr/local/sbin/display-init` | desktop0's PID 1 (under `tini`): `udev-seat.sh`, seatd (`SEATD_VTBOUND=0`), sway as `display`; restarts sway |
+| `…/usr/local/sbin/display-init` | desktop0's PID 1 (under `tini`): `udev-seat.sh`, seatd (`SEATD_VTBOUND=0`), sway as `display`; restarts sway, each time after stopping the old session's processes (everything running as `display`), recreating `/run/user/1000`, and restarting seatd if it died |
 | `…/etc/sway/config` | built-in sway config: keys, slot sockets, tag rules |
 | `…/usr/local/bin/slot-socket` | one `secctx` per slot, restarted if it exits, stops with sway |
 | `…/usr/local/bin/root-shell` | Ctrl+Alt+0: switch to `SYSTEM`, focus the root shell there or start one (app id `superwrt-root`, assigned to `SYSTEM`); one start at a time (`flock`) |
@@ -259,6 +259,14 @@ Ctrl+Alt+0 login reachable, a desktop connects through its slot, the host's
 (fake keyboard) is 755/644 and readable by `display`. Before these fixes,
 077 made `/run/user` root only and sway couldn't create its socket (seen
 on the box).
+
+Crash recovery (sway killed with SIGSEGV, under LXC): before, the old
+session's `slot-socket` and `secctx` survived and attached to the new sway
+too (14 and 12 processes instead of 7 and 6); now one set again, 6/6 slot
+sockets, stable. seatd killed and then sway crashing: seatd restarted
+before the next sway. After the crashes the Ctrl+Alt+0 login and a desktop
+through its slot work, and `/run/user/1000` holds only the current sway's
+files.
 
 On the box (OpenWrt 25.12.6, LXC, real GPU and input): desktop0 runs from
 `/rom`, keys and mouse work, Ctrl+Alt+0 gives the host's `/bin/login`;
