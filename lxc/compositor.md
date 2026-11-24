@@ -156,10 +156,11 @@ Managing it afterwards:
 | As | Command |
 |---|---|
 | `USER` | `systemctl --user restart desktop-session`, `journalctl --user -u desktop-session` |
-| `root` | `systemctl --user -M USER@ restart desktop-session`, `journalctl --user -M USER@ -u desktop-session` |
+| `root` | `systemctl --user -M USER@ restart desktop-session`, `su - USER -c 'XDG_RUNTIME_DIR=/run/user/$(id -u USER) journalctl --user -u desktop-session'` |
 
-`-M USER@` finds that user's service manager itself; no `XDG_RUNTIME_DIR`
-needed. Remove whatever started the session before (an old system
+`systemctl -M USER@` finds that user's service manager itself; no
+`XDG_RUNTIME_DIR` needed. `journalctl` doesn't take `-M USER@` (`No
+machine 'USER@' known`), hence the `su`. Remove whatever started the session before (an old system
 service, a getty autologin, `sway` in `.profile`), or two sways start.
 
 A lingering user service runs without a login session, so nothing sets
