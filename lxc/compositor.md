@@ -76,7 +76,8 @@ does the reverse.
 | `…/usr/local/bin/root-shell` | Ctrl+Alt+0: switch to `SYSTEM`, focus the root shell there or start one (app id `superwrt-root`, assigned to `SYSTEM`); one start at a time (`flock`) |
 | `…/usr/local/bin/root-login` | runs in that terminal: `socat` to the host's login bridge |
 | `lxc/display/secctx.c` | creates a tagged socket (see below) |
-| `lxc/udev-seat.sh` | fake udev database (built-in devices only), copied into desktop0 |
+| `lxc/udev-seat.sh` | fake udev database (built-in devices only, or all with `-a`), copied into desktop0 |
+| `files/etc/config/superwrt` | host settings: `all_input` (below) |
 | `files/etc/superwrt/desktop0.lxc` | desktop0's LXC config |
 | `lxc/desktop/desktop-session.service` | for desktop1…6: their session (nested sway) as a systemd user service |
 | `lxc/desktop/sunshine/` | Sunshine in a desktop: libvirtualhid patch for Wayland keyboard/mouse input, build instructions |
@@ -102,6 +103,26 @@ it first). The compositor user `display` is uid/gid 65000, not 1000: in
 privileged containers a desktop's first user (1000) would otherwise be the
 same kernel user and own its slot folder. Xwayland is disabled (its
 clients would carry no security-context tag).
+
+### Input devices
+
+By default desktop0's sway uses only built-in input devices (PS/2, I2C,
+SPI, ACPI/platform buses): a USB, Bluetooth or virtual (uinput/uhid)
+device is ignored, so nothing plugged in or injected can type into the
+compositor. To use all input devices, on the host:
+
+```sh
+uci set superwrt.display.all_input=1
+uci commit superwrt
+/etc/init.d/desktop restart
+```
+
+`/etc/init.d/desktop` passes it into desktop0 (`UDEV_SEAT_ALL=1`), and
+`display-init` runs `udev-seat.sh -a`. The first line of desktop0's
+`/run/udev-seat.log` shows the mode. Risk: with all devices, a desktop
+given `/dev/uinput` (e.g. Sunshine for gamepads) can type into desktop0,
+Ctrl+Alt+0 to the root login included. Devices are read when desktop0
+starts; one plugged in later needs a restart either way.
 
 ### Changing sway settings
 

@@ -102,7 +102,8 @@ lxc.cgroup2.devices.allow = c 136:* rwm
 # /dev/dri/*: the GPU, card0 (display, DRM/KMS) and renderD128 (rendering)
 lxc.cgroup2.devices.allow = c 226:* rwm
 # /dev/input/*: all input devices. Which ones the compositor *uses* is
-# decided by udev-seat.sh (built-in devices only); in a privileged
+# decided by udev-seat.sh (built-in devices only, unless all_input=1 in
+# /etc/config/superwrt); in a privileged
 # container that is a usage policy, not an access limit (lxc/ideas.md).
 lxc.cgroup2.devices.allow = c 13:* rwm
 # Make the host's GPU and input device files appear inside (optional: the

@@ -16,6 +16,8 @@ set -u
 ALL=0; [ "${1:-}" = -a ] && ALL=1
 SYS=${SYS:-/sys}
 DB=/run/udev/data TAGS=/run/udev/tags
+if [ $ALL = 1 ]; then echo "mode   all input devices (-a)"
+else echo "mode   built-in input devices only"; fi
 
 # linux/input.h BUS_*: ISA I8042 I2C HOST SPI RMI INTEL_ISHTP AMD_SFH
 BUILTIN=" 0010 0011 0018 0019 001c 001d 001f 0020 "
