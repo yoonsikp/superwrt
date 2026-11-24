@@ -54,8 +54,17 @@ sway 1.11 (headless):
 Patch base: libvirtualhid `45443d6` (master, 23 Nov 2026); also applies to
 and builds at `dd8153d`, the commit Sunshine `433c876` pins.
 
-**Not tested:** building Sunshine with it, Sunshine end to end with
-Moonlight, nested sway in a desktop, relative motion, scroll direction.
+Sunshine `433c876` built with it by these instructions (Debian 13.8
+chroot, gcc 14): `sunshine_2026.1123.0-superwrt1_amd64.deb`, 20 MB. On a
+fresh minimal trixie it installs from Debian's repositories, all libraries
+found. Run under a headless sway 1.10 (Debian's) with `capture = wlr` and
+no `/dev/uinput`: screen capture finds the output, libvirtualhid creates
+the mouse, and sway lists `wlr_virtual_pointer_v1` and
+`wlr_virtual_keyboard_v1` as inputs; web UI on port 47990.
+
+**Not tested:** Sunshine end to end with Moonlight (pairing, streaming,
+input from a client), nested sway in a desktop, relative motion, scroll
+direction.
 
 ### Limits
 
@@ -91,6 +100,9 @@ cd Sunshine
 scripts/linux_build.sh --sudo-off --skip-cuda --step=deps
 apt install -y libxkbcommon-dev
 
+# Version for the package (a shallow clone has no tags: else 0.0.0);
+# the -superwrt1 release marks it as a modified build
+export BRANCH=master BUILD_VERSION=2026.1123.0 DEBIAN_PACKAGE_RELEASE=superwrt1
 cmake -B build -S . -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX=/usr \
@@ -99,14 +111,17 @@ cmake -B build -S . -G Ninja \
     -DSUNSHINE_ENABLE_WAYLAND=ON \
     -DSUNSHINE_ENABLE_CUDA=OFF \
     -DBUILD_DOCS=OFF -DBUILD_TESTS=OFF \
+    "-DSUNSHINE_PUBLISHER_NAME=superwrt (unofficial build, Wayland input patch)" \
     -DCPM_libvirtualhid_SOURCE="$HOME/src/libvirtualhid"
 ninja -C build
 cpack -G DEB --config build/CPackConfig.cmake
-apt install -y ./build/cpack_artifacts/Sunshine.deb
+apt install -y ./build/cpack_artifacts/sunshine_*.deb
 ```
 
 - Check that CMake's `CPM: ... libvirtualhid` line shows your local path,
   not a download.
+- `BUILD_VERSION` is Sunshine's date scheme (YYYY.MMDD.N); use the date
+  of the Sunshine commit you build.
 - The patch must apply cleanly (`git apply` prints nothing). If a newer
   Sunshine pins a libvirtualhid where it doesn't, check out Sunshine
   `433c876` (pins `dd8153d`, known to work) and repeat.
