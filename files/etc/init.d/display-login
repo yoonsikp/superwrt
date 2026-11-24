@@ -1,11 +1,17 @@
 #!/bin/sh /etc/rc.common
+# Keep START/STOP/USE_PROCD within the first lines: rpcd (LuCI's Startup
+# page) only reads the first 11 lines of an init script.
+START=98                              # just before desktop (S99)
+STOP=11                               # after desktop (K10)
+USE_PROCD=1
+
 # Host side of Ctrl+Alt+0 in desktop0: /bin/login (password) on a pty for
 # each connection to /run/display/login.sock. Only desktop0 mounts
 # /run/display (desktop containers only get their own slot directory), and
 # the socket belongs to desktop0's compositor user (uid 1000), mode 0600.
-# Started and stopped by /etc/init.d/desktop; not enabled on its own.
+# Starts at boot (enabled by the image build); /etc/init.d/desktop also
+# starts and stops it.
 
-USE_PROCD=1
 SOCK=/run/display/login.sock
 
 start_service() {

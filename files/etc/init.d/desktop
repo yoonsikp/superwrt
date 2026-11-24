@@ -1,4 +1,9 @@
 #!/bin/sh /etc/rc.common
+# Keep START/STOP within the first lines: rpcd (LuCI's Startup page) only
+# reads the first 11 lines of an init script.
+START=99
+STOP=10                               # stop early on shutdown
+
 # Desktops, at the end of boot (S99: after S95 "done" / rc.local, so kmods,
 # fstab mounts such as /srv, and the network are up):
 #   1. /run/display/desktop1..6 (slot sockets) and the Ctrl+Alt+0 login
@@ -10,9 +15,6 @@
 #   /etc/init.d/desktop start|stop|restart|enable|disable
 # Enabled by the image build (the ImageBuilder enables every init script);
 # a 'disable' lasts until the next sysupgrade.
-
-START=99
-STOP=10                               # stop early on shutdown
 
 SLOTS="1 2 3 4 5 6"
 LXCPATH=$(sed -n 's/^[[:space:]]*lxc\.lxcpath[[:space:]]*=[[:space:]]*//p' \
