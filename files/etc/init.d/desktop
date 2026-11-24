@@ -25,6 +25,18 @@ running() { lxc-ls --running -1 | grep -qx "$1"; }
 exists() { [ -f "$LXCPATH/$1/config" ]; }
 
 start() {
+	# umask 022 (new files rw-r--r--, folders rwxr-xr-x), the Linux default.
+	# Why: LuCI's Start/Restart buttons run this through rpcd, which uses
+	# umask 077 (boot via procd and SSH give 022). lxc-start inherits it, so
+	# do the folders LXC creates while starting the containers (e.g.
+	# desktop0's mount point /run/display) and each container's first
+	# process. This makes a start from LuCI behave like one at boot.
+	# Why it's safe: only this function is affected; nothing here or in LXC's
+	# setup writes secrets, and /run/display gets 700 explicitly below, so its
+	# protection doesn't depend on the umask. Anything secret added later must
+	# chmod itself, not rely on the umask.
+	umask 022
+
 	# Root only: slots and the login socket are reached through their own
 	# bind mounts (desktop0 gets each, a desktop only its own slot)
 	# (modes set explicitly: LuCI's rpcd runs this with umask 077)

@@ -8,6 +8,20 @@
 # /usr/local/bin. su keeps it.
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
+# umask 022 (new files rw-r--r--, folders rwxr-xr-x), the Linux default.
+# Why: desktop0 inherits the umask of whoever started it. Boot (procd) and
+# SSH give 022, but LuCI's Start button goes through rpcd, which uses 077;
+# with that, folders here came out root-only and sway (as "display") could
+# neither create its socket nor read the device database. This makes all of
+# desktop0 (seatd, sway and what it starts, udev-seat.sh, the logs) behave
+# the same however it was started; the important folders also set their
+# modes explicitly.
+# Why it's safe: nothing in desktop0 writes secrets; what must be private
+# sets its own mode (the Wayland runtime folder 700, seatd's socket for the
+# seat group, the slot sockets). Anything secret added later must chmod
+# itself (e.g. 600), not rely on the umask.
+umask 022
+
 /usr/local/bin/udev-seat.sh >/run/udev-seat.log 2>&1 ||
 	echo "udev-seat.sh failed, see /run/udev-seat.log"
 
