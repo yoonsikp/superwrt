@@ -28,6 +28,12 @@ lxc.mount.auto = proc:mixed sys:ro cgroup:mixed
 #                 Whether sway gets it also depends on the kernel: with
 #                 RT group scheduling and CPU control on the container's
 #                 cgroup it is refused (silently) and sway runs normally.
+#                 On the box today sway runs at normal priority anyway:
+#                 the image loses sway's file capability (extended
+#                 attributes are dropped on the way into the squashfs), and
+#                 RT group scheduling refuses it too (TODO.md). sys_nice
+#                 stays in the list so an image that does keep the file
+#                 capability can't stop sway from starting.
 #                 Check (on the host; desktops may run a sway too):
 #                 lxc-attach -n desktop0 -- sh -c
 #                   'awk "{print \$41}" /proc/$(pidof sway)/stat'   (2 = RR)
