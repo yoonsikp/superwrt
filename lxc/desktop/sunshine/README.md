@@ -67,9 +67,9 @@ Super (Windows key) + Enter through the Wayland keyboard fires a sway
 
 **On the box:** that package installed over Sunshine 2025.924 in desktop1
 (Debian trixie, nested sway on desktop0), existing config and pairing
-kept: streaming to Moonlight on iOS with keyboard and mouse input working.
-Cmd+Enter from the iPad didn't trigger `$mod+Return` (cause not found yet:
-the backend handles Super+Enter, so Cmd may not arrive from Moonlight).
+kept: streaming to Moonlight on macOS with keyboard and mouse input
+working. Ctrl, Alt and Shift arrive; Cmd doesn't (Moonlight's setting, see
+Limits). The backend itself handles Super+Enter.
 
 **Not tested:** relative motion, scroll direction.
 
@@ -82,10 +82,13 @@ the backend handles Super+Enter, so Cmd may not arrive from Moonlight).
   work everywhere. Fix (TODO): a temporary keymap with the wanted keysym,
   like `wtype`.
 - **Gamepads** are not covered (they need uhid/uinput in the desktop).
-- **Cmd on iOS:** Moonlight on iOS may not send the Command key (iOS keeps
-  many Cmd shortcuts). Check with `wev` in the desktop (Cmd should show as
-  key 125, `Super_L`); workaround: `key_rightalt_to_key_win = enabled` in
-  `sunshine.conf` (right Option becomes the Windows key).
+- **Cmd from a Mac:** Moonlight on macOS keeps Cmd (system shortcuts) on
+  the Mac by default; Ctrl, Alt and Shift go through. Moonlight's "Capture
+  system keyboard shortcuts" setting sends Cmd as the Windows key (`Super`,
+  sway's `Mod4`); macOS may want Accessibility/Input Monitoring permission
+  for it. Or: `key_rightalt_to_key_win = enabled` in `sunshine.conf`
+  (right Option becomes the Windows key). Check what arrives with
+  `wev -f wl_keyboard:key` in the desktop (Cmd: key 125, `Super_L`).
 
 ## Build Sunshine with the patched libvirtualhid (Debian trixie, inside the desktop)
 
