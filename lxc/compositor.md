@@ -74,6 +74,7 @@ does the reverse.
 | `lxc/display/secctx.c` | creates a tagged socket (see below) |
 | `lxc/udev-seat.sh` | fake udev database (built-in devices only), copied into desktop0 |
 | `files/etc/superwrt/desktop0.lxc` | desktop0's LXC config |
+| `lxc/desktop/desktop-session.service` | for desktop1…6: their session (nested sway) as a systemd user service |
 | `files/etc/superwrt/sway.conf` | **local sway settings** (outputs, keyboard layout), edited on the host |
 | `files/etc/init.d/desktop` | starts/stops desktop0 and the desktops |
 | `files/etc/init.d/display-login`, `files/usr/libexec/superwrt-login` | Ctrl+Alt+0 host side: `socat` runs `/bin/login` per connection |
@@ -114,22 +115,33 @@ lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,crea
   `libseat1` library installed, not the daemon).
 
 Inside, start the session as a Wayland client of desktop0, e.g. nested
-sway, as a systemd user service with lingering (that provides
-`XDG_RUNTIME_DIR` and a session bus, so PipeWire/PulseAudio work too):
+sway, as a systemd user service with lingering: it starts at boot without
+a login, and systemd provides `XDG_RUNTIME_DIR` and a session bus, so
+PipeWire/PulseAudio work too. The unit is
+[`lxc/desktop/desktop-session.service`](desktop/desktop-session.service);
+copy it into the desktop (e.g. from the host to
+`/srv/lxc/desktopN/rootfs/root/`), then inside, as root (`USER` = the
+desktop's user):
 
 ```sh
 loginctl enable-linger USER
-# ~USER/.config/systemd/user/desktop-session.service:
-#   [Service]
-#   Environment=WAYLAND_DISPLAY=/mnt/wayland/wayland-0
-#   Environment=XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=sway
-#   ExecStart=/usr/bin/sway
-#   Restart=always
-#   RestartSec=2
-#   [Install]
-#   WantedBy=default.target
-sudo -u USER XDG_RUNTIME_DIR=/run/user/$(id -u USER) systemctl --user enable --now desktop-session
+mkdir -p ~USER/.config/systemd/user
+cp desktop-session.service ~USER/.config/systemd/user/
+chown -R USER: ~USER/.config
+systemctl --user -M USER@ daemon-reload
+systemctl --user -M USER@ enable --now desktop-session
 ```
+
+Managing it afterwards:
+
+| As | Command |
+|---|---|
+| `USER` | `systemctl --user restart desktop-session`, `journalctl --user -u desktop-session` |
+| `root` | `systemctl --user -M USER@ restart desktop-session`, `journalctl --user -M USER@ -u desktop-session` |
+
+`-M USER@` finds that user's service manager itself; no `XDG_RUNTIME_DIR`
+needed. Remove whatever started the session before (an old system
+service, a getty autologin, `sway` in `.profile`), or two sways start.
 
 A lingering user service runs without a login session, so nothing sets
 `XDG_SESSION_TYPE` or `XDG_CURRENT_DESKTOP` (a login or display manager
