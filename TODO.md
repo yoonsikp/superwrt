@@ -2,11 +2,9 @@
 
 ## Boot / console hardening (README: "Console and boot")
 
-- [ ] `sysctl.kernel.ctrl-alt-del=0` on the kernel command line
-      (`CONFIG_GRUB_BOOTOPTS`, later the UKI's built-in cmdline). Until
-      `vtguard` locks tty1, Ctrl+Alt+Del is an immediate hard reboot (kernel
-      default `C_A_D = 1`, procd doesn't change it); with `0` the kernel
-      signals procd, which reboots cleanly.
+- [x] ~~`sysctl.kernel.ctrl-alt-del=0`~~: moot, the kernel has no VTs
+      (`kernel-config`), so no kernel keyboard handling and no Ctrl+Alt+Del
+      reboot.
 - [ ] Signed UKI booted directly by EFI, command line built in: closes GRUB
       command-line editing (`init=/bin/sh`), today the admin path and the
       open door.

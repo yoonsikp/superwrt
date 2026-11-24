@@ -11,7 +11,7 @@ STOP=10                               # stop early on shutdown
 #   2. desktop0, the trusted compositor (LXC config from the image:
 #      /etc/superwrt/desktop0.lxc, linked into the LXC directory)
 #   3. every desktop1..desktop6 that exists, once desktop0's sockets are up
-# The console (tty1) is held separately by desktop-session.
+# There is no console on the screen (kernel built without VTs, kernel-config).
 #   /etc/init.d/desktop start|stop|restart|enable|disable
 # Enabled by the image build (the ImageBuilder enables every init script);
 # a 'disable' lasts until the next sysupgrade.

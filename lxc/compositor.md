@@ -14,7 +14,7 @@ Video/Wayland only (audio is separate).
 
 ```
 OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  rootfs /rom/usr/share/superwrt/desktop0 (read-only)
-  tty1: vtguard (console locked)      │    seatd + sway + secctx; card0, renderD128, /dev/input
+  no VTs (no console on the screen)   │    seatd + sway + secctx; card0, renderD128, /dev/input
   display-login: /bin/login on        │    /run/display/desktop1..6 + login/ (each mounted)
   /run/display/login/login.sock       │
                                       ├─ desktop1  /run/display/desktop1 at /mnt/wayland (tagged socket), renderD128 opt.

@@ -6,9 +6,6 @@
 # Custom module (local feed)
 kmod-hid-multitouch-custom
 
-# Console menu (files/ overlay): locks the console while the desktop runs
-vtguard
-
 # Wi-Fi
 kmod-ath9k
 kmod-ath9k-htc

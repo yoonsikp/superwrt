@@ -1,0 +1,13 @@
+#!/bin/sh
+# The kernel has no virtual terminals (kernel-config: CONFIG_VT off), so
+# there is no tty1. The image's /etc/inittab has no tty1 line, but
+# sysupgrade keeps /etc/inittab (a config file), so boxes upgraded from an
+# image with the old tty1 session still have one: remove it. (procd skips
+# entries for missing devices without retrying, so the first boot after
+# the upgrade only logs it at debug level; from the next boot on it's gone.)
+sed -i '/^tty1::/d' /etc/inittab
+
+# Consoles that still use login.sh ask for the root password.
+uci -q set system.@system[0].ttylogin=1
+uci -q commit system
+exit 0

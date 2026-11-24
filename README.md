@@ -10,11 +10,11 @@ making images from a package list.
 | `image.sh` | build images with the ImageBuilder from `build.sh` |
 | `diffconfig` | build selection, based on the official release `config.buildinfo` |
 | `packages.txt` | packages for `image.sh` (on top of the target defaults) |
-| `feed/` | local package feed: `hid-multitouch-custom`, `openzfs` |
+| `feed/` | local package feed: `hid-multitouch-custom`, `openzfs` (`vtguard`: source kept, no longer built) |
 | `firstboot/` | first-boot (uci-defaults) scripts for `image.sh -f` |
-| `files/` | host overlay for `image.sh -F files`: console session, desktop init, desktop0's LXC config |
+| `files/` | host overlay for `image.sh -F files`: inittab (serial login only), desktop init, desktop0's LXC config |
 | `lxc/` | display: `desktop0` compositor ([`lxc/compositor.md`](lxc/compositor.md)), `udev-seat.sh`, unprivileged ideas |
-| `kernel-config` | optional extra kernel symbols (`CONFIG_FOO=y` lines) |
+| `kernel-config` | extra kernel symbols (`CONFIG_FOO=y`, `# CONFIG_FOO is not set`): no VTs |
 | `patches/` | optional patches applied to the OpenWrt tree |
 | `zfs.md` | how the OpenZFS packages fit together |
 | `TODO.md` | open items |
@@ -148,22 +148,26 @@ options in `diffconfig` doesn't affect images: ship your own package in
 
 ## Console and boot (`files/`, `diffconfig`)
 
-### tty1: no shell
+### No console on the screen
 
-`files/etc/inittab` (shipped in the image, so procd reads it on the first
-boot; procd reads inittab before any boot script runs) puts
-`tty1::respawn:/usr/libexec/desktop-session.sh` in place of OpenWrt's
-`login.sh` (a root shell without password), and `/bin/login` (always asks
-for the password) on `ttyS0`/`hvc0`. `95-desktop-session` fixes the `tty1`
-line on boxes whose old inittab was kept by sysupgrade.
+The kernel is built without virtual terminals (`kernel-config`:
+`# CONFIG_VT is not set`; the framebuffer text console goes with it): no
+tty1…tty63, no login or shell on the screen, no kernel keyboard handling
+(Ctrl+Alt+Fn, Ctrl+Alt+Del do nothing), and nothing typed in sway can reach
+a console. The screen stays dark until desktop0's sway starts, and stays
+dark if it stops; boot and kernel messages only go to the serial console.
+(This replaces `vtguard`, which held and locked tty1; its source stays in
+`feed/utils/vtguard`, it's no longer built or installed.)
 
-The session clears the screen and holds tty1 under `vtguard` (local feed)
-for as long as the system runs: VT switching locked, console keyboard off
-(`K_OFF`). sway in a container never takes over the VT, so without this
-keys typed in sway would also reach the console, and Ctrl+C, Ctrl+Alt+Fn,
-Ctrl+Alt+Del would act on it. Kernel messages still show. `respawn`
-entries start before the boot scripts, so tty1 is locked from early boot.
-`logread -e vtguard` shows the lock and errors.
+`files/etc/inittab` (shipped in the image; procd reads it before any boot
+script runs) has only `/bin/login` (always asks for the password) on
+`ttyS0`/`hvc0`. sysupgrade keeps `/etc/inittab`, so `95-console` removes a
+`tty1` line left by older images (procd skips entries for missing devices
+without retrying, so until then it's only a debug message).
+
+Without a local console, admin access is SSH, the serial console or
+Ctrl+Alt+0 in desktop0 (that one needs desktop0 running); debugging boot
+problems needs the serial console.
 
 The desktops (`/etc/init.d/desktop`, desktop0, Ctrl+Alt+0…6):
 [`lxc/compositor.md`](lxc/compositor.md).
@@ -178,16 +182,19 @@ The desktops (`/etc/init.d/desktop`, desktop0, Ctrl+Alt+0…6):
   every boot, and GRUB's "OpenWrt (failsafe)" entry does the same via
   `failsafe=true`; with this set, preinit ignores both. Recovery is then by
   reflashing, not failsafe.
-- Still open: GRUB lets anyone at the console edit the kernel command line
-  (e.g. `init=/bin/sh`). Closing that means a signed UKI booted directly by
-  EFI with the command line built in, plus a firmware password / boot
-  order lock against booting other media.
+- Still open: GRUB lets anyone at the keyboard edit the kernel command
+  line. Without VTs, `init=/bin/sh` no longer gives a shell on the screen
+  (only on the serial console), but other parameters still change how the
+  box boots. Closing that means a signed UKI booted directly by EFI with
+  the command line built in, plus a firmware password / boot order lock
+  against booting other media.
 
 ### Admin access
 
 SSH, the serial console, Ctrl+Alt+0 in desktop0 (all ask for the root
 password; set one with `passwd`, an empty one lets anyone in), or the
-kernel command line in GRUB (`init=/bin/sh`), until that's closed.
+kernel command line in GRUB (`init=/bin/sh`, on the serial console since
+there are no VTs), until that's closed.
 
 ## Install and upgrade
 

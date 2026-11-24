@@ -175,7 +175,7 @@ write_kernel_config() {
 		mkdir -p env
 		{ echo "$GEN_MARK"; cat "$tmp"; } > env/kernel-config.new
 		if [ -n "$(replace_if_changed env/kernel-config.new env/kernel-config)" ]; then
-			log "wrote env/kernel-config ($(grep -c '^CONFIG_' env/kernel-config) symbols)"
+			log "wrote env/kernel-config ($(grep -c -E '^CONFIG_|^# CONFIG_.* is not set' env/kernel-config) symbols)"
 		fi
 	elif [ -f env/kernel-config ] && head -n1 env/kernel-config | grep -qF "$GEN_MARK"; then
 		rm -f env/kernel-config
