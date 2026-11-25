@@ -4,8 +4,10 @@
 # (lxc/audio.md). Changes from it:
 # - cards opened with module-alsa-card (their mixer: one hardware-backed
 #   volume) instead of module-detect (plain sinks, software volume only)
-# - the socket accepts any client (auth-anonymous): desktop1 mounts
-#   /var/run/pulse at /mnt/pulse and connects to /mnt/pulse/native
+# - its one socket is /var/run/pulse-share/native and accepts any client
+#   (auth-anonymous); desktop1 mounts /var/run/pulse-share at /mnt/pulse.
+#   Not in /var/run/pulse: PulseAudio manages that folder itself (it ends up
+#   root-only), so desktop1's users couldn't get through it.
 
 load-module module-device-restore
 load-module module-stream-restore
@@ -25,8 +27,9 @@ load-module module-alsa-card device_id=6
 load-module module-alsa-card device_id=7
 .fail
 
-# The one socket: /var/run/pulse/native, any client
-load-module module-native-protocol-unix auth-anonymous=1
+# The one socket, any client. Its folder is created by /etc/init.d/pulseaudio
+# (PulseAudio doesn't create it). Host tools find it via /etc/pulse/client.conf.
+load-module module-native-protocol-unix socket=/var/run/pulse-share/native auth-anonymous=1
 
 load-module module-default-device-restore
 # Keep a sink when no card is present
