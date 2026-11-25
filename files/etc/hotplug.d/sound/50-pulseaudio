@@ -1,0 +1,32 @@
+# Sound card added or removed: add it to / remove it from PulseAudio with
+# pactl, by its control device snd/controlC<N> (lxc/audio.md).
+# Sourced by procd's hotplug (no #!), with the kernel's uevent variables.
+
+case "$ACTION" in add|remove) ;; *) return 0 ;; esac
+case "$DEVNAME" in snd/controlC*) ;; *) return 0 ;; esac
+[ -x /etc/init.d/pulseaudio ] || return 0
+# At boot PulseAudio isn't running yet: it opens every card present itself
+/etc/init.d/pulseaudio running || return 0
+
+card=${DEVNAME#snd/controlC}
+(
+	PA="pactl --server unix:/var/run/pulse/native"
+	# This card's module-alsa-card index, if loaded
+	idx=$($PA list short modules | awk -v c="device_id=$card" \
+		'$2 == "module-alsa-card" && (" " $3 " ") ~ (" " c " ") { print $1; exit }')
+	if [ "$ACTION" = add ]; then
+		[ -n "$idx" ] && exit 0
+		# The card's pcm nodes come after its control device
+		sleep 1
+		chown root:pulse /dev/snd/*C${card}D* /dev/snd/controlC${card} 2>/dev/null
+		chmod 664 /dev/snd/*C${card}D* /dev/snd/controlC${card} 2>/dev/null
+		if $PA load-module module-alsa-card device_id=$card >/dev/null; then
+			logger -t pulseaudio "sound card $card added"
+		else
+			logger -t pulseaudio "sound card $card: adding failed"
+		fi
+	else
+		[ -n "$idx" ] || exit 0
+		$PA unload-module "$idx" && logger -t pulseaudio "sound card $card removed"
+	fi
+) </dev/null >/dev/null 2>&1 &

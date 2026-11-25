@@ -1,0 +1,35 @@
+#!/bin/sh /etc/rc.common
+# Keep START/STOP within the first lines (rpcd reads only the first 11).
+START=90
+STOP=65
+USE_PROCD=1
+
+# superwrt: the pulseaudio-daemon package's init script, changed
+# (lxc/audio.md):
+# - START=90 (package: 99): before /etc/init.d/desktop (S99), so
+#   /var/run/pulse exists when desktop1 mounts it
+# - module loading allowed (no --disallow-module-loading): sound cards
+#   plugged in later are added with pactl (/etc/hotplug.d/sound/50-pulseaudio)
+# - /var/run/pulse 0755 (package: 0750), so desktop1's user can get into it
+# NOTE: an 'apk upgrade' of pulseaudio-daemon puts the package's script back.
+
+PROG=/usr/bin/pulseaudio
+
+start_service() {
+	mkdir -p /var/run/pulse
+	chmod 0755 /var/run/pulse
+	chown pulse:pulse /var/run/pulse
+	[ -d /var/lib/pulse ] || {
+		mkdir -m 0755 -p /var/lib/pulse
+		chmod 0750 /var/lib/pulse
+		chown pulse:pulse /var/lib/pulse
+	}
+
+	chown root:pulse /dev/snd/* /dev/mixer /dev/dsp 2>/dev/null
+	chmod 664 /dev/snd/* /dev/mixer /dev/dsp 2>/dev/null
+
+	procd_open_instance
+	procd_set_param command $PROG --system --disallow-exit --disable-shm --exit-idle-time=-1 --realtime=false
+	procd_set_param respawn
+	procd_close_instance
+}

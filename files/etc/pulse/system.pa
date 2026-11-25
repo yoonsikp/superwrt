@@ -1,0 +1,42 @@
+#!/usr/bin/pulseaudio -nF
+# superwrt: PulseAudio's system instance on the host (/etc/init.d/pulseaudio,
+# user pulse), shared with desktop1. Replaces the package's system.pa
+# (lxc/audio.md). Changes from it:
+# - cards opened with module-alsa-card (their mixer: one hardware-backed
+#   volume) instead of module-detect (plain sinks, software volume only)
+# - the socket accepts any client (auth-anonymous): desktop1 mounts
+#   /var/run/pulse at /mnt/pulse and connects to /mnt/pulse/native
+
+load-module module-device-restore
+load-module module-stream-restore
+load-module module-card-restore
+
+# Sound cards present at start (0-7), each with its mixer. Missing numbers
+# are skipped (.nofail); cards plugged in later are added with pactl
+# (/etc/hotplug.d/sound/50-pulseaudio).
+.nofail
+load-module module-alsa-card device_id=0
+load-module module-alsa-card device_id=1
+load-module module-alsa-card device_id=2
+load-module module-alsa-card device_id=3
+load-module module-alsa-card device_id=4
+load-module module-alsa-card device_id=5
+load-module module-alsa-card device_id=6
+load-module module-alsa-card device_id=7
+.fail
+
+# The one socket: /var/run/pulse/native, any client
+load-module module-native-protocol-unix auth-anonymous=1
+
+load-module module-default-device-restore
+# Keep a sink when no card is present
+load-module module-always-sink
+load-module module-suspend-on-idle
+# Headphones plugged into a jack: switch to them (and back)
+load-module module-switch-on-port-available
+# A card plugged in: move playback to it
+load-module module-switch-on-connect
+
+# Local additions
+.nofail
+.include /etc/pulse/system.pa.d

@@ -1,8 +1,42 @@
-# Audio: one sound server per desktop (plan, not implemented)
+# Audio
 
-Status: design and test results only. Nothing here is built or installed
-yet. Tested in chroots on x86_64 (OpenWrt 25.12.6 rootfs, Alpine 3.23),
-with a dummy output and a test-tone "mic": no real sound card, no LXC.
+## Now: one PulseAudio on the host, shared with desktop1
+
+Simple first step, no isolation: desktop1 uses the host's PulseAudio
+directly, through its one socket.
+
+| File | What |
+|---|---|
+| `packages.txt` | `pulseaudio-daemon`, `pulseaudio-profiles` (mixer paths: hardware volume), `pulseaudio-tools` (`pactl`) |
+| `files/etc/init.d/pulseaudio` | the package's script with `START=90` (before `desktop`, S99, so `/var/run/pulse` exists when desktop1 mounts it), module loading allowed (for hotplug), `/var/run/pulse` 0755. An `apk upgrade` of `pulseaudio-daemon` puts the package's script back |
+| `files/etc/pulse/system.pa` | replaces the package's: cards 0-7 with `module-alsa-card` (hardware volume, missing numbers skipped) instead of `module-detect` (software volume only); the socket `/var/run/pulse/native` with `auth-anonymous=1`; switch-on-port-available, switch-on-connect |
+| `files/etc/hotplug.d/sound/50-pulseaudio` | a card's control device `snd/controlC<N>` added: its nodes to root:pulse, then `pactl load-module module-alsa-card device_id=N`; removed: `pactl unload-module` of that card's module |
+
+desktop1 (`/srv/lxc/desktop1/config`): remove its `/dev/snd` lines, add
+
+```
+lxc.mount.entry = /var/run/pulse mnt/pulse none bind,create=dir 0 0
+```
+
+Inside desktop1: `PULSE_SERVER=unix:/mnt/pulse/native` for the session
+(`Environment=PULSE_SERVER=unix:/mnt/pulse/native` in
+`desktop-session.service`), and its own sound server masked:
+`systemctl --user mask pulseaudio.service pulseaudio.socket`.
+
+Tested in an OpenWrt 25.12.6 chroot (no card, no procd): `start_service`
+gives the command without `--disallow-module-loading`; folder 0755, socket
+0777; uid 1000 through a bind mount of the folder connects and plays; root
+`pactl load-module` works; the hotplug script sends
+`load-module module-alsa-card device_id=N` for `add snd/controlC<N>`.
+
+The rest of this file is the plan for isolating desktops from each other
+(not built).
+
+# Plan: one sound server per desktop
+
+Design and test results only. Tested in chroots on x86_64 (OpenWrt 25.12.6
+rootfs, Alpine 3.23), with a dummy output and a test-tone "mic": no real
+sound card, no LXC.
 
 ## Goal
 

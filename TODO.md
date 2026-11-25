@@ -45,6 +45,7 @@
 
 ## Audio
 
+- [ ] Host PulseAudio shared with desktop1 (`lxc/audio.md`): test on the box.
 - [ ] One sound server per desktop, master owning the cards: plan and test
       results in `lxc/audio.md`. Next: the box tests listed there (hotplug
       events, merged hardware volume, procd jail), then choose where the
