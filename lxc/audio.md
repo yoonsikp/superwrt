@@ -1,7 +1,59 @@
 # Audio: one sound server per desktop (plan, not implemented)
 
-Status: design and test results only. Nothing here is built or installed
-yet. Tested in chroots on x86_64 (OpenWrt 25.12.6 rootfs, Alpine 3.23),
+Status: step 1 below is implemented (one PulseAudio on the host, shared with
+desktop1). The rest is design and test results, not built yet.
+
+## Step 1: PulseAudio on the host, shared with desktop1
+
+OpenWrt's PulseAudio packages (`packages.txt`), the package's own init
+script (`/etc/init.d/pulseaudio`: system mode, user `pulse`, module loading
+off), and:
+
+| File | What |
+|---|---|
+| `files/etc/pulse/system.pa` | replaces the package's: cards 0-7 opened with `module-alsa-card` (hardware volume; missing numbers skipped), the system socket, desktop1's socket `/run/audio/desktop1/native` (anonymous: the folders are the gate), `module-switch-on-port-available`, `module-switch-on-connect`; still includes `/etc/pulse/system.pa.d` |
+| `files/etc/init.d/desktop` | `audio_up`, before the desktops start: creates `/run/audio` (root:pulse 0750) and `/run/audio/desktop1` (pulse, 0755), then starts PulseAudio if its socket isn't there yet. Only if PulseAudio is installed and enabled |
+| `files/etc/hotplug.d/sound/50-pulseaudio` | a card's control device added or removed: restart PulseAudio (after 1 s, in the background); not while PulseAudio isn't running (boot) |
+
+Why replace `system.pa` instead of a drop-in: the package's file loads
+`module-detect`, which opens every card as a plain sink without its mixer
+(software volume only), and a drop-in can only add to that.
+
+desktop1's LXC config (`/srv/lxc/desktop1/config`): remove its `/dev/snd`
+lines, add
+
+```
+lxc.mount.entry = /run/audio/desktop1 mnt/pulse none bind,optional,create=dir 0 0
+```
+
+and inside desktop1: `PULSE_SERVER=unix:/mnt/pulse/native` in the session
+(e.g. `Environment=` in `desktop-session.service`), and its own sound server
+masked: `systemctl --user mask pulseaudio pulseaudio.socket` (and
+`pipewire pipewire-pulse wireplumber` if installed).
+
+Tested in an OpenWrt 25.12.6 x86/64 rootfs chroot (no sound card, no procd):
+
+| Test | Result |
+|---|---|
+| PulseAudio with this `system.pa`, the package's flags | starts; missing cards skipped |
+| `audio_up`'s folders | `/run/audio` root:pulse 0750, `desktop1` pulse 0755, socket 0777 |
+| uid 1000 through a bind mount of the folder (as in desktop1) | connects, plays |
+| uid 1000 at the system socket | "Access denied" |
+| uid 1000 through the host path `/run/audio/...` | refused |
+| Hotplug script, sourced like `hotplug-call` | restart on `add`/`remove` of `snd/controlC*`; nothing for pcm nodes, other actions, or when PulseAudio isn't running |
+
+procd runs `/etc/hotplug.d/sound/` for sound events (`/etc/hotplug.json`:
+`hotplug-call %SUBSYSTEM%` when the folder exists), and creates new
+`/dev/snd` nodes 0660 group `audio`; the package's init script makes them
+root:pulse on (re)start.
+
+Not tested: real cards and hardware volume, real hotplug events, procd
+(`/etc/init.d/pulseaudio enabled`/`running`), desktop1 itself. Known
+limits: apps in desktop1 lose their stream when PulseAudio restarts (a
+hotplug) and have to reconnect; all of desktop1 shares one server with
+the host (no per-desktop isolation yet: the rest of this file). The
+package's init script makes `/dev/snd/*` mode 0664, so host users can
+read the cards. Tested in chroots on x86_64 (OpenWrt 25.12.6 rootfs, Alpine 3.23),
 with a dummy output and a test-tone "mic": no real sound card, no LXC.
 
 ## Goal

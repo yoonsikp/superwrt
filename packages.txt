@@ -29,6 +29,13 @@ kmod-sound-hda-intel
 kmod-sound-hda-codec-hdmi
 kmod-usb-audio
 alsa-utils
+# PulseAudio system instance for the desktops (lxc/audio.md); config in
+# files/etc/pulse/system.pa. Pulls in libopenssl3 (new in this image).
+pulseaudio-daemon
+# ALSA mixer paths: hardware volume with module-alsa-card
+pulseaudio-profiles
+# pactl, paplay, ... for checks on the host
+pulseaudio-tools
 # kmod-sound-hda-codec-realtek
 # kmod-sound-hda-codec-conexant
 # kmod-sound-hda-codec-cirrus

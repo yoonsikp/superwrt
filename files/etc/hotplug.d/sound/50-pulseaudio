@@ -1,0 +1,18 @@
+# Sound card added or removed: restart PulseAudio, so that it opens the cards
+# present now (lxc/audio.md). /etc/pulse/system.pa lists cards 0-7 and
+# PulseAudio runs with module loading off, so a restart is how a new card is
+# picked up. The package's init script also gives the new device nodes to the
+# pulse group. Apps lose their stream for a moment and have to reconnect.
+# Sourced by procd's hotplug (no #!), with the kernel's uevent variables.
+
+case "$ACTION" in add|remove) ;; *) return 0 ;; esac
+# One event per card: its control device (a card also has pcm nodes)
+case "$DEVNAME" in snd/controlC*) ;; *) return 0 ;; esac
+[ -x /etc/init.d/pulseaudio ] || return 0
+# At boot PulseAudio isn't running yet: it starts later and sees every card
+/etc/init.d/pulseaudio running || return 0
+
+logger -t pulseaudio "sound card ${DEVNAME#snd/controlC} $ACTION: restarting PulseAudio"
+# In the background, after a second: the card's other nodes are created
+# after (or removed before) this event
+( sleep 1; /etc/init.d/pulseaudio restart ) </dev/null >/dev/null 2>&1 &
