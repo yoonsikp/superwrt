@@ -1,0 +1,27 @@
+#!/usr/bin/pulseaudio -nF
+# desktop1's own PulseAudio (user audio1, module loading off; started by
+# /etc/init.d/pulseaudio). Apps in desktop1 see only this server: its
+# sinks/sources and its own clients (lxc/audio.md).
+
+# Apps connect here (desktop1 mounts /run/audio/desktop1 at /mnt/pulse).
+# Anonymous: the folders are the gate.
+load-module module-native-protocol-unix socket=/run/audio/desktop1/native auth-anonymous=1
+
+# "out": plays wherever the master currently plays (its default output;
+# the master switches to a newly plugged card). Reconnects by itself when
+# the master restarts.
+load-module module-tunnel-sink-new server=unix:/run/audio-master/native sink_name=out sink_properties=device.description=Output reconnect_interval_ms=1000 rate=48000 channels=2 format=s16le
+# "mic": the master's default input. Remove this line to take the mic away
+# from desktop1.
+load-module module-tunnel-source-new server=unix:/run/audio-master/native source_name=mic source_properties=device.description=Microphone reconnect_interval_ms=1000 rate=48000 channels=2 format=s16le
+# Holds apps' streams while "out" is away (master restarting): without it
+# PulseAudio kills them. They move back when "out" returns.
+load-module module-null-sink sink_name=waiting sink_properties=device.description="No_output_(audio_restarting)" rate=48000 channels=2 format=s16le
+load-module module-switch-on-connect
+set-default-sink out
+set-default-source mic
+
+# desktop1's volume and its apps' volumes, remembered (in home1, tmpfs:
+# until reboot)
+load-module module-device-restore
+load-module module-stream-restore

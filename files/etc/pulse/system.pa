@@ -1,17 +1,19 @@
 #!/usr/bin/pulseaudio -nF
-# superwrt: PulseAudio system instance on the host (/etc/init.d/pulseaudio,
-# runs as user pulse). Replaces the package's system.pa (lxc/audio.md).
+# superwrt: the master PulseAudio (system instance, user pulse; started by
+# /etc/init.d/pulseaudio). Replaces the package's system.pa (lxc/audio.md).
 # Changes from it:
 # - cards are opened with module-alsa-card (their mixer: one hardware-backed
 #   volume) instead of module-detect (plain sinks, software volume only)
-# - a second socket for desktop1, mounted into it (see the end)
+# - a socket for the desktop daemons, /run/audio-master/native
+# Desktops never connect here: each has its own PulseAudio with module
+# loading off (/etc/pulse/desktop1.pa), tunnelling into this one.
 
 load-module module-device-restore
 load-module module-stream-restore
 load-module module-card-restore
 
-# Sound cards 0-7, each with its mixer. Missing numbers are skipped
-# (.nofail); cards plugged in later are picked up by restarting PulseAudio
+# Sound cards present at start (0-7), each with its mixer. Missing numbers
+# are skipped (.nofail); cards plugged in later are added with pactl
 # (/etc/hotplug.d/sound/50-pulseaudio).
 .nofail
 load-module module-alsa-card device_id=0
@@ -27,15 +29,12 @@ load-module module-alsa-card device_id=7
 # The system socket (/var/run/pulse/native): host users in the access group
 load-module module-native-protocol-unix
 
-# desktop1's socket. Any client that can reach it may connect
-# (auth-anonymous): the folders are the gate. /etc/init.d/desktop creates
-# /run/audio (root:pulse 0750: no other host user gets through) and
-# /run/audio/desktop1 (pulse, 0755) before starting PulseAudio; desktop1's
-# LXC config mounts that folder at /mnt/pulse.
-load-module module-native-protocol-unix socket=/run/audio/desktop1/native auth-anonymous=1
+# The desktop daemons' socket. Anonymous: the folder is the gate
+# (/run/audio-master, pulse:audiotun 0750: root and audiotun only).
+load-module module-native-protocol-unix socket=/run/audio-master/native auth-anonymous=1
 
 load-module module-default-device-restore
-# Keep a sink when no card is present, so clients don't fail outright
+# Keep a sink when no card is present, so the tunnels have somewhere to play
 load-module module-always-sink
 load-module module-suspend-on-idle
 # Headphones plugged into a jack: switch to them (and back)
