@@ -10,9 +10,7 @@ STOP=10                               # stop early on shutdown
 #      bridge (/etc/init.d/display-login)
 #   2. desktop0, the trusted compositor (LXC config from the image:
 #      /etc/superwrt/desktop0.lxc, linked into the LXC directory)
-#   3. sound, if PulseAudio is installed and enabled: desktop1's socket
-#      folder /run/audio/desktop1, then PulseAudio (lxc/audio.md)
-#   4. every desktop1..desktop6 that exists, once desktop0's sockets are up
+#   3. every desktop1..desktop6 that exists, once desktop0's sockets are up
 #      (unprivileged ones get their slot through /run/lxc-slots, see below)
 # There is no console on the screen (kernel built without VTs, kernel-config).
 #   /etc/init.d/desktop start|stop|restart|enable|disable
@@ -26,23 +24,6 @@ LXCPATH=${LXCPATH:-/srv/lxc}
 
 running() { lxc-ls --running -1 | grep -qx "$1"; }
 exists() { [ -f "$LXCPATH/$1/config" ]; }
-
-# Sound (lxc/audio.md): PulseAudio's system instance (user pulse) serves
-# desktop1 on /run/audio/desktop1/native (/etc/pulse/system.pa). The folder
-# must exist before PulseAudio binds the socket and before desktop1 mounts
-# it; PulseAudio doesn't create it. /run/audio: root:pulse 0750, so PulseAudio
-# gets through and no other host user does.
-audio_up() {
-	[ -x /etc/init.d/pulseaudio ] && /etc/init.d/pulseaudio enabled || return 0
-	id pulse >/dev/null 2>&1 || return 0
-	mkdir -p /run/audio/desktop1
-	chmod 750 /run/audio
-	chown root:pulse /run/audio
-	chmod 755 /run/audio/desktop1
-	chown pulse:pulse /run/audio/desktop1
-	# Not running, or started before the folder existed (no socket): (re)start
-	[ -S /run/audio/desktop1/native ] || /etc/init.d/pulseaudio restart
-}
 
 # Unprivileged desktops (an "lxc.idmap = u 0 HOSTUID COUNT" line in their
 # config): LXC sets up their lxc.mount.entry mounts as the container's
@@ -119,8 +100,6 @@ start() {
 	done
 	[ -S /run/display/desktop1/wayland-0 ] ||
 		logger -t desktop "desktop0 sockets not up after 30s, starting desktops anyway"
-
-	audio_up
 
 	for n in $SLOTS; do
 		c=desktop$n
