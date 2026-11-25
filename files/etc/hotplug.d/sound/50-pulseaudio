@@ -1,33 +1,18 @@
-# Sound card added or removed: add it to / remove it from the master
-# PulseAudio with pactl (lxc/audio.md). The master runs with module loading
-# on; only root and the audiotun group reach its socket.
+# Sound card added or removed: restart PulseAudio, so that it opens the cards
+# present now (lxc/audio.md). /etc/pulse/system.pa lists cards 0-7 and
+# PulseAudio runs with module loading off, so a restart is how a new card is
+# picked up. The package's init script also gives the new device nodes to the
+# pulse group. Apps lose their stream for a moment and have to reconnect.
 # Sourced by procd's hotplug (no #!), with the kernel's uevent variables.
 
 case "$ACTION" in add|remove) ;; *) return 0 ;; esac
 # One event per card: its control device (a card also has pcm nodes)
 case "$DEVNAME" in snd/controlC*) ;; *) return 0 ;; esac
 [ -x /etc/init.d/pulseaudio ] || return 0
-# At boot PulseAudio isn't running yet: it opens every card present itself
+# At boot PulseAudio isn't running yet: it starts later and sees every card
 /etc/init.d/pulseaudio running || return 0
 
-card=${DEVNAME#snd/controlC}
-(
-	PA="pactl --server unix:/run/audio-master/native"
-	# loaded module index for this card, if any
-	idx=$($PA list short modules | awk -v c="device_id=$card" \
-		'$2 == "module-alsa-card" && (" " $3 " ") ~ (" " c " ") { print $1; exit }')
-	if [ "$ACTION" = add ]; then
-		[ -n "$idx" ] && exit 0
-		# The card's pcm nodes come after this event
-		sleep 1
-		chown root:pulse /dev/snd/*C${card}D* /dev/snd/controlC${card} 2>/dev/null
-		chmod 0660 /dev/snd/*C${card}D* /dev/snd/controlC${card} 2>/dev/null
-		$PA load-module module-alsa-card device_id=$card >/dev/null &&
-			logger -t pulseaudio "sound card $card added" ||
-			logger -t pulseaudio "sound card $card: adding failed"
-	else
-		[ -n "$idx" ] || exit 0
-		$PA unload-module "$idx" &&
-			logger -t pulseaudio "sound card $card removed"
-	fi
-) </dev/null >/dev/null 2>&1 &
+logger -t pulseaudio "sound card ${DEVNAME#snd/controlC} $ACTION: restarting PulseAudio"
+# In the background, after a second: the card's other nodes are created
+# after (or removed before) this event
+( sleep 1; /etc/init.d/pulseaudio restart ) </dev/null >/dev/null 2>&1 &

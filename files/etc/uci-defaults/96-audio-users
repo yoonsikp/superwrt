@@ -1,8 +1,0 @@
-#!/bin/sh
-# Users for /etc/init.d/pulseaudio (lxc/audio.md): group audiotun may use
-# the master's socket; audio1 runs desktop1's PulseAudio. Idempotent:
-# uci-defaults run again after every sysupgrade.
-. /lib/functions.sh
-group_exists audiotun || group_add audiotun 65010
-user_exists audio1 || user_add audio1 65011 65010 audio1 /var/run/audio1 /bin/false
-exit 0

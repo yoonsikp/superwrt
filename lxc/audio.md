@@ -1,41 +1,23 @@
-# Audio: one sound server per desktop
+# Audio: one sound server per desktop (plan, not implemented)
 
-Status: step 1 below is implemented: a master PulseAudio on the host and
-one per-desktop PulseAudio, for desktop1. The rest is design and test
-results, not built yet. Tested in chroots on x86_64 (OpenWrt 25.12.6
-rootfs, Alpine 3.23), with a dummy output and a test-tone "mic": no real
-sound card, no LXC.
+Status: step 1 below is implemented (one PulseAudio on the host, shared with
+desktop1). The rest is design and test results, not built yet.
 
-## Step 1: host master + desktop1's own PulseAudio
+## Step 1: PulseAudio on the host, shared with desktop1
 
-OpenWrt's PulseAudio packages (`packages.txt`), two processes started by
-our `/etc/init.d/pulseaudio` (it replaces the package's):
-
-| Process | User | Module loading | Socket |
-|---|---|---|---|
-| master (`--system`, `/etc/pulse/system.pa`) | `pulse` | **on** (cards added by hotplug with `pactl`) | `/run/audio-master/native`: root and group `audiotun` only |
-| desktop1 (`-n -F /etc/pulse/desktop1.pa`) | `audio1` (group `audiotun`), `no_new_privs` | **off** | `/run/audio/desktop1/native`: mounted into desktop1 |
+OpenWrt's PulseAudio packages (`packages.txt`), the package's own init
+script (`/etc/init.d/pulseaudio`: system mode, user `pulse`, module loading
+off), and:
 
 | File | What |
 |---|---|
-| `files/etc/init.d/pulseaudio` | the folders (below), `/dev/snd/*` root:pulse **0660** (the package: 0664, readable by any host user), both procd instances, respawned. An `apk upgrade` of `pulseaudio-daemon` puts the package's script back |
-| `files/etc/pulse/system.pa` | replaces the package's: cards 0-7 opened with `module-alsa-card` (hardware volume; missing numbers skipped) instead of `module-detect`, the system socket, the desktop daemons' socket, `module-switch-on-port-available`, `module-switch-on-connect`; still includes `/etc/pulse/system.pa.d` |
-| `files/etc/pulse/desktop1.pa` | desktop1's daemon: its socket, `out` (tunnel to the master's current output), `mic` (tunnel to the master's default input; remove the line to take the mic away), `waiting` (null sink that holds streams while the master restarts), switch-on-connect, device/stream restore |
-| `files/etc/uci-defaults/96-audio-users` | group `audiotun` (65010), user `audio1` (65011); idempotent |
-| `files/etc/hotplug.d/sound/50-pulseaudio` | a card's control device added: give its nodes to `pulse`, `pactl load-module module-alsa-card device_id=N` on the master (after 1 s, in the background); removed: `pactl unload-module` of that card's module. Not while PulseAudio isn't running (boot) |
-| `files/etc/init.d/desktop` | `audio_up`: starts `/etc/init.d/pulseaudio` (if installed and enabled) before the desktops, so desktop1's socket folder exists when desktop1 mounts it |
-
-Folders (tmpfs): `/run/audio-master` pulse:audiotun 0750; `/run/audio`
-root:audiotun 0750 (no other host user gets through); in it `desktop1/`
-(audio1, 0755: the socket) and `home1/` (audio1, 0700: its state).
+| `files/etc/pulse/system.pa` | replaces the package's: cards 0-7 opened with `module-alsa-card` (hardware volume; missing numbers skipped), the system socket, desktop1's socket `/run/audio/desktop1/native` (anonymous: the folders are the gate), `module-switch-on-port-available`, `module-switch-on-connect`; still includes `/etc/pulse/system.pa.d` |
+| `files/etc/init.d/desktop` | `audio_up`, before the desktops start: creates `/run/audio` (root:pulse 0750) and `/run/audio/desktop1` (pulse, 0755), then starts PulseAudio if its socket isn't there yet. Only if PulseAudio is installed and enabled |
+| `files/etc/hotplug.d/sound/50-pulseaudio` | a card's control device added or removed: restart PulseAudio (after 1 s, in the background); not while PulseAudio isn't running (boot) |
 
 Why replace `system.pa` instead of a drop-in: the package's file loads
 `module-detect`, which opens every card as a plain sink without its mixer
-(software volume only), and a drop-in can only add to that. Why module
-loading on in the master: PulseAudio's `--disallow-module-loading` blocks
-every load after startup, `pactl` and root included
-(`pa_module_load`), so a card plugged in later could only be added by a
-restart. Desktops can't use that: they only reach their own daemon.
+(software volume only), and a drop-in can only add to that.
 
 desktop1's LXC config (`/srv/lxc/desktop1/config`): remove its `/dev/snd`
 lines, add
@@ -49,33 +31,30 @@ and inside desktop1: `PULSE_SERVER=unix:/mnt/pulse/native` in the session
 masked: `systemctl --user mask pulseaudio pulseaudio.socket` (and
 `pipewire pipewire-pulse wireplumber` if installed).
 
-Tested in an OpenWrt 25.12.6 x86/64 rootfs chroot (no sound card, no procd:
-`start_service` run with stand-in `procd_*` that record the instances,
-which were then started as recorded):
+Tested in an OpenWrt 25.12.6 x86/64 rootfs chroot (no sound card, no procd):
 
 | Test | Result |
 |---|---|
-| Users script, run twice | `audiotun`, `audio1` created once |
-| `start_service` | folders with the owners/modes above; instances as in the tables |
-| desktop1's daemon started before the master | keeps running; tunnels connect when the master comes up, `out` becomes default |
-| uid 1000 through a bind mount of desktop1's folder (as in desktop1) | plays; desktop1's server lists only its own app; the master sees one stream (the tunnel) |
-| uid 1000 `load-module` on desktop1's socket | refused |
-| uid 1000 at the master's socket | refused |
-| root `pactl load-module` on the master | works |
-| a new output in the master | desktop1's playback moves to it; removed: back, app keeps playing |
-| hotplug script, `add snd/controlC3` | runs `pactl load-module module-alsa-card device_id=3` on the master (fails here: no card); pcm nodes ignored |
-| finding a card's module for removal | card 1 and card 10 told apart |
+| PulseAudio with this `system.pa`, the package's flags | starts; missing cards skipped |
+| `audio_up`'s folders | `/run/audio` root:pulse 0750, `desktop1` pulse 0755, socket 0777 |
+| uid 1000 through a bind mount of the folder (as in desktop1) | connects, plays |
+| uid 1000 at the system socket | "Access denied" |
+| uid 1000 through the host path `/run/audio/...` | refused |
+| Hotplug script, sourced like `hotplug-call` | restart on `add`/`remove` of `snd/controlC*`; nothing for pcm nodes, other actions, or when PulseAudio isn't running |
 
 procd runs `/etc/hotplug.d/sound/` for sound events (`/etc/hotplug.json`:
 `hotplug-call %SUBSYSTEM%` when the folder exists), and creates new
-`/dev/snd` nodes 0660 group `audio`; the hotplug script makes them
-root:pulse.
+`/dev/snd` nodes 0660 group `audio`; the package's init script makes them
+root:pulse on (re)start.
 
-Not tested: real cards and hardware volume, real hotplug events (which
-variables, order of a card's nodes), procd itself (`enabled`, `running`,
-`user`/`group`, respawn), desktop1 itself. Known limits: the master keeps
-`module-stream-restore`, fine with one desktop, but with several it files
-all their tunnels under one key (below).
+Not tested: real cards and hardware volume, real hotplug events, procd
+(`/etc/init.d/pulseaudio enabled`/`running`), desktop1 itself. Known
+limits: apps in desktop1 lose their stream when PulseAudio restarts (a
+hotplug) and have to reconnect; all of desktop1 shares one server with
+the host (no per-desktop isolation yet: the rest of this file). The
+package's init script makes `/dev/snd/*` mode 0664, so host users can
+read the cards. Tested in chroots on x86_64 (OpenWrt 25.12.6 rootfs, Alpine 3.23),
+with a dummy output and a test-tone "mic": no real sound card, no LXC.
 
 ## Goal
 
