@@ -495,4 +495,4 @@ Not tested: the cgroup device rules in detail, the GPU in a desktop
 - **Unprivileged containers:** desktops: above ("Unprivileged desktop");
   desktop0 and the render node's ownership: `ideas.md`.
 - **Audio:** not part of desktop0; desktops keep their own (PulseAudio with
-  `/dev/snd`) for now.
+  `/dev/snd`) for now. Plan: `audio.md`.

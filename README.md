@@ -13,7 +13,7 @@ making images from a package list.
 | `feed/` | local package feed: `hid-multitouch-custom`, `openzfs` (`vtguard`: source kept, no longer built) |
 | `firstboot/` | first-boot (uci-defaults) scripts for `image.sh -f` |
 | `files/` | host overlay for `image.sh -F files`: inittab (serial login only), desktop init, desktop0's LXC config |
-| `lxc/` | display: `desktop0` compositor ([`lxc/compositor.md`](lxc/compositor.md)), `udev-seat.sh`, unprivileged ideas |
+| `lxc/` | display: `desktop0` compositor ([`lxc/compositor.md`](lxc/compositor.md)), `udev-seat.sh`, unprivileged ideas; audio plan ([`lxc/audio.md`](lxc/audio.md)) |
 | `kernel-config` | extra kernel symbols (`CONFIG_FOO=y`, `# CONFIG_FOO is not set`): no VTs |
 | `patches/` | patches applied to the OpenWrt tree: backport of the upstream fbdev split (no `kmod-fb` with DRM) |
 | `zfs.md` | how the OpenZFS packages fit together |

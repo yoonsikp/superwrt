@@ -45,8 +45,10 @@
 
 ## Audio
 
-- [ ] USB hotplug: host `/etc/hotplug.d/sound/` script loading the new card
-      into the desktop's PulseAudio + `module-switch-on-connect`.
+- [ ] One sound server per desktop, master owning the cards: plan and test
+      results in `lxc/audio.md`. Next: the box tests listed there (hotplug
+      events, merged hardware volume, procd jail), then choose where the
+      master runs (host or `audio0`).
 
 ## Build
 
