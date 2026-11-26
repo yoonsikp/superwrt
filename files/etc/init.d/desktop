@@ -10,7 +10,8 @@ STOP=10                               # stop early on shutdown
 #      bridge (/etc/init.d/login_sock)
 #   2. desktop0, the trusted compositor (LXC config from the image:
 #      /etc/superwrt/desktop0.lxc, linked into the LXC directory)
-#   3. every desktop1..desktop6 that exists, once desktop0's sockets are up
+#   3. kernel module loading switched off (until reboot), then every
+#      desktop1..desktop6 that exists, once desktop0's sockets are up
 #      (unprivileged ones get their slot through /run/lxc-slots, see below)
 # There is no console on the screen (kernel built without VTs, kernel-config).
 #   /etc/init.d/desktop start|stop|restart|enable|disable
@@ -100,6 +101,16 @@ start() {
 	done
 	[ -S /run/display/desktop1/wayland-0 ] ||
 		logger -t desktop "desktop0 sockets not up after 30s, starting desktops anyway"
+
+	# No more kernel modules from here on, until reboot (one-way), before any
+	# desktop runs: root in a privileged desktop is host root and could
+	# otherwise load a module, the one thing kernel lockdown doesn't stop
+	# without module signing (kernel-config). kmodloader has loaded every
+	# installed module at boot already; a kmod installed later needs a reboot.
+	if [ "$(cat /proc/sys/kernel/modules_disabled 2>/dev/null)" != 1 ]; then
+		echo 1 > /proc/sys/kernel/modules_disabled &&
+			logger -t desktop "module loading disabled until reboot"
+	fi
 
 	for n in $SLOTS; do
 		c=desktop$n

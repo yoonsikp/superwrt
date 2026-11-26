@@ -208,7 +208,17 @@ verify() {
 	for s in CONFIG_VT CONFIG_DRM_FBDEV_EMULATION CONFIG_FB; do
 		echo "$merged" | grep -qx "# $s is not set" || die "$s is not off in the merged kernel config"
 	done
-	log "kernel config: no VTs, no fbdev (kernel-config)"
+	# Lockdown: the LSM symbols from kernel-config; CONFIG_SECURITY comes from
+	# .config (KERNEL_SECURITY), which OpenWrt applies after the files above
+	for s in CONFIG_SECURITY_LOCKDOWN_LSM CONFIG_SECURITY_LOCKDOWN_LSM_EARLY \
+		CONFIG_LOCK_DOWN_KERNEL_FORCE_INTEGRITY; do
+		echo "$merged" | grep -qx "$s=y" || die "$s is not on in the merged kernel config"
+	done
+	grep -qx 'CONFIG_KERNEL_SECURITY=y' .config ||
+		die "CONFIG_KERNEL_SECURITY is off in .config: it would turn CONFIG_SECURITY (lockdown) off"
+	echo "$merged" | grep -q '^CONFIG_LSM=".*lockdown' ||
+		die "lockdown is not in CONFIG_LSM"
+	log "kernel config: no VTs, no fbdev, lockdown integrity (kernel-config, KERNEL_SECURITY)"
 }
 
 build() {

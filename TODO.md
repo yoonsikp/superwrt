@@ -53,6 +53,12 @@
 
 ## Build
 
+- [ ] Kernel lockdown (`kernel-config`, `KERNEL_SECURITY`): first full
+      `build.sh` with it (new symbols under `CONFIG_SECURITY` take their
+      defaults), then on the box: `/sys/kernel/security/lockdown`,
+      `kernel.modules_disabled`, and that desktops (veth, bridge) and ZFS
+      still start with module loading off.
+
 - [ ] Test the OpenZFS packages in an image (`zfs` in `packages.txt`).
 - [ ] Decide on `CONFIG_AUTOREMOVE` (off = faster package rebuilds, more
       disk).

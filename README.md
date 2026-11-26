@@ -208,6 +208,22 @@ The desktops (`/etc/init.d/desktop`, desktop0, Ctrl+Alt+0…6):
   box boots. Closing that means a signed UKI booted directly by EFI with
   the command line built in, plus a firmware password / boot order lock
   against booting other media.
+- Kernel lockdown, integrity mode, from early boot (`kernel-config`, and
+  `CONFIG_KERNEL_SECURITY=y` here: OpenWrt applies `.config`'s
+  `CONFIG_KERNEL_*` after `kernel-config`). Root, including root in a
+  privileged desktop, can't change the running kernel: no `/dev/mem`,
+  `/dev/kmem`, `/dev/port`, `iopl`/`ioperm`, MSR writes, unsigned kexec,
+  hibernation, ACPI table overrides, BPF kernel writes, most of debugfs.
+  Module loading isn't covered by lockdown without module signing, which
+  OpenWrt lacks, so `/etc/init.d/desktop` sets
+  `kernel.modules_disabled=1` before it starts any desktop (one-way until
+  reboot; `kmodloader` has loaded every installed module at boot, so a kmod
+  installed later needs a reboot). Without Secure Boot this holds until the
+  next reboot: root can change the boot partition. `build.sh` checks the
+  merged config and `.config`. On the box:
+  `cat /sys/kernel/security/lockdown` shows `none [integrity]
+  confidentiality`, `sysctl kernel.modules_disabled` shows 1 once the
+  desktops have started.
 
 ### Admin access
 
