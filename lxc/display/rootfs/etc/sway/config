@@ -18,7 +18,7 @@ show_marks yes
 # tagged clients also can't request shortcut inhibition).
 #   Ctrl+Alt+0     host root shell on workspace SYSTEM
 #   Ctrl+Alt+1..6  desktop1..desktop6
-bindsym --inhibited Ctrl+Alt+0 exec /usr/local/bin/root-shell
+bindsym --inhibited Ctrl+Alt+0 exec /usr/local/bin/login-shell
 bindsym --inhibited Ctrl+Alt+1 workspace desktop1
 bindsym --inhibited Ctrl+Alt+2 workspace desktop2
 bindsym --inhibited Ctrl+Alt+3 workspace desktop3
@@ -29,8 +29,8 @@ bindsym --inhibited Ctrl+Alt+6 workspace desktop6
 # One tagged socket per slot: /run/display/desktopN/wayland-0
 exec /usr/local/bin/slot-socket 1 2 3 4 5 6
 
-# All desktop windows are tagged by <sandbox_engine> = "lxc.untrusted"
-# <sandbox_app_id> describes their assigned workspace, i.e. "desktopN"
+# All desktopN windows are tagged by <sandbox_engine> = "lxc.untrusted"
+# <sandbox_app_id> describes their assigned workspace, e.g. "desktop1"
 # <sandbox_instance_id> is a randomly generated UUID per window. Tagged windows
 # are not allowed on SYSTEM; a tagged window that still appears there is
 # moved to the scratchpad (hidden), not "kill" as it can be ignored
@@ -52,23 +52,25 @@ for_window [sandbox_engine=".+" sandbox_app_id="^(?!desktop[1-6]$)"] move contai
 for_window [sandbox_engine=".+"] title_format "[%sandbox_app_id] %title"
 for_window [sandbox_engine=".+"] border normal
 
-# Newly opened windows do not receive focus
+# Newly opened tagged windows do not receive focus
 no_focus [sandbox_engine=".+"]
 
-# The root login (root-shell) always opens on SYSTEM, even if you switch
+# The login shell (system.loginshell) always opens on SYSTEM, even if you switch
 # away before its window appears. After the desktop assigns: sway uses the
 # first matching assign, so a desktop window claiming this app id still
 # goes to its own workspace (and would be closed on SYSTEM anyway).
-assign [app_id="^superwrt-root$"] workspace SYSTEM
+assign [app_id="^system.loginshell$"] workspace SYSTEM
+
 # The genuine login window gets a mark (set by sway, clients can't set or
 # fake marks); Ctrl+Alt+0 focuses only that window, never just "whatever is
 # on SYSTEM". Only a window appearing on SYSTEM gets it, and a tagged window
 # can't be there (assign rules always apply to tagged windows, and with the
 # sway patch they can't move or open elsewhere by asking for fullscreen).
-for_window [app_id="^superwrt-root$" workspace="^SYSTEM$"] mark --add superwrt-login
+for_window [app_id="^system.loginshell$" workspace="^SYSTEM$"] mark --add system.loginshell
+
 # In case a tagged window appears on SYSTEM anyway: it never keeps the mark.
 # (A mark is on one window only, so a fake one would have taken it from the
 # real login; with none, Ctrl+Alt+0 opens a fresh real login.)
-for_window [sandbox_engine=".+" workspace="^SYSTEM$"] unmark superwrt-login
+for_window [sandbox_engine=".+" workspace="^SYSTEM$"] unmark system.loginshell
 
 workspace desktop1
