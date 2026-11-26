@@ -225,7 +225,13 @@ verify() {
 		die "no OpenSSL headers on the build host (e.g. libssl-dev): the kernel can't build sign-file for module signing"
 	echo "$merged" | grep -q '^CONFIG_LSM=".*lockdown' ||
 		die "lockdown is not in CONFIG_LSM"
-	log "kernel config: no VTs, no fbdev, lockdown integrity, signed kmods (kernel-config, KERNEL_SECURITY, patches)"
+	# Verified root without initramfs: dm, verity and dm-init built in
+	for s in CONFIG_MD CONFIG_BLK_DEV_DM CONFIG_DM_VERITY CONFIG_DM_INIT; do
+		echo "$merged" | grep -qx "$s=y" || die "$s is not built in (=y) in the merged kernel config"
+	done
+	grep -qE '^CONFIG_PACKAGE_kmod-dm=(y|m)' .config &&
+		die "kmod-dm is selected: its KCONFIG would make BLK_DEV_DM a module (the verified root needs it built in)"
+	log "kernel config: no VTs, no fbdev, lockdown integrity, signed kmods, dm-verity built in (kernel-config, KERNEL_SECURITY, patches)"
 }
 
 build() {

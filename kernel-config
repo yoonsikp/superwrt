@@ -39,3 +39,13 @@ CONFIG_LOCK_DOWN_KERNEL_FORCE_INTEGRITY=y
 # CONFIG_SECURITY_NETWORK is not set
 # CONFIG_SECURITY_SELINUX is not set
 # CONFIG_SECURITY_IPE is not set
+
+# Verified root (README "Disk layout"): the kernel sets up dm-verity over the
+# squashfs itself, from the command line in the UKI (dm-mod.create, no
+# initramfs), so device-mapper, verity and dm-init must be built in. kmod-dm
+# must not be selected: its KCONFIG would make BLK_DEV_DM a module (build.sh
+# checks).
+CONFIG_MD=y
+CONFIG_BLK_DEV_DM=y
+CONFIG_DM_VERITY=y
+CONFIG_DM_INIT=y

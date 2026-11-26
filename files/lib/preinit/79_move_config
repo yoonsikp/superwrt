@@ -1,0 +1,22 @@
+# superwrt: replaces OpenWrt's x86 79_move_config for the superwrt disk
+# layout. Same job (pick up the settings backup sysupgrade left on p1, then
+# bind p1's /boot at /boot), but p1 is found on the disk under the verified
+# root (/dev/dm-0), not via root=PARTUUID= (root= is /dev/dm-0 here).
+
+move_config() {
+	local partdev
+
+	. /lib/upgrade/common.sh
+	. /lib/upgrade/superwrt-disk.sh
+
+	if sw_boot_disk && export_partdevice partdev 1; then
+		mkdir -p /boot
+		mount -t vfat -o rw,noatime "/dev/$partdev" /boot
+		if [ -f "/boot/$BACKUP_FILE" ]; then
+			mv -f "/boot/$BACKUP_FILE" /
+		fi
+		[ -d /boot/boot ] && mount --bind /boot/boot /boot
+	fi
+}
+
+boot_hook_add preinit_mount_root move_config

@@ -83,14 +83,20 @@ kmod-ipt-checksum
 # Disks / filesystems
 kmod-fs-ext4
 kmod-fs-exfat
+# The overlay (p3, f2fs) is mounted by extroot (block-mount) in preinit
+# (README "Disk layout"); kmod-fs-f2fs is loaded at early boot. p1 (the
+# ESP) is FAT: kmod-fs-vfat (an x86 default, listed because the layout needs
+# it: preinit and sysupgrade mount p1)
+kmod-fs-f2fs
+kmod-fs-vfat
 block-mount
 blkid
 lsblk
 parted
 
-# Boot
-grub2
-grub2-efi
+# Boot: no GRUB. The firmware starts the UKI on p1 directly (mkdisk.sh);
+# the x86 target's default grub2-bios-setup only served GRUB
+-grub2-bios-setup
 
 # Web UI
 luci

@@ -21,20 +21,58 @@ making images from a package list.
 
 ## Disk layout
 
-x86 `squashfs-combined-efi` image:
+Built by `image.sh` (`mkdisk.sh`) as `*-superwrt-efi.img.gz`, a whole-disk
+GPT image. No GRUB: the firmware starts the UKI on p1 directly.
 
 ```
-disk
-├── p1  boot     ext4, ~16 MB: GRUB + kernel
-└── p2  rootfs   size: image.sh -r (1024+ with desktop0)
-     ├── squashfs       the image, read-only, mounted at /rom
-     └── rootfs_data    rest of p2, created on first boot: /overlay
-/ = overlayfs: /rom + /overlay (your changes; sysupgrade keeps listed files)
+disk (GPT, the box's fixed disk GUID)
+├── p1  kernel        64 MiB ESP (FAT): \EFI\BOOT\BOOTX64.EFI = UKI: kernel +
+│                     command line (verity table with the root hash), signed
+│                     for Secure Boot with image.sh -k; sysupgrade's
+│                     settings backup on the way through
+├── p2  rootfs        size image.sh -r (1024+ with desktop0): the squashfs,
+│                     verified by dm-verity (/ is /dev/dm-0, read-only),
+│                     its hash tree right after it
+└── p3  rootfs_data   size image.sh -d (default 1024 MiB): f2fs, /overlay,
+                      mounted by extroot (/etc/config/fstab in the image,
+                      by the box's filesystem UUID)
+/ = overlayfs: /rom (verified) + /overlay (your changes; sysupgrade keeps
+listed files)
 ```
+
+- **Fixed IDs per box** (`image.sh -b FILE`): the disk GUID, the three
+  partition GUIDs and p3's filesystem UUID. The kernel finds p2 by its GUID
+  (`dm-mod.create` in the UKI), extroot p3 by its UUID, sysupgrade and
+  preinit the disk by its GUID. Every image of a box must use the same file;
+  a second box needs its own.
+- **dm-verity**: the kernel sets up the verified root itself (`dm-init`, no
+  initramfs). Every read of `/rom` is checked against the root hash in the
+  UKI's command line; a changed block gives a read error. The hash tree is
+  in p2, not p1: dm-verity holds its devices exclusively, and p1 must stay
+  mountable (preinit, sysupgrade).
+- **Why a UKI**: with Secure Boot, the firmware checks the signature of the
+  file it starts, not a command line it passes. The command line carries
+  the root hash, so it has to be inside the signed file, and the root hash
+  only exists once the rootfs is built (after the kernel), so it can't be
+  compiled into the kernel. `ukify` combines systemd's EFI stub, the kernel
+  and the command line; with Secure Boot on, the stub ignores a command line
+  passed by the firmware.
+- **Duplicate IDs**: a second disk with the same IDs (a clone, a stick with
+  this box's image) could be taken at boot. sysupgrade refuses to run while
+  any of the box's IDs is on more than one disk, and refuses an image for
+  another box (different disk GUID).
 
 Other disks (e.g. one mounted on `/srv` for LXC containers) are yours.
 desktop0's root filesystem is part of the squashfs
 (`/usr/share/superwrt/desktop0`) and is used from `/rom`.
+
+Files: `mkdisk.sh` (the image), `files/lib/upgrade/platform.sh`
+(sysupgrade, replaces OpenWrt's x86 one), `files/lib/upgrade/superwrt-disk.sh`
+(helpers), `files/lib/preinit/79_move_config` (settings backup from p1).
+Build-host tools for `mkdisk.sh`: `sgdisk`, `mkfs.fat` + mtools,
+`mkfs.f2fs`, `veritysetup`, `ukify` + systemd's `linuxx64.efi.stub` (Debian:
+gdisk, dosfstools, mtools, f2fs-tools, cryptsetup-bin, systemd-ukify,
+systemd-boot-efi).
 
 ## build.sh
 
@@ -123,9 +161,9 @@ much larger `build_dir/`. Switch it back on to save disk.
 ## image.sh
 
 ```sh
-./image.sh [options] <openwrt-dir>
-./image.sh -n lab -f firstboot/example.sh -r 1024 ~/openwrt
-./image.sh -F files -F ~/desktop0-out -r 1024 ~/openwrt   # with desktop0
+./image.sh -b BOXFILE [options] <openwrt-dir>
+./image.sh -b ~/box1.ids -n lab -f firstboot/example.sh -r 1024 ~/openwrt
+./image.sh -b ~/box1.ids -k ~/sb-keys -F files -F ~/desktop0-out -r 1024 ~/openwrt   # with desktop0
 ```
 
 | Option | |
@@ -134,7 +172,10 @@ much larger `build_dir/`. Switch it back on to save disk.
 | `-f FILE` | first-boot script → `/etc/uci-defaults/99-<name>`; runs again after every sysupgrade, so make it safe to repeat or once-only with a marker (see `firstboot/example.sh`) |
 | `-F DIR` | extra files to put in the image; repeatable, applied in order (later ones win) |
 | `-n NAME` | variant name: output in `<openwrt-dir>/ib-work/images/NAME/`, name in file names |
-| `-r MB` | rootfs partition size (keep it the same across upgrades) |
+| `-r MB` | rootfs partition size, p2 (keep it the same across upgrades); also holds the hash tree (~1/128 of the squashfs) |
+| `-b FILE` | the box's fixed disk IDs (required); created with fresh IDs if missing: keep it, one per box |
+| `-k DIR` | sign the UKI for Secure Boot with `DIR/db.key` + `DIR/db.crt` (your db key, enrolled in the box's firmware) |
+| `-d MB` | overlay partition size, p3 (default 1024; keep it the same across upgrades) |
 | `-P NAME` | profile (default `generic`) |
 | `-a FILE` | use a specific ImageBuilder archive |
 | `-o DIR` | work dir (default `<openwrt-dir>/ib-work`, so this repo is only read) |
@@ -147,6 +188,10 @@ the official 25.12 repositories. So changing a regular package's build
 options in `diffconfig` doesn't affect images: ship your own package in
 `feed/` instead. Run `image.sh` on the same kind of host that ran
 `build.sh` (the ImageBuilder carries that host's tools).
+
+Output: `*-superwrt-efi.img.gz` (README "Disk layout"). The ImageBuilder's
+own `*-combined*` images (GRUB, old layout) are moved to `grub-layout/`;
+they don't fit the box any more.
 
 ## Console and boot (`files/`, `diffconfig`)
 
@@ -199,15 +244,15 @@ The desktops (`/etc/init.d/desktop`, desktop0, Ctrl+Alt+0…6):
   (e.g. Alt+SysRq+B) would still work during early boot.
 - `CONFIG_TARGET_PREINIT_DISABLE_FAILSAFE=y`: no failsafe mode. Otherwise
   preinit offers "press [f] + enter" (a root shell without password) on
-  every boot, and GRUB's "OpenWrt (failsafe)" entry does the same via
-  `failsafe=true`; with this set, preinit ignores both. Recovery is then by
-  reflashing, not failsafe.
-- Still open: GRUB lets anyone at the keyboard edit the kernel command
-  line. Without VTs, `init=/bin/sh` no longer gives a shell on the screen
-  (only on the serial console), but other parameters still change how the
-  box boots. Closing that means a signed UKI booted directly by EFI with
-  the command line built in, plus a firmware password / boot order lock
-  against booting other media.
+  every boot (and `failsafe=true` on the command line would do the same);
+  with this set, preinit ignores both. Recovery is then by reflashing, not
+  failsafe.
+- No GRUB, no editable command line: the firmware starts the UKI on p1,
+  whose command line is part of the (signed) file. With Secure Boot (your
+  own keys, `image.sh -k`) only your signed UKI boots, and the verified root
+  can't be swapped. Still needed on the box: a firmware password and boot
+  order lock, or anyone at the keyboard can switch Secure Boot off or boot
+  other media.
 - Kernel lockdown, integrity mode, from early boot (`kernel-config`, and
   `CONFIG_KERNEL_SECURITY=y` here: OpenWrt applies `.config`'s
   `CONFIG_KERNEL_*` after `kernel-config`). Root, including root in a
@@ -228,7 +273,7 @@ The desktops (`/etc/init.d/desktop`, desktop0, Ctrl+Alt+0…6):
   (`kmodloader` has loaded every installed module at boot; a kmod installed
   later needs a reboot).
 - Without Secure Boot all of this holds until the next reboot: root can
-  change the boot partition. `build.sh` checks the merged config, `.config`,
+  change the boot partition. With it, only your signed UKI boots. `build.sh` checks the merged config, `.config`,
   the signing patch and the OpenSSL headers. On the box (no securityfs in
   OpenWrt's kernel, so no `/sys/kernel/security/lockdown`):
   `dmesg | grep -i 'locked down'` shows "Kernel is locked down from Kernel
@@ -238,13 +283,34 @@ The desktops (`/etc/init.d/desktop`, desktop0, Ctrl+Alt+0…6):
 ### Admin access
 
 SSH, the serial console, Ctrl+Alt+0 in desktop0 (all ask for the root
-password; set one with `passwd`, an empty one lets anyone in), or the
-kernel command line in GRUB (`init=/bin/sh`, on the serial console since
-there are no VTs), until that's closed.
+password; set one with `passwd`, an empty one lets anyone in). There's no
+boot menu or editable command line.
 
 ## Install and upgrade
 
-Use `*-squashfs-combined-efi.img.gz` for installs and `sysupgrade`. Keep
-`-r` the same across upgrades. Settings in `/etc/config` and files on the
-keep lists survive an upgrade; packages added later with `apk add` don't,
-so keep everything in `packages.txt`.
+Use `*-superwrt-efi.img.gz` for installs and `sysupgrade`. Keep `-b` (the
+box's ID file), `-r` and `-d` the same across upgrades. Settings in
+`/etc/config` and files on the keep lists survive an upgrade (the backup
+goes through p1); packages added later with `apk add` don't, so keep
+everything in `packages.txt`.
+
+- **First install of this layout**, on a box with the old GRUB layout: the
+  partition table changes, so sysupgrade writes the whole disk (it asks
+  first), or write the image with `dd` from another system. The old overlay
+  is replaced; settings kept by sysupgrade come back.
+- **Secure Boot**: create a PK, KEK and db key once (e.g. `sbctl`, or
+  `openssl` + efitools), enroll them in the box's firmware (setup mode),
+  build with `-k` pointing at the db key, then switch Secure Boot on and
+  set a firmware password. Keep the private keys off the box.
+- **sysupgrade refuses**: an image for another box ("Image is for another
+  box"), or any of the box's IDs on more than one disk ("found N times":
+  unplug the clone or stick).
+
+Tested in QEMU (OVMF, Secure Boot with own keys; kernel 6.12.112 from
+OpenWrt 25.12.6's config plus `kernel-config`; OpenWrt 25.12.6 userspace):
+signed UKI boots and an unsigned one is refused; verified root, a changed
+squashfs byte gives a read error; overlay on p3 by extroot, persistent;
+sysupgrade with kept settings (p1-p3 written, settings back, new version);
+refusals for another box's image and for a cloned disk. Not tested yet:
+the box itself, the full-image path (layout change), a real OpenWrt-built
+kernel and ImageBuilder run.

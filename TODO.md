@@ -5,9 +5,13 @@
 - [x] ~~`sysctl.kernel.ctrl-alt-del=0`~~: moot, the kernel has no VTs
       (`kernel-config`), so no kernel keyboard handling and no Ctrl+Alt+Del
       reboot.
-- [ ] Signed UKI booted directly by EFI, command line built in: closes GRUB
-      command-line editing (`init=/bin/sh`), today the admin path and the
-      open door.
+- [x] Signed UKI booted directly by EFI, no GRUB; dm-verity root, overlay
+      on p3 (extroot), fixed per-box IDs, sysupgrade with duplicate checks
+      (README "Disk layout"). Tested in QEMU/OVMF.
+- [ ] On the box: first full `build.sh` + `image.sh -b … -k …`, first
+      install of the new layout (whole disk), then a sysupgrade with kept
+      settings; enroll own Secure Boot keys and switch it on.
+- [ ] Test the full-image sysupgrade path (layout change), e.g. a new `-d`.
 - [ ] Firmware password and locked boot order.
 - [ ] Optional: `quiet` on the kernel command line.
 
