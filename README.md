@@ -179,9 +179,11 @@ itself not built there).
 
 `files/etc/inittab` (shipped in the image; procd reads it before any boot
 script runs) has only `/bin/login` (always asks for the password) on
-`ttyS0`/`hvc0`. sysupgrade keeps `/etc/inittab`, so `95-console` removes a
-`tty1` line left by older images (procd skips entries for missing devices
-without retrying, so until then it's only a debug message).
+`ttyS0`/`hvc0`. sysupgrade keeps `/etc/inittab`: a box first installed
+from an older image keeps its old lines. A leftover `tty1` line is harmless
+(no `/dev/tty1`; procd skips entries for missing devices), but a stock
+`::askconsole:/usr/libexec/login.sh` line only asks for a password with
+`ttylogin=1` in `/etc/config/system`; check with `cat /etc/inittab`.
 
 Without a local console, admin access is SSH, the serial console or
 Ctrl+Alt+0 in desktop0 (that one needs desktop0 running); debugging boot
