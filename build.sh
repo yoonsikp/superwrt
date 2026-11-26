@@ -101,7 +101,7 @@ apply_patches() {
 		elif git apply -R --check "$p" 2>/dev/null; then
 			log "patch already present: $n"
 		else
-			die "$n does not apply to $TAG"
+			die "$n does not apply to $TAG (an older version of it applied? undo it with git checkout on the files it changes, e.g. git checkout include/package-pack.mk for 0002, then rerun)"
 		fi
 	done
 }
@@ -223,12 +223,11 @@ verify() {
 		grep -qx "$s=y" .config && die "$s=y in .config: no kexec wanted (diffconfig)"
 	done
 	# Lockdown selects MODULE_SIG and refuses unsigned modules: every kmod
-	# must be signed when packaged (patches/*sign-kernel-modules*), and the
-	# kernel build compiles sign-file against the host's OpenSSL headers
-	grep -q 'superwrt: sign kernel modules' include/package-pack.mk ||
-		die "tree without kmod signing (patches/*sign-kernel-modules*): lockdown would refuse every kmod"
-	echo '#include <openssl/opensslv.h>' | ${HOSTCC:-cc} -E - >/dev/null 2>&1 ||
-		die "no OpenSSL headers on the build host (e.g. libssl-dev): the kernel can't build sign-file for module signing"
+	# must be signed when packaged (patches/*sign-kernel-modules*), with
+	# sign-file built against the host's system OpenSSL (check_openssl)
+	grep -q 'sign-file-superwrt' include/package-pack.mk ||
+		die "tree without kmod signing, or with an older version of it (patches/*sign-kernel-modules*; for an older one: git checkout include/package-pack.mk, then rerun)"
+	check_openssl
 	echo "$merged" | grep -q '^CONFIG_LSM=".*lockdown' ||
 		die "lockdown is not in CONFIG_LSM"
 	# Verified root without initramfs: dm, verity, dm-init and sha256 built
@@ -238,6 +237,23 @@ verify() {
 		echo "$merged" | grep -qx "$s=y" || die "$s is not built in (=y) in the merged kernel config"
 	done
 	log "kernel config: no VTs, no fbdev, lockdown confidentiality, signed kmods, dm-verity built in (kernel-config, KERNEL_SECURITY, patches)"
+}
+
+# The host's OpenSSL, as the signing patch uses it (patches/0002-*): headers
+# and libcrypto with CMS, OpenSSL not LibreSSL, built in a clean environment
+check_openssl() {
+	local d rc=0
+	d=$(mktemp -d)
+	printf '%s\n' '#include <openssl/opensslv.h>' '#include <openssl/cms.h>' \
+		'#if defined(LIBRESSL_VERSION_NUMBER) || OPENSSL_VERSION_NUMBER < 0x10100000L' \
+		'#error "need OpenSSL 1.1 or newer, not LibreSSL"' '#endif' \
+		'int main(void) { return CMS_sign == 0; }' > "$d/t.c"
+	env -i PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin \
+		PKG_CONFIG_PATH=/opt/homebrew/opt/openssl@3/lib/pkgconfig:/usr/local/opt/openssl@3/lib/pkgconfig \
+		sh -c 'cc -o "$1/t" "$1/t.c" $(pkg-config --cflags --libs libcrypto 2>/dev/null || echo -lcrypto)' sh "$d" \
+		>/dev/null 2>&1 && "$d/t" || rc=1
+	rm -rf "$d"
+	[ $rc = 0 ] || die "no usable OpenSSL on the build host (headers and libcrypto, e.g. libssl-dev; not LibreSSL): kmods can't be signed with SHA-512"
 }
 
 # The verified root needs these built in (kernel-config, README "Disk layout")

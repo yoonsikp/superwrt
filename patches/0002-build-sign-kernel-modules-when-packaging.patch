@@ -10,20 +10,37 @@ build) and the hash the kernel config names. It runs after RSTRIP:
 stripping rewrites the module and drops an appended signature. Nothing
 happens when the kernel config has no CONFIG_MODULE_SIG=y.
 
+The signing tool is the kernel's scripts/sign-file.c, compiled once per
+kernel build against the build host's system OpenSSL, in a clean
+environment: the kernel build's own scripts/sign-file is linked against
+OpenWrt's host LibreSSL (staging_dir/host), which only signs with SHA-1.
+
 diff --git a/include/package-pack.mk b/include/package-pack.mk
 --- a/include/package-pack.mk
 +++ b/include/package-pack.mk
-@@ -462,6 +462,16 @@
+@@ -462,6 +462,28 @@
  	$(CheckDependencies)
  
  	$(RSTRIP) $$(IDIR_$(1))
 +	@# superwrt: sign kernel modules (needed with kernel lockdown, which
 +	@# selects MODULE_SIG and refuses unsigned modules). After stripping:
 +	@# stripping rewrites the file and would drop an appended signature.
-+	@if grep -q '^CONFIG_MODULE_SIG=y' $(LINUX_DIR)/.config 2>/dev/null; then \
++	@# sign-file is built against the host's system OpenSSL (not OpenWrt's
++	@# host LibreSSL, which only signs with SHA-1).
++	@if grep -q '^CONFIG_MODULE_SIG=y' $(LINUX_DIR)/.config 2>/dev/null && \
++	    find $$(IDIR_$(1)) -name '*.ko' | grep -q .; then \
++		sf=$(LINUX_DIR)/scripts/sign-file-superwrt; \
++		if [ ! -x "$$$$sf" ]; then \
++			tmp=$$$$(mktemp "$$$$sf.XXXXXX") && \
++			env -i PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin \
++				PKG_CONFIG_PATH=/opt/homebrew/opt/openssl@3/lib/pkgconfig:/usr/local/opt/openssl@3/lib/pkgconfig \
++				sh -c 'cc -O2 -o "$$$$1" "$$$$2" $$$$(pkg-config --cflags --libs libcrypto 2>/dev/null || echo -lcrypto)' \
++				sh "$$$$tmp" $(LINUX_DIR)/scripts/sign-file.c && \
++			mv -f "$$$$tmp" "$$$$sf" || { rm -f "$$$$tmp"; echo "superwrt: can't build sign-file against the host's OpenSSL" >&2; exit 1; }; \
++		fi; \
 +		hash=$$$$(sed -n 's/^CONFIG_MODULE_SIG_HASH="\(.*\)"/\1/p' $(LINUX_DIR)/.config); \
 +		find $$(IDIR_$(1)) -name '*.ko' | while read -r ko; do \
-+			$(LINUX_DIR)/scripts/sign-file "$$$$hash" $(LINUX_DIR)/certs/signing_key.pem \
++			"$$$$sf" "$$$$hash" $(LINUX_DIR)/certs/signing_key.pem \
 +				$(LINUX_DIR)/certs/signing_key.x509 "$$$$ko" || exit 1; \
 +		done; \
 +	fi
