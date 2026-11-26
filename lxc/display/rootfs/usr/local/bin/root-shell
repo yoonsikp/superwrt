@@ -17,7 +17,7 @@ swaymsg -q '[con_mark="^superwrt-login$"] focus' 2>/dev/null && exit 0
 
 # The sway config assigns app id superwrt-root to SYSTEM, so the window
 # lands there even if another workspace is focused by the time it appears.
-swaymsg -q exec 'foot -a superwrt-root -T "OpenWrt root shell" /usr/local/bin/login_shell'
+swaymsg -q exec 'foot -a superwrt-root -T "OpenWrt Login Shell" /usr/local/bin/login_shell'
 
 # Keep the lock until the login window exists, i.e. carries its mark
 # (at most 2 s)
