@@ -337,9 +337,16 @@ fields in `get_tree`; 1.9 and 1.10 don't.
 
 ### Against spoofing
 
-- Each desktop is `assign`ed to its own workspace, fullscreen, marked
-  (`mark`, set by the compositor), never focused on its own (`no_focus`,
-  `focus_on_window_activation urgent`).
+- Each desktop is `assign`ed to its own workspace, fullscreen, never
+  focused on its own (`no_focus`, `focus_on_window_activation urgent`).
+- Every tagged window's title bar starts with its desktop
+  (`title_format "[%sandbox_app_id] %title"`, `border normal`), which the
+  client can't change: it only sets `%title`. A desktop window titled
+  `[desktop1] OpenWrt Login Shell` shows as
+  `[desktop2] [desktop1] OpenWrt Login Shell`. Title bars show when a
+  desktop's windows aren't fullscreen (side by side). (Before: a
+  `desktopN` mark, which sway keeps on one window only, and which wasn't
+  visible with `default_border none`.)
 - Only trusted (untagged) windows can be on `SYSTEM`; a tagged window that
   appears there is closed.
 - **sway is patched** (`lxc/display/sway-sandboxed-placement.patch`, built
@@ -374,7 +381,7 @@ In a chroot on x86_64 (headless sway, pixman; no LXC, GPU or real input):
 | Built-in config | loads without errors; 7 `--inhibited` Ctrl+Alt bindings |
 | Slot sockets | 6 sockets, owned by `display`, mode `srwxrwxrwx`, all accept connections |
 | `slot-socket` | killed `secctx` restarted within 2 s; all of them end when sway exits |
-| Tagged window via `desktop2` | on workspace `desktop2`, fullscreen, mark `desktop2`, not focused |
+| Tagged window via `desktop2` | on workspace `desktop2`, fullscreen, mark `desktop2`, not focused (marks since replaced by the title label, tested below) |
 | `root-shell`, run through sway's `exec` like the key binding | from `desktop1`: opens on `SYSTEM` (untagged); pressed again, or after Ctrl+Alt+1: focuses the same window, no duplicate; connected to a stand-in login bridge |
 | Ctrl+Alt+0 pressed 2× and 3× quickly | one login (previous version: two) |
 | Login window appears after switching to `desktop1` | still opens on `SYSTEM` (without the assign: on `desktop1`) |
@@ -444,6 +451,12 @@ slot socket; Alpine's sway vs the patched one built by `build-rootfs.sh`):
 | leaving fullscreen by itself | leaves | stays fullscreen (since changed: allowed, below) |
 | popup 300 px left of its window (two tiled windows) | x = -300 | x = 0 (inside) |
 | Ctrl+Alt+0 with a desktop's window put on SYSTEM by other means | genuine login focused (mark) | same |
+
+Title label (same build and setup): two desktop2 windows out of
+fullscreen, side by side, title bars `[desktop2] Browser` and, for a
+window titled `[desktop1] OpenWrt Login Shell`,
+`[desktop2] [desktop1] OpenWrt Login Shell` (screenshot); no marks on
+either.
 
 Since then the patch allows fullscreen on and off on the window's own
 workspace. Tested with that build (sway 1.11 compiled with the patch in an
