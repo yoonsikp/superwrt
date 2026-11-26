@@ -82,7 +82,7 @@ does the reverse.
 | `lxc/desktop/sunshine/` | Sunshine in a desktop: libvirtualhid patch for Wayland keyboard/mouse input, build instructions |
 | `files/etc/superwrt/sway.conf` | **local sway settings** (outputs, keyboard layout), edited on the host |
 | `files/etc/init.d/desktop` | starts/stops desktop0 and the desktops |
-| `files/etc/init.d/login_sock`, `files/usr/libexec/superwrt-login` | Ctrl+Alt+0 host side: `socat` runs `/bin/login` per connection |
+| `files/etc/init.d/login_sock` | Ctrl+Alt+0 host side: `socat` runs `/bin/login` per connection |
 
 desktop0's LXC config: rootfs read-only from `/rom`, `tini` as init, no
 network, tmpfs `/run` and `/tmp`, each slot folder and the login folder
