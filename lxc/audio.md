@@ -8,10 +8,21 @@ directly, through its one socket.
 | File | What |
 |---|---|
 | `packages.txt` | `pulseaudio-daemon`, `pulseaudio-profiles` (mixer paths: hardware volume), `pulseaudio-tools` (`pactl`) |
-| `files/etc/init.d/pulseaudio` | the package's script with `START=90` (before `desktop`, S99, so the socket's folder exists when desktop1 mounts it), module loading allowed (for hotplug), creates `/var/run/pulse-share` (pulse, 0755). An `apk upgrade` of `pulseaudio-daemon` puts the package's script back |
+| `files/etc/init.d/pulseaudio` | the package's script with `START=90` (before `desktop`, S99, so the socket's folder exists when desktop1 mounts it), module loading allowed (for hotplug), creates `/var/run/pulse-share` (pulse, 0755) |
 | `files/etc/pulse/system.pa` | replaces the package's: cards 0-7 with `module-alsa-card` (hardware volume, missing numbers skipped) instead of `module-detect` (software volume only); its one socket `/var/run/pulse-share/native` with `auth-anonymous=1` (not in `/var/run/pulse`: PulseAudio manages that folder and makes it root-only, so desktop1's users can't get through); switch-on-port-available, switch-on-connect |
 | `files/etc/pulse/client.conf` | host tools (`pactl`, ...) use that socket: `default-server = unix:/var/run/pulse-share/native` |
 | `files/etc/hotplug.d/sound/50-pulseaudio` | a card's control device `snd/controlC<N>` added: its nodes to root:pulse, then `pactl load-module module-alsa-card device_id=N`; removed: `pactl unload-module` of that card's module |
+
+**`apk upgrade` of `pulseaudio-daemon`** keeps our `/etc/init.d/pulseaudio`,
+`/etc/pulse/system.pa` and `client.conf`, and writes the package's versions
+beside them as `*.apk-new`. apk 3.0.5 (OpenWrt 25.12) protects `/etc` by
+default: a file that differs from what the old package installed is kept,
+in `/etc/init.d` too (its "symlinks only" rule only affects `apk audit`).
+Confirmed on the box with `apk fix --reinstall pulseaudio-daemon`. The
+package's scripts stop the service before an upgrade and start it after
+(without re-enabling it, so the `START=90` link stays). After an upgrade,
+compare the `.apk-new` files and delete them; `pulseaudio.apk-new` isn't
+enabled, so it never runs.
 
 desktop1 (`/srv/lxc/desktop1/config`): remove its `/dev/snd` lines, add
 
