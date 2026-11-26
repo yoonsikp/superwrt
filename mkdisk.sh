@@ -33,6 +33,9 @@
 # veritysetup (cryptsetup), ukify + systemd's linuxx64.efi.stub
 # (systemd-ukify, systemd-boot-efi), gzip.
 set -euo pipefail
+# sgdisk, mkfs.fat, mkfs.f2fs and veritysetup are in /usr/sbin, which isn't
+# in a normal user's PATH on Debian (none of them needs root for image files)
+PATH=$PATH:/usr/sbin:/sbin
 
 die() { echo "mkdisk: error: $*" >&2; exit 1; }
 log() { echo "==> mkdisk: $*"; }

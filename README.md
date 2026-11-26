@@ -106,7 +106,8 @@ config, since OpenWrt adds every kmod's options on top of `kernel-config`.
 Build-host tools for `mkdisk.sh`: `sgdisk`, `mkfs.fat` + mtools,
 `mkfs.f2fs`, `veritysetup`, `ukify` + systemd's `linuxx64.efi.stub` (Debian:
 gdisk, dosfstools, mtools, f2fs-tools, cryptsetup-bin, systemd-ukify,
-systemd-boot-efi).
+systemd-boot-efi). Several are in `/usr/sbin`, outside a normal user's
+`PATH` on Debian; `mkdisk.sh` adds it itself, and none of them needs root.
 
 **Build host that isn't x86-64** (e.g. an ARM machine: its ImageBuilder is
 `…Linux-aarch64`): the UKI needs systemd's **x86-64** EFI stub, and the
