@@ -33,7 +33,7 @@ disk (GPT)
 │                  command line (verity table with the root hash), signed
 │                  for Secure Boot with image.sh -k; the settings backup on
 │                  the way through an upgrade
-├── p2  rootfs_a   image.sh -r (default 128 MiB): the squashfs, verified by
+├── p2  rootfs_a   image.sh -r (default 256 MiB): the squashfs, verified by
 │                  dm-verity (/ is /dev/dm-0, read-only), its hash tree
 │                  right after it
 ├── p3  data_a     image.sh -d (64-128 MiB, default 128): f2fs, /overlay,
@@ -206,7 +206,7 @@ much larger `build_dir/`. Switch it back on to save disk.
 | `-f FILE` | first-boot script → `/etc/uci-defaults/99-<name>`; runs again after every sysupgrade, so make it safe to repeat or once-only with a marker (see `firstboot/example.sh`) |
 | `-F DIR` | extra files to put in the image; repeatable, applied in order (later ones win) |
 | `-n NAME` | variant name: output in `<openwrt-dir>/ib-work/images/NAME/`, name in file names |
-| `-r MB` | rootfs partition size (default 128; keep it the same across upgrades, it is the slot size); also holds the hash tree (~1/128 of the squashfs) |
+| `-r MB` | rootfs partition size (default 256: room for desktop0 and the AMD GPU firmware; keep it the same across upgrades, it is the slot size); also holds the hash tree (~1/128 of the squashfs) |
 | `-k DIR` | sign the UKI for Secure Boot with `DIR/db.key` + `DIR/db.crt` (your db key, enrolled in the box's firmware) |
 | `-d MB` | overlay partition size, 64-128 (default 128; keep it the same across upgrades). f2fs keeps about a third for itself: 86 MiB usable at 128 |
 | `-P NAME` | profile (default `generic`) |
@@ -346,7 +346,7 @@ don't, so keep everything in `packages.txt`.
 - **Install**: write the image to the disk (`dd`, from another system), or,
   on a box with the old GRUB layout, `sysupgrade` it: the partition table
   changes, so it writes the whole image (it asks first). Both slots take
-  2 × (64 MiB + `-r` + `-d`), 640 MiB with the defaults; the rest of the
+  2 × (64 MiB + `-r` + `-d`), 896 MiB with the defaults; the rest of the
   disk stays free.
 - **Upgrade** (`sysupgrade IMAGE`, a new build each time):
   1. checks: the image's build isn't on any disk yet, the running build's

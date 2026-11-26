@@ -11,7 +11,7 @@
 #   -o DIR     work dir (default: <openwrt-dir>/ib-work)
 #   -a FILE    ImageBuilder archive (default: newest in <openwrt-dir>/bin/targets)
 #   -P NAME    profile (default: generic)
-#   -r MB      rootfs partition size in MB (default 128); keep it the same
+#   -r MB      rootfs partition size in MB (default 256); keep it the same
 #              across upgrades (it is the slot size)
 #   -k DIR     sign the UKI for Secure Boot with DIR/db.key + DIR/db.crt
 #   -d MB      overlay partition size in MB, 64-128 (default 128); keep it
@@ -42,7 +42,7 @@ NAME=default
 WORK=""
 ARCHIVE=""
 PROFILE=generic
-ROOTFS_MB=128
+ROOTFS_MB=256
 REEXTRACT=0
 KEYDIR=""
 P3_MB=128
@@ -83,7 +83,7 @@ if [[ -z $WORK ]]; then
 fi
 
 [[ $NAME =~ ^[A-Za-z0-9._-]+$ ]] || die "-n: use letters, digits, . _ - only"
-[[ $ROOTFS_MB =~ ^[0-9]+$ ]] || die "-r: size in MB, e.g. 128"
+[[ $ROOTFS_MB =~ ^[0-9]+$ ]] || die "-r: size in MB, e.g. 256"
 [[ -f $PKG_FILE ]] || die "package list not found: $PKG_FILE"
 [[ -z $FIRSTBOOT || -f $FIRSTBOOT ]] || die "first-boot script not found: $FIRSTBOOT"
 for d in ${FILES_DIRS[@]+"${FILES_DIRS[@]}"}; do [[ -d $d ]] || die "files dir not found: $d"; done

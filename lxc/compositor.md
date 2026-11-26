@@ -37,11 +37,11 @@ OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  rootfs /rom/usr/s
    against the release checksum; ~294 MB, ~88 MB in the squashfs.
    `/etc/superwrt-desktop0.packages` inside lists every package version.
 
-2. **Put it in the image** together with the host overlay. The rootfs
-   partition must be at least 1 GB:
+2. **Put it in the image** together with the host overlay. The default
+   rootfs size (image.sh `-r`, 256 MiB) has room for it:
 
    ```sh
-   ./image.sh -F files -F ~/desktop0-out -r 1024 -p packages.txt ~/openwrt
+   ./image.sh -F files -F ~/desktop0-out -p packages.txt ~/openwrt
    ```
 
    It ends up in the main squashfs at `/usr/share/superwrt/desktop0`;

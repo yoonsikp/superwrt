@@ -54,6 +54,15 @@ kmod-intel-lpss-pci
 kmod-input-uinput
 libinput
 
+# Graphics. Intel: kmod-drm-i915 comes with the x86 target's default
+# packages (with i915-firmware-dmc, 0.25 MB: i915 runs display and 3D
+# without the other Intel firmware). AMD: amdgpu can't start at all without
+# its GPU's firmware (PSP, SMU, display, graphics, DMA, video blobs), and
+# amdgpu-firmware holds it for every AMD GPU: 40 MB, hence the 256 MiB
+# rootfs (image.sh -r). desktop0's Mesa (radeonsi) drives both.
+kmod-drm-amdgpu
+amdgpu-firmware
+
 # Containers (LXC)
 luci-app-lxc
 lxc-attach
