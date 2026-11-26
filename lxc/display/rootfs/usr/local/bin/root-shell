@@ -1,7 +1,8 @@
 #!/bin/sh
 # Ctrl+Alt+0: switch to workspace SYSTEM and open the host's root login
 # there, unless one is already open (then just focus it). The terminal runs
-# login_shell, which connects to the host's /bin/login.
+# socat to the host's login bridge (/etc/init.d/login_sock: /bin/login per
+# connection), in raw mode without local echo.
 # The login window is recognised by the mark sway gives it ("superwrt-login",
 # see the sway config), not by being on SYSTEM: clients can't set marks.
 
@@ -17,7 +18,8 @@ swaymsg -q '[con_mark="^superwrt-login$"] focus' 2>/dev/null && exit 0
 
 # The sway config assigns app id superwrt-root to SYSTEM, so the window
 # lands there even if another workspace is focused by the time it appears.
-swaymsg -q exec 'foot -a superwrt-root -T "OpenWrt Login Shell" /usr/local/bin/login_shell'
+# The socat address is quoted: sway splits commands at unquoted commas.
+swaymsg -q exec 'foot -a superwrt-root -T "OpenWrt Login Shell" socat "-,raw,echo=0" UNIX-CONNECT:/run/display/login/login.sock'
 
 # Keep the lock until the login window exists, i.e. carries its mark
 # (at most 2 s)
