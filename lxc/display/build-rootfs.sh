@@ -147,7 +147,7 @@ log "user and files"
 # mapped, so a desktop's first user (usually 1000) would otherwise be the
 # same kernel user as desktop0's compositor (and own its slot folder).
 # 65000-65533 are reserved on Debian and unused by Alpine and OpenWrt.
-# Must match user= in files/etc/init.d/display-login.
+# Must match user= in files/etc/init.d/login_sock.
 run 'getent group seat >/dev/null || addgroup -S seat
 	addgroup -g 65000 display
 	adduser -D -u 65000 -G display -s /sbin/nologin display

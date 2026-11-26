@@ -15,7 +15,7 @@ Video/Wayland only (audio is separate).
 ```
 OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  rootfs /rom/usr/share/superwrt/desktop0 (read-only)
   no VTs (no console on the screen)   │    seatd + sway + secctx; card0, renderD128, /dev/input
-  display-login: /bin/login on        │    /run/display/desktop1..6 + login/ (each mounted)
+  login_sock: /bin/login on           │    /run/display/desktop1..6 + login/ (each mounted)
   /run/display/login/login.sock       │
                                       ├─ desktop1  /run/display/desktop1 at /mnt/wayland (tagged socket), renderD128 opt.
                                       └─ …desktop6
@@ -49,7 +49,7 @@ OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  rootfs /rom/usr/s
    sysupgrade updates it with the rest of the system.
 
 3. **On the box:** nothing to do. The ImageBuilder enables every init
-   script in the image, so `desktop` and `display-login` start at boot.
+   script in the image, so `desktop` and `login_sock` start at boot.
    Without rebooting: `/etc/init.d/desktop start`.
 
    `/etc/init.d/desktop disable` stops it starting at boot, but only until
@@ -83,7 +83,7 @@ does the reverse.
 | `lxc/desktop/sunshine/` | Sunshine in a desktop: libvirtualhid patch for Wayland keyboard/mouse input, build instructions |
 | `files/etc/superwrt/sway.conf` | **local sway settings** (outputs, keyboard layout), edited on the host |
 | `files/etc/init.d/desktop` | starts/stops desktop0 and the desktops |
-| `files/etc/init.d/display-login`, `files/usr/libexec/superwrt-login` | Ctrl+Alt+0 host side: `socat` runs `/bin/login` per connection |
+| `files/etc/init.d/login_sock`, `files/usr/libexec/superwrt-login` | Ctrl+Alt+0 host side: `socat` runs `/bin/login` per connection |
 
 desktop0's LXC config: rootfs read-only from `/rom`, `tini` as init, no
 network, tmpfs `/run` and `/tmp`, each slot folder and the login folder
@@ -464,7 +464,7 @@ init with busybox's default PATH, without `/usr/local/bin`; fixed in
 `/mnt/wayland`).
 
 Unprivileged desktop, with the real `/etc/init.d/desktop` (sourced as
-rc.common does, umask 077; display-login stubbed) under LXC 5.0.3 here:
+rc.common does, umask 077; login_sock stubbed) under LXC 5.0.3 here:
 desktop0 (headless), desktop2 unprivileged (Debian 13, cage + Brave 158,
 root = host 200000) and desktop3 privileged, side by side:
 

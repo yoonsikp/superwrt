@@ -7,7 +7,7 @@ STOP=10                               # stop early on shutdown
 # Desktops, at the end of boot (S99: after S95 "done" / rc.local, so kmods,
 # fstab mounts such as /srv, and the network are up):
 #   1. /run/display/desktop1..6 (slot sockets) and the Ctrl+Alt+0 login
-#      bridge (/etc/init.d/display-login)
+#      bridge (/etc/init.d/login_sock)
 #   2. desktop0, the trusted compositor (LXC config from the image:
 #      /etc/superwrt/desktop0.lxc, linked into the LXC directory)
 #   3. every desktop1..desktop6 that exists, once desktop0's sockets are up
@@ -79,7 +79,7 @@ start() {
 	done
 	mkdir -p /run/display/login
 	chmod 755 /run/display/login
-	/etc/init.d/display-login start
+	/etc/init.d/login_sock start
 
 	mkdir -p "$LXCPATH/desktop0"
 	ln -sf /etc/superwrt/desktop0.lxc "$LXCPATH/desktop0/config"
@@ -116,5 +116,5 @@ stop() {
 		entry_point_down "desktop$n"
 	done
 	running desktop0 && lxc-stop -n desktop0 -t 10
-	/etc/init.d/display-login stop
+	/etc/init.d/login_sock stop
 }

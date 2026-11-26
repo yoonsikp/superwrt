@@ -105,5 +105,5 @@ usbutils
 pv
 coreutils-stty
 
-# Ctrl+Alt+0 login bridge for desktop0 (files/etc/init.d/display-login)
+# Ctrl+Alt+0 login bridge for desktop0 (files/etc/init.d/login_sock)
 socat
