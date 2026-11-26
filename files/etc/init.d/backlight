@@ -1,0 +1,25 @@
+#!/bin/sh /etc/rc.common
+# superwrt: the screen backlight for desktop0's sway (brightness keys,
+# /etc/superwrt/sway.conf). Picks the GPU's own backlight (type "raw":
+# intel_backlight, amdgpu_bl0/1, ...; else the first one, e.g. acpi_video0),
+# links it at /run/backlight and lets desktop0's display group (gid 65000,
+# the same on the host: desktop0 is privileged) write its brightness.
+# desktop0.lxc binds just /run/backlight/brightness into the container.
+# After the modules (/etc/init.d/boot, START=10), before desktop (START=99).
+
+START=97
+
+boot() {
+	local d pick=
+
+	for d in /sys/class/backlight/*; do
+		[ -e "$d/brightness" ] || continue
+		[ -n "$pick" ] || pick="$d"
+		[ "$(cat "$d/type" 2>/dev/null)" = raw ] && { pick="$d"; break; }
+	done
+	[ -n "$pick" ] || return 0	# no backlight (e.g. a desktop PC)
+
+	ln -sfn "$pick" /run/backlight
+	chgrp 65000 "$pick/brightness" && chmod 664 "$pick/brightness"
+	logger -t backlight "$pick for desktop0 (max $(cat "$pick/max_brightness"))"
+}

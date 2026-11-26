@@ -83,12 +83,15 @@ does the reverse.
 | `files/etc/superwrt/sway.conf` | **local sway settings** (outputs, keyboard layout), edited on the host |
 | `files/etc/init.d/desktop` | starts/stops desktop0 and the desktops |
 | `files/etc/init.d/login_sock` | Ctrl+Alt+0 host side: `socat` runs `/bin/login` per connection |
+| `files/etc/init.d/backlight` | the screen backlight for desktop0 (brightness keys): picks the device, links it at `/run/backlight` |
 
 desktop0's LXC config: rootfs read-only from `/rom`, `tini` as init, no
 network, tmpfs `/run` and `/tmp`, each slot folder and the login folder
 bind-mounted (not `/run/display` itself, which is root only), devices
 limited to the basics plus `226:*` (DRM) and `13:*` (input),
-`/etc/superwrt/sway.conf` mounted read-only at `/etc/sway/local.conf`.
+`/etc/superwrt/sway.conf` mounted read-only at `/etc/sway/local.conf`, and
+the screen backlight's `brightness` (writable for the display group) and
+`max_brightness` at `/run/backlight/` (see below).
 Capabilities: only `chown kill setuid setgid sys_nice` (`lxc.cap.keep`):
 what `display-init` and `su` need (`display` empties its own runtime
 folder, so root needs no `dac_override`), plus `sys_nice` for sway, which
@@ -130,6 +133,16 @@ Edit `/etc/superwrt/sway.conf` on the host (kept across sysupgrade), then
 so it can set outputs, input and looks, but the keys, slots and tag rules
 come after it and win. It is trusted like the image (only host root can
 edit it): a sway config can run commands.
+
+**Brightness keys** (laptop screen): `/etc/init.d/backlight` picks the GPU's
+own backlight at boot (`type` raw: `intel_backlight`, `amdgpu_bl0`/`1`, …;
+else the first one, e.g. `acpi_video0`), links it at `/run/backlight` and
+gives the display group (gid 65000) write access to its `brightness`.
+desktop0 gets just `brightness` and `max_brightness` at `/run/backlight/`
+(the rest of `/sys` stays read-only). The two `bindsym XF86MonBrightness…`
+lines in the `sway.conf` template are ready to uncomment. A
+`sway.conf` kept from an older image doesn't have them: copy them from
+`/rom/etc/superwrt/sway.conf`. No backlight: no mount, the keys do nothing.
 
 ## Desktop containers (desktop1 … desktop6)
 

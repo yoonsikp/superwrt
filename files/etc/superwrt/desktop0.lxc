@@ -74,6 +74,13 @@ lxc.mount.entry = /run/display/login run/display/login none bind,create=dir 0 0
 # Local sway settings, editable on the host, read-only here
 lxc.mount.entry = /etc/superwrt/sway.conf etc/sway/local.conf none bind,ro,optional 0 0
 
+# The screen backlight: brightness writable for the display group,
+# max_brightness read-only (/etc/init.d/backlight picks the device and links
+# it at /run/backlight); the rest of /sys stays read-only. optional: no
+# backlight, no mounts
+lxc.mount.entry = /run/backlight/brightness run/backlight/brightness none bind,create=file,optional 0 0
+lxc.mount.entry = /run/backlight/max_brightness run/backlight/max_brightness none bind,ro,create=file,optional 0 0
+
 # Devices: GPU (display + render) and input, plus the basics; nothing else.
 #
 # The cgroup2 device controller decides which device files processes in
