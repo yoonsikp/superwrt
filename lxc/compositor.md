@@ -68,7 +68,7 @@ does the reverse.
 | File | Role |
 |---|---|
 | `lxc/display/build-rootfs.sh` | builds desktop0's root filesystem (rebuilds sway with the patch below) |
-| `lxc/display/sway-sandboxed-placement.patch` | sway 1.11: tagged clients can't move their windows, change fullscreen or put popups outside their window |
+| `lxc/display/sway-sandboxed-placement.patch` | sway 1.11: tagged clients can't move their windows, enter fullscreen (leaving it is allowed) or put popups outside their window |
 | `lxc/display/rootfs/` | desktop0's own files (copied in by the build) |
 | `…/usr/local/sbin/display-init` | desktop0's PID 1 (under `tini`): `udev-seat.sh`, seatd (`SEATD_VTBOUND=0`), sway as `display`; restarts sway, each time after stopping the old session's processes (everything running as `display`), recreating its runtime folder, and restarting seatd if it died |
 | `…/etc/sway/config` | built-in sway config: keys, slot sockets, tag rules |
@@ -349,7 +349,8 @@ fields in `get_tree`; 1.9 and 1.10 don't.
   to that output's workspace: a desktop could move its window onto SYSTEM
   (or another desktop's workspace) after appearing, or open on another
   desktop's workspace past the `assign` rules. For tagged clients the patch
-  ignores fullscreen requests (the config decides) and keeps their popups
+  ignores requests to enter fullscreen (the config decides; leaving it is
+  allowed, e.g. for two windows side by side) and keeps their popups
   inside their own window. Found by testing; also still in upstream master
   (2026-11).
 - A fullscreen desktop can draw a fake login screen: Ctrl+Alt+0 always
@@ -439,7 +440,7 @@ slot socket; Alpine's sway vs the patched one built by `build-rootfs.sh`):
 |---|---|---|
 | fullscreen request on the output after appearing, user on SYSTEM | window on SYSTEM | stays on its workspace |
 | same request while appearing, user on desktop1 | opens on desktop1 | on its own workspace |
-| leaving fullscreen by itself | leaves | stays fullscreen |
+| leaving fullscreen by itself | leaves | stays fullscreen (since changed: leaving is allowed, not tested yet) |
 | popup 300 px left of its window (two tiled windows) | x = -300 | x = 0 (inside) |
 | Ctrl+Alt+0 with a desktop's window put on SYSTEM by other means | genuine login focused (mark) | same |
 
