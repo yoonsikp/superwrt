@@ -58,3 +58,35 @@ CONFIG_DM_VERITY=y
 CONFIG_DM_INIT=y
 CONFIG_DAX=y
 CONFIG_CRYPTO_SHA256=y
+
+# Answers for options that only appear because of the above (lockdown needs
+# module signing; dm-verity; sha256 built in makes SGX visible). OpenWrt's
+# configs give them no value, so the kernel's oldconfig would ask for each.
+# Module signing: SHA-512, the kernel build's own RSA key
+# (certs/signing_key.pem, used by patches/0002-*); no MODULE_SIG_FORCE,
+# lockdown already refuses unsigned modules.
+# CONFIG_MODULE_SIG_FORCE is not set
+CONFIG_MODULE_SIG_ALL=y
+# CONFIG_MODULE_SIG_SHA1 is not set
+# CONFIG_MODULE_SIG_SHA256 is not set
+# CONFIG_MODULE_SIG_SHA384 is not set
+CONFIG_MODULE_SIG_SHA512=y
+# CONFIG_MODULE_SIG_SHA3_256 is not set
+# CONFIG_MODULE_SIG_SHA3_384 is not set
+# CONFIG_MODULE_SIG_SHA3_512 is not set
+CONFIG_MODULE_SIG_KEY="certs/signing_key.pem"
+CONFIG_MODULE_SIG_KEY_TYPE_RSA=y
+# CONFIG_MODULE_SIG_KEY_TYPE_ECDSA is not set
+# CONFIG_SYSTEM_EXTRA_CERTIFICATE is not set
+# CONFIG_SECONDARY_TRUSTED_KEYRING is not set
+# CONFIG_PKCS8_PRIVATE_KEY_PARSER is not set
+# CONFIG_PKCS7_TEST_KEY is not set
+# CONFIG_FIPS_SIGNATURE_SELFTEST is not set
+# dm-verity: the root hash is trusted because it is inside the signed UKI's
+# command line, so no separate root hash signature; no forward error
+# correction (FEC) data in the image.
+# CONFIG_DM_VERITY_VERIFY_ROOTHASH_SIG is not set
+# CONFIG_DM_VERITY_FEC is not set
+# CONFIG_DM_DEBUG_BLOCK_MANAGER_LOCKING is not set
+# Intel SGX enclaves: not used
+# CONFIG_X86_SGX is not set
