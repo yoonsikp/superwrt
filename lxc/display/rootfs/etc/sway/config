@@ -55,7 +55,7 @@ for_window [sandbox_engine=".+"] border normal
 # Newly opened tagged windows do not receive focus
 no_focus [sandbox_engine=".+"]
 
-# The login shell (system.loginshell) always opens on SYSTEM, even if you switch
+# The login shell (system.login-shell) always opens on SYSTEM, even if you switch
 # away before its window appears. After the desktop assigns: sway uses the
 # first matching assign, so a desktop window claiming this app id still
 # goes to its own workspace (and would be closed on SYSTEM anyway).
