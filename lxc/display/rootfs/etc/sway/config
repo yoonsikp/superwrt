@@ -31,7 +31,8 @@ exec /usr/local/bin/slot-socket 1 2 3 4 5 6
 
 # All desktopN windows are tagged by <sandbox_engine> = "lxc.untrusted"
 # <sandbox_app_id> describes their assigned workspace, e.g. "desktop1"
-# <sandbox_instance_id> is a randomly generated UUID per window. Tagged windows
+# <sandbox_instance_id> is a random UUID per socket (new each time slot-socket
+# starts secctx; shared by that desktop's windows). Tagged windows
 # are not allowed on SYSTEM; a tagged window that still appears there is
 # moved to the scratchpad (hidden), not "kill" as it can be ignored
 assign [sandbox_app_id="^desktop1$"] workspace desktop1
@@ -43,7 +44,7 @@ assign [sandbox_app_id="^desktop6$"] workspace desktop6
 for_window [sandbox_app_id="^desktop[1-6]$"] fullscreen enable
 for_window [sandbox_engine=".+" workspace="^SYSTEM$"] move container to scratchpad
 
-# A tagged window that isn't one of desktop1..6 would open on whatever workspace is focused 
+# A tagged window that isn't one of desktop1..6 would open on whatever workspace is focused
 # Ensure they are sent to the scratchpad. (sway criteria are PCRE2: (?!...) = "not".)
 for_window [sandbox_engine=".+" sandbox_app_id="^(?!desktop[1-6]$)"] move container to scratchpad
 
@@ -55,22 +56,22 @@ for_window [sandbox_engine=".+"] border normal
 # Newly opened tagged windows do not receive focus
 no_focus [sandbox_engine=".+"]
 
-# The login shell (system.login-shell) always opens on SYSTEM, even if you switch
+# The login shell (system-login-shell) always opens on SYSTEM, even if you switch
 # away before its window appears. After the desktop assigns: sway uses the
 # first matching assign, so a desktop window claiming this app id still
-# goes to its own workspace (and would be closed on SYSTEM anyway).
-assign [app_id="^system.login-shell$"] workspace SYSTEM
+# goes to its own workspace (and would go to the scratchpad on SYSTEM anyway).
+assign [app_id="^system-login-shell$"] workspace SYSTEM
 
 # The genuine login window gets a mark (set by sway, clients can't set or
 # fake marks); Ctrl+Alt+0 focuses only that window, never just "whatever is
 # on SYSTEM". Only a window appearing on SYSTEM gets it, and a tagged window
 # can't be there (assign rules always apply to tagged windows, and with the
 # sway patch they can't move or open elsewhere by asking for fullscreen).
-for_window [app_id="^system.login-shell$" workspace="^SYSTEM$"] mark --add system.login-shell
+for_window [app_id="^system-login-shell$" workspace="^SYSTEM$"] mark --add system-login-shell
 
 # In case a tagged window appears on SYSTEM anyway: it never keeps the mark.
 # (A mark is on one window only, so a fake one would have taken it from the
 # real login; with none, Ctrl+Alt+0 opens a fresh real login.)
-for_window [sandbox_engine=".+" workspace="^SYSTEM$"] unmark system.login-shell
+for_window [sandbox_engine=".+" workspace="^SYSTEM$"] unmark system-login-shell
 
 workspace desktop1

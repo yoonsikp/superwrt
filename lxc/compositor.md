@@ -73,7 +73,7 @@ does the reverse.
 | `…/usr/local/sbin/display-init` | desktop0's PID 1 (under `tini`): `udev-seat.sh`, seatd (`SEATD_VTBOUND=0`), sway as `display`; restarts sway, each time after stopping the old session's processes (everything running as `display`), recreating its runtime folder, and restarting seatd if it died |
 | `…/etc/sway/config` | built-in sway config: keys, slot sockets, tag rules |
 | `…/usr/local/bin/slot-socket` | one `secctx` per slot, restarted if it exits, stops with sway |
-| `…/usr/local/bin/root-shell` | Ctrl+Alt+0: switch to `SYSTEM`, focus the root shell there or start one (app id `superwrt-root`, assigned to `SYSTEM`); one start at a time (`flock`) |
+| `…/usr/local/bin/login-shell` | Ctrl+Alt+0: switch to `SYSTEM`, focus the root shell there or start one (app id `system-login-shell`, assigned to `SYSTEM`); one start at a time (`flock`) |
 | `lxc/display/secctx.c` | creates a tagged socket (see below) |
 | `lxc/udev-seat.sh` | fake udev database (built-in devices only, or all with `-a`), copied into desktop0 |
 | `files/etc/config/superwrt` | host settings: `all_input` (below) |
@@ -291,7 +291,7 @@ Snags:
 
 `secctx` (in desktop0, connected to sway's main, untagged socket) creates
 a listening socket and hands it to sway with tags (engine
-`org.superwrt.lxc`, app id `desktopN`, instance id a fresh random UUID
+`lxc.untrusted`, app id `desktopN`, instance id a fresh random UUID
 (v4) for every socket created; sway's rules match desktops by app id). sway accepts
 connections on it itself and tags every client that comes through it; the
 client can't change the tag (unlike its app id or title) and can't create
@@ -350,7 +350,7 @@ fields in `get_tree`; 1.9 and 1.10 don't.
 - Only trusted (untagged) windows can be on `SYSTEM`. A tagged window that
   appears there anyway (it shouldn't: `assign` always sends desktops'
   windows to their own workspace) is moved to the scratchpad, hidden, and
-  never keeps the login mark (`unmark superwrt-login`). Not `kill`: that
+  never keeps the login mark (`unmark system-login-shell`). Not `kill`: that
   only asks the client to close, which it can ignore.
 - A tagged window whose sandbox app id isn't `desktop1` … `desktop6`
   matches no `assign` and would open on whatever workspace is focused
@@ -371,7 +371,7 @@ fields in `get_tree`; 1.9 and 1.10 don't.
 - A fullscreen desktop can draw a fake login screen: Ctrl+Alt+0 always
   switches to the real one (`bindsym --inhibited`, and tagged clients can't
   inhibit shortcuts). Press it before typing the root password.
-- Ctrl+Alt+0 focuses the login window by its mark (`superwrt-login`, set by
+- Ctrl+Alt+0 focuses the login window by its mark (`system-login-shell`, set by
   sway when it appears on SYSTEM; clients can't set marks), not "whatever is
   on SYSTEM".
 - Dragging something from a desktop onto the root terminal, or middle-click
@@ -389,10 +389,10 @@ In a chroot on x86_64 (headless sway, pixman; no LXC, GPU or real input):
 | Slot sockets | 6 sockets, owned by `display`, mode `srwxrwxrwx`, all accept connections |
 | `slot-socket` | killed `secctx` restarted within 2 s; all of them end when sway exits |
 | Tagged window via `desktop2` | on workspace `desktop2`, fullscreen, mark `desktop2`, not focused (marks since replaced by the title label, tested below) |
-| `root-shell`, run through sway's `exec` like the key binding | from `desktop1`: opens on `SYSTEM` (untagged); pressed again, or after Ctrl+Alt+1: focuses the same window, no duplicate; connected to a stand-in login bridge |
+| `login-shell`, run through sway's `exec` like the key binding | from `desktop1`: opens on `SYSTEM` (untagged); pressed again, or after Ctrl+Alt+1: focuses the same window, no duplicate; connected to a stand-in login bridge |
 | Ctrl+Alt+0 pressed 2× and 3× quickly | one login (previous version: two) |
 | Login window appears after switching to `desktop1` | still opens on `SYSTEM` (without the assign: on `desktop1`) |
-| Tagged window (via `desktop2`) with app id `superwrt-root` | stays on `desktop2`; not taken for the login (Ctrl+Alt+0 twice with it open: one real login on `SYSTEM`) |
+| Tagged window (via `desktop2`) with app id `system-login-shell` | stays on `desktop2`; not taken for the login (Ctrl+Alt+0 twice with it open: one real login on `SYSTEM`) |
 | secctx (20 fresh sockets) | 20/20 work (way-secure 0.2.0: 1/20) |
 | secctx stopped / sway exits | socket removed, new clients refused, existing window keeps running / secctx exits |
 | `image.sh -F files -F <desktop0> -r 1024`, as a non-root user (official 25.12.6 ImageBuilder) | builds; squashfs-combined-efi 105 MB; desktop0 at `/usr/share/superwrt/desktop0`, host files in place, all root-owned with permissions kept |
@@ -461,14 +461,14 @@ slot socket; Alpine's sway vs the patched one built by `build-rootfs.sh`):
 
 A tagged window appearing on SYSTEM (same build, the real config; a socket
 tagged `desktop9`, which no `assign` covers; a real login window first,
-then a tagged one with the same app id `superwrt-root`; the test client
+then a tagged one with the same app id `system-login-shell`; the test client
 ignores close requests):
 
 | | before (`kill`) | now (scratchpad + `unmark`) |
 |---|---|---|
 | tagged window | stays on SYSTEM, running | in the scratchpad, running |
 | login mark | taken by the tagged window | on no window |
-| focusing by the mark (Ctrl+Alt+0) | lands on the tagged window | finds none: `root-shell` opens a fresh real login |
+| focusing by the mark (Ctrl+Alt+0) | lands on the tagged window | finds none: `login-shell` opens a fresh real login |
 | real login only | — | mark on it, focus lands on it |
 
 A window tagged `desktop9` (no such desktop), same build and config: in the
