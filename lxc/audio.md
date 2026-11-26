@@ -19,10 +19,13 @@ beside them as `*.apk-new`. apk 3.0.5 (OpenWrt 25.12) protects `/etc` by
 default: a file that differs from what the old package installed is kept,
 in `/etc/init.d` too (its "symlinks only" rule only affects `apk audit`).
 Confirmed on the box with `apk fix --reinstall pulseaudio-daemon`. The
-package's scripts stop the service before an upgrade and start it after
-(without re-enabling it, so the `START=90` link stays). After an upgrade,
-compare the `.apk-new` files and delete them; `pulseaudio.apk-new` isn't
-enabled, so it never runs.
+package has no pre-upgrade script; its post-upgrade only runs
+`/etc/init.d/pulseaudio start`, a no-op while it runs (and no `enable`, so
+the `START=90` link stays). So the running PulseAudio isn't restarted: it
+keeps running the old version until `/etc/init.d/pulseaudio restart` or a
+reboot (confirmed: its pid file kept its time). After an upgrade, compare
+the `.apk-new` files and delete them; `pulseaudio.apk-new` isn't enabled,
+so it never runs.
 
 desktop1 (`/srv/lxc/desktop1/config`): remove its `/dev/snd` lines, add
 
