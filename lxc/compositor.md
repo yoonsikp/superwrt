@@ -269,6 +269,19 @@ Then add to `<lxcpath>/desktop2/config`:
 
 ```
 lxc.mount.entry = /run/lxc-slots/desktop2/slot mnt/wayland none bind,create=dir 0 0
+# Devices: once the container has its own cgroup2 rule, everything not
+# listed is refused, and the download template's common.conf only allows
+# the basics with cgroup v1 keys (ignored here). So: null, zero, full,
+# random, urandom, tty, console, ptmx, the terminals, and the render node
+lxc.cgroup2.devices.allow = c 1:3 rwm
+lxc.cgroup2.devices.allow = c 1:5 rwm
+lxc.cgroup2.devices.allow = c 1:7 rwm
+lxc.cgroup2.devices.allow = c 1:8 rwm
+lxc.cgroup2.devices.allow = c 1:9 rwm
+lxc.cgroup2.devices.allow = c 5:0 rwm
+lxc.cgroup2.devices.allow = c 5:1 rwm
+lxc.cgroup2.devices.allow = c 5:2 rwm
+lxc.cgroup2.devices.allow = c 136:* rwm
 lxc.cgroup2.devices.allow = c 226:128 rwm
 lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0
 # Sound: the host's PulseAudio socket folder (lxc/audio.md)
@@ -325,6 +338,10 @@ Brave's own sandbox works unprivileged (it uses user namespaces inside the
 container's).
 
 Snags:
+
+- `Can't open /dev/null` (`lxc-attach`, or `bash: /dev/null: Operation not
+  permitted`): the basic device lines above are missing; with only the
+  render node allowed, every other device is refused.
 
 - Tested: Debian 13 unprivileged (picture, input, Brave). Not tested yet:
   Fedora 45, and sound in an unprivileged desktop (the socket folder is
