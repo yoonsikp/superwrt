@@ -49,3 +49,9 @@ CONFIG_MD=y
 CONFIG_BLK_DEV_DM=y
 CONFIG_DM_VERITY=y
 CONFIG_DM_INIT=y
+
+# EFI variables (README "Disk layout"): the A/B upgrade sets the boot entries
+# (efibootmgr). procd mounts efivarfs very early, before any module loads, so
+# it must be built in; kmod-fs-efivarfs must not be selected (its KCONFIG
+# would make it a module; build.sh checks).
+CONFIG_EFIVAR_FS=y

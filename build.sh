@@ -231,7 +231,11 @@ verify() {
 	done
 	grep -qE '^CONFIG_PACKAGE_kmod-dm=(y|m)' .config &&
 		die "kmod-dm is selected: its KCONFIG would make BLK_DEV_DM a module (the verified root needs it built in)"
-	log "kernel config: no VTs, no fbdev, lockdown integrity, signed kmods, dm-verity built in (kernel-config, KERNEL_SECURITY, patches)"
+	# efivarfs built in: procd mounts it before modules load (A/B boot entries)
+	echo "$merged" | grep -qx "CONFIG_EFIVAR_FS=y" || die "CONFIG_EFIVAR_FS is not built in (=y) in the merged kernel config"
+	grep -qE '^CONFIG_PACKAGE_kmod-fs-efivarfs=(y|m)' .config &&
+		die "kmod-fs-efivarfs is selected: its KCONFIG would make EFIVAR_FS a module (procd mounts efivarfs before modules load)"
+	log "kernel config: no VTs, no fbdev, lockdown integrity, signed kmods, dm-verity and efivarfs built in (kernel-config, KERNEL_SECURITY, patches)"
 }
 
 build() {

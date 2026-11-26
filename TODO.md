@@ -6,12 +6,20 @@
       (`kernel-config`), so no kernel keyboard handling and no Ctrl+Alt+Del
       reboot.
 - [x] Signed UKI booted directly by EFI, no GRUB; dm-verity root, overlay
-      on p3 (extroot), fixed per-box IDs, sysupgrade with duplicate checks
-      (README "Disk layout"). Tested in QEMU/OVMF.
-- [ ] On the box: first full `build.sh` + `image.sh -b … -k …`, first
-      install of the new layout (whole disk), then a sysupgrade with kept
-      settings; enroll own Secure Boot keys and switch it on.
+      by extroot; A/B slots with per-build IDs, BootNext/BootOrder
+      fallback, watchdog, sysupgrade with duplicate checks (README "Disk
+      layout"). Tested in QEMU/OVMF.
+- [ ] On the box: first full `build.sh` + `image.sh -k …`, first install
+      of the new layout (whole disk), then two sysupgrades with kept
+      settings (into B, back into A); enroll own Secure Boot keys and switch
+      it on.
+- [ ] On the box: the firmware honours `BootNext` and falls through
+      `BootOrder` (e.g. a deliberately broken image: it must come back to
+      the old slot); `dmesg | grep -iE 'tco|wdt'` shows the watchdog, and
+      `ubus call system watchdog` says running.
 - [ ] Test the full-image sysupgrade path (layout change), e.g. a new `-d`.
+- [ ] Check the squashfs fits the 128 MiB rootfs with desktop0 (image.sh
+      fails otherwise; then a bigger `-r`, a full reinstall).
 - [ ] Firmware password and locked boot order.
 - [ ] Optional: `quiet` on the kernel command line.
 

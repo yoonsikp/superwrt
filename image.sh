@@ -11,25 +11,24 @@
 #   -o DIR     work dir (default: <openwrt-dir>/ib-work)
 #   -a FILE    ImageBuilder archive (default: newest in <openwrt-dir>/bin/targets)
 #   -P NAME    profile (default: generic)
-#   -r MB      rootfs partition size in MB (default: ImageBuilder's); keep it
-#              the same across upgrades
-#   -b FILE    the box's fixed disk IDs (required). Created with fresh IDs if
-#              it doesn't exist: keep it, and use it for every image of that
-#              box (the IDs are in the image and in the UKI's command line)
+#   -r MB      rootfs partition size in MB (default 128); keep it the same
+#              across upgrades (it is the slot size)
 #   -k DIR     sign the UKI for Secure Boot with DIR/db.key + DIR/db.crt
-#   -d MB      overlay partition (p3) size in MB (default 1024); keep it the
-#              same across upgrades
+#   -d MB      overlay partition size in MB, 64-128 (default 128); keep it
+#              the same across upgrades
 #   -x         re-extract the ImageBuilder (done automatically when the
 #              archive is newer than the extracted copy, e.g. after a rebuild)
 #
-# Output: <name>-superwrt-efi.img.gz, the whole disk (mkdisk.sh, README
-# "Disk layout"): for installing and for sysupgrade. The ImageBuilder's own
+# Output: <name>-superwrt-efi.img.gz, the A/B disk with the build in slot A
+# (mkdisk.sh, README "Disk layout"): for installing and for sysupgrade. Every run makes
+# new partition GUIDs and a new overlay UUID for it (in the image and in the
+# UKI's command line), so no two builds share IDs. The ImageBuilder's own
 # combined images (GRUB, old layout) are moved to grub-layout/: don't use them.
 #
 # Examples:
-#   ./image.sh -b ~/box1.ids ./openwrt
-#   ./image.sh -b ~/box1.ids -n lab -f firstboot/lab.sh ./openwrt
-#   ./image.sh -b ~/box1.ids -k ~/sb-keys -F files -F ~/desktop0-out -r 1024 ./openwrt
+#   ./image.sh ./openwrt
+#   ./image.sh -n lab -f firstboot/lab.sh ./openwrt
+#   ./image.sh -k ~/sb-keys -F files -F ~/desktop0-out ./openwrt
 #
 # Run it on the same kind of host that ran build.sh: the ImageBuilder carries
 # that host's tools (a macOS-built ImageBuilder runs on macOS, and so on).
@@ -43,15 +42,14 @@ NAME=default
 WORK=""
 ARCHIVE=""
 PROFILE=generic
-ROOTFS_MB=""
+ROOTFS_MB=128
 REEXTRACT=0
-IDS=""
 KEYDIR=""
-P3_MB=1024
+P3_MB=128
 
 die() { echo "error: $*" >&2; exit 1; }
 log() { echo "==> $*"; }
-usage() { sed -n '2,37s/^# \{0,1\}//p' "$0"; exit "${1:-0}"; }
+usage() { sed -n '2,34s/^# \{0,1\}//p' "$0"; exit "${1:-0}"; }
 abspath() { (cd "$(dirname "$1")" && echo "$(pwd)/$(basename "$1")"); }
 
 while getopts "p:f:F:n:o:a:P:r:b:k:d:xh" opt; do
@@ -64,7 +62,7 @@ while getopts "p:f:F:n:o:a:P:r:b:k:d:xh" opt; do
 		a) ARCHIVE=$OPTARG; ARCHIVE_GIVEN=1 ;;
 		P) PROFILE=$OPTARG ;;
 		r) ROOTFS_MB=$OPTARG ;;
-		b) IDS=$OPTARG ;;
+		b) die "-b is gone: every build makes its own IDs now (README \"Disk layout\")" ;;
 		k) KEYDIR=$OPTARG ;;
 		d) P3_MB=$OPTARG ;;
 		x) REEXTRACT=1 ;;
@@ -85,29 +83,12 @@ if [[ -z $WORK ]]; then
 fi
 
 [[ $NAME =~ ^[A-Za-z0-9._-]+$ ]] || die "-n: use letters, digits, . _ - only"
-[[ -z $ROOTFS_MB || $ROOTFS_MB =~ ^[0-9]+$ ]] || die "-r: size in MB, e.g. 1024"
+[[ $ROOTFS_MB =~ ^[0-9]+$ ]] || die "-r: size in MB, e.g. 128"
 [[ -f $PKG_FILE ]] || die "package list not found: $PKG_FILE"
 [[ -z $FIRSTBOOT || -f $FIRSTBOOT ]] || die "first-boot script not found: $FIRSTBOOT"
 for d in ${FILES_DIRS[@]+"${FILES_DIRS[@]}"}; do [[ -d $d ]] || die "files dir not found: $d"; done
-[[ -n $IDS ]] || die "-b FILE (the box's disk IDs) is required"
-[[ $P3_MB =~ ^[0-9]+$ ]] || die "-d: size in MB, e.g. 1024"
+[[ $P3_MB =~ ^[0-9]+$ && $P3_MB -ge 64 && $P3_MB -le 128 ]] || die "-d: size in MB, 64 to 128"
 [[ -z $KEYDIR || ( -f $KEYDIR/db.key && -f $KEYDIR/db.crt ) ]] || die "-k: $KEYDIR/db.key and db.crt not found"
-
-# The box's fixed IDs: created once, then reused for every image of the box
-if [[ ! -f $IDS ]]; then
-	newid() { if command -v uuidgen >/dev/null; then uuidgen | tr 'A-Z' 'a-z'; else cat /proc/sys/kernel/random/uuid; fi; }
-	{
-		echo "# superwrt disk IDs for one box (image.sh -b). Keep this file and"
-		echo "# use it for every image of this box; never for a second box."
-		echo "SW_DISK_GUID=$(newid)"
-		echo "SW_P1_GUID=$(newid)"
-		echo "SW_P2_GUID=$(newid)"
-		echo "SW_P3_GUID=$(newid)"
-		echo "SW_P3_FSUUID=$(newid)"
-	} > "$IDS"
-	log "created box IDs: $IDS (keep it; use it for every image of this box)"
-fi
-IDS=$(abspath "$IDS")
 
 # 1. Find the ImageBuilder archive
 if [[ -z $ARCHIVE ]]; then
@@ -181,11 +162,13 @@ fi
 # 4. Package list: drop comments and blank lines
 PACKAGES=$(sed -e 's/#.*//' "$PKG_FILE" | tr -s ' \t\r\n' '   ' | sed -e 's/^ *//;s/ *$//')
 log "packages: $(wc -w <<<"$PACKAGES" | tr -d ' ') from $PKG_FILE"
-# The disk layout needs extroot (block-mount) and f2fs for the overlay, and
-# no GRUB
-for p in block-mount kmod-fs-f2fs kmod-fs-vfat; do
-	grep -qE -- "(^| )$p( |\$)" <<<"$PACKAGES" || die "$PKG_FILE: $p is required (overlay on p3)"
+# The disk layout needs extroot (block-mount) and f2fs for the overlay,
+# sfdisk and efibootmgr for the A/B upgrade, and no GRUB
+for p in block-mount kmod-fs-f2fs kmod-fs-vfat sfdisk efibootmgr; do
+	grep -qE -- "(^| )$p( |\$)" <<<"$PACKAGES" || die "$PKG_FILE: $p is required (README \"Disk layout\")"
 done
+# efivarfs is built into the kernel (kernel-config): procd mounts it early
+grep -qE -- '(^| )kmod-fs-efivarfs( |$)' <<<"$PACKAGES" && die "$PKG_FILE: no kmod-fs-efivarfs (efivarfs is built in)"
 grep -qE -- '(^| )(grub2|grub2-efi)( |$)' <<<"$PACKAGES" && die "$PKG_FILE: no GRUB packages with the superwrt layout"
 
 # 5. Files overlay: -F dirs (in order) + first-boot script, staged per variant
@@ -196,8 +179,18 @@ for d in ${FILES_DIRS[@]+"${FILES_DIRS[@]}"}; do
 	cp -R "$d"/. "$STAGE"/
 	log "files: $d"
 done
-# The box's IDs (sysupgrade, preinit) and the extroot fstab (overlay on p3,
-# by its filesystem UUID); after the -F dirs, so they win
+# This build's IDs, new on every run (sysupgrade, preinit, the UKI's
+# command line) and the extroot fstab (the overlay by its filesystem UUID);
+# after the -F dirs, so they win
+newid() { if command -v uuidgen >/dev/null; then uuidgen | tr 'A-Z' 'a-z'; else cat /proc/sys/kernel/random/uuid; fi; }
+IDS=$WORK/ids-$NAME.sh
+{
+	echo "# superwrt: this build's IDs (image.sh, new on every run)"
+	echo "SW_KERNEL_GUID=$(newid)"
+	echo "SW_ROOTFS_GUID=$(newid)"
+	echo "SW_DATA_GUID=$(newid)"
+	echo "SW_DATA_FSUUID=$(newid)"
+} > "$IDS"
 mkdir -p "$STAGE/lib/upgrade" "$STAGE/etc/config"
 cp "$IDS" "$STAGE/lib/upgrade/superwrt-disk-ids.sh"
 . "$IDS"
@@ -210,14 +203,14 @@ config global
 	option delay_root '5'
 	option check_fs '0'
 
-# Overlay on p3 (superwrt disk layout, image.sh -b): mounted by extroot in
-# preinit, read from the image (/rom)
+# Overlay: this build's data partition (data_a or data_b, superwrt disk
+# layout), mounted by extroot in preinit, read from the image (/rom)
 config mount
 	option target '/overlay'
-	option uuid '$SW_P3_FSUUID'
+	option uuid '$SW_DATA_FSUUID'
 	option enabled '1'
 EOF
-log "disk IDs: $IDS (disk $SW_DISK_GUID)"
+log "build IDs: rootfs $SW_ROOTFS_GUID, overlay $SW_DATA_FSUUID"
 if [[ -n $FIRSTBOOT ]]; then
 	fb=$(basename "$FIRSTBOOT")
 	fb=${fb%.sh}
@@ -235,11 +228,12 @@ mkdir -p "$OUT"
 args=(PROFILE="$PROFILE" PACKAGES="$PACKAGES" BIN_DIR="$OUT")
 [[ $NAME != default ]] && args+=(EXTRA_IMAGE_NAME="$NAME")
 [[ -n $(ls -A "$STAGE") ]] && args+=(FILES="$STAGE")
-[[ -n $ROOTFS_MB ]] && args+=(ROOTFS_PARTSIZE="$ROOTFS_MB")
+args+=(ROOTFS_PARTSIZE="$ROOTFS_MB")
 log "building variant '$NAME' (profile $PROFILE)"
 make -C "$IB_DIR" image "${args[@]}"
 
-# 7. The disk image (mkdisk.sh): UKI on p1, squashfs on p2, overlay on p3
+# 7. The disk image (mkdisk.sh): slot A with the UKI on p1, the squashfs on
+#    p2, the overlay on p3; slot B empty
 kernel=$(ls "$OUT"/*-kernel.bin 2>/dev/null | head -n1 || true)
 rootfs=$(ls "$OUT"/*-squashfs-rootfs.img* 2>/dev/null | head -n1 || true)
 [[ -n $kernel && -n $rootfs ]] || die "no *-kernel.bin / *-squashfs-rootfs.img in $OUT"

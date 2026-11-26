@@ -1,0 +1,35 @@
+#!/bin/sh /etc/rc.common
+# superwrt A/B slots (README "Disk layout"): at the end of boot, mark the
+# running slot as good. Its boot entry goes first in BootOrder, the other
+# slot's second (the fallback). After a sysupgrade the new slot is started
+# once by BootNext; until this has run there, any reset (panic, watchdog,
+# power button) brings back the previous slot.
+
+START=99
+
+# has_uki N: partition N of the boot disk is a FAT ESP with the UKI
+has_uki() {
+	local partdev mnt=/tmp/superwrt-slot-esp rc=1
+	export_partdevice partdev "$1" || return 1
+	mkdir -p "$mnt"
+	mount -t vfat -o ro "/dev/$partdev" "$mnt" 2>/dev/null || return 1
+	[ -f "$mnt/EFI/BOOT/BOOTX64.EFI" ] && rc=0
+	umount "$mnt"
+	return $rc
+}
+
+boot() {
+	. /lib/upgrade/common.sh
+	. /lib/upgrade/superwrt-disk.sh
+
+	[ -d /sys/firmware/efi/efivars ] || { logger -t superwrt-slot "no EFI variables (efivarfs): slot not marked"; return 0; }
+	sw_boot_disk >/dev/null || { logger -t superwrt-slot "running slot not found: not marked"; return 0; }
+	sw_ensure_entry "$SW_SLOT" "$SW_BASE" || { logger -t superwrt-slot "can't write the boot entry for slot $SW_SLOT"; return 0; }
+	# The other slot's entry (the fallback), if its ESP holds a UKI: slot B
+	# stays empty until the first upgrade
+	other=""
+	has_uki "$((SW_OTHER_BASE + 1))" &&
+		sw_ensure_entry "$SW_OTHER" "$SW_OTHER_BASE" && other="$SW_OTHER"
+	sw_set_order "$SW_SLOT" $other
+	logger -t superwrt-slot "slot $SW_SLOT marked good: $(efibootmgr | sed -n 's/^BootOrder: /BootOrder /p')"
+}
