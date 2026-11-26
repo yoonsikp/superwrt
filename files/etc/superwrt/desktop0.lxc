@@ -59,7 +59,7 @@ lxc.mount.entry = tmpfs tmp tmpfs rw,nosuid,nodev,mode=1777 0 0
 # without it sway gets no keymap and crashes on the first key press.
 lxc.mount.entry = tmpfs dev/shm tmpfs rw,nosuid,nodev,noexec,mode=1777,create=dir 0 0
 
-# Desktop slot sockets + host login bridge (/run/display/login.sock)
+# Desktop slot sockets + host login bridge (/run/display/login/login.sock)
 # The host's /run/display is root-only (0700), so non-root host users
 # can't reach any slot or the login socket. desktop0 gets each folder in it
 # mounted on its own (its "display" user couldn't pass through the parent).

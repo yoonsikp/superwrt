@@ -74,7 +74,7 @@ does the reverse.
 | `…/etc/sway/config` | built-in sway config: keys, slot sockets, tag rules |
 | `…/usr/local/bin/slot-socket` | one `secctx` per slot, restarted if it exits, stops with sway |
 | `…/usr/local/bin/root-shell` | Ctrl+Alt+0: switch to `SYSTEM`, focus the root shell there or start one (app id `superwrt-root`, assigned to `SYSTEM`); one start at a time (`flock`) |
-| `…/usr/local/bin/root-login` | runs in that terminal: `socat` to the host's login bridge |
+| `…/usr/local/bin/login_shell` | runs in that terminal: `socat` to the host's login bridge |
 | `lxc/display/secctx.c` | creates a tagged socket (see below) |
 | `lxc/udev-seat.sh` | fake udev database (built-in devices only, or all with `-a`), copied into desktop0 |
 | `files/etc/config/superwrt` | host settings: `all_input` (below) |
