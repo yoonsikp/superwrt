@@ -114,9 +114,9 @@ run "apk add -q --no-cache --virtual .secctx-build $BUILD_DEPS &&
 	apk del -q .secctx-build"
 
 # 4b. sway, rebuilt with the patch for sandboxed (tagged) clients: they
-# can't move their windows to other workspaces, enter fullscreen, or put
-# popups outside their window (sway-sandboxed-placement.patch). Installed
-# over Alpine's binary; build tools removed again.
+# can't move their windows to other workspaces (fullscreen only where they
+# are) or put popups outside their window (sway-sandboxed-placement.patch).
+# Installed over Alpine's binary; build tools removed again.
 log "building sway $SWAY_VERSION with sway-sandboxed-placement.patch"
 installed=$(run "apk info -e sway >/dev/null && apk list -I sway 2>/dev/null" | sed -n 's/^sway-\([0-9.]*\)-r.*/\1/p')
 [ "$installed" = "$SWAY_VERSION" ] ||

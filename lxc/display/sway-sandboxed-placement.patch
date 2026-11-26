@@ -6,18 +6,16 @@ here: every desktop, tagged by desktop0's secctx) could:
   window to that output's active workspace, e.g. a trusted one (SYSTEM);
 - request the same before mapping: the window opened on that workspace,
   skipping the assign rules;
-- turn fullscreen on themselves (over a bar);
 - place popups anywhere on the output.
 Assign and for_window rules only run on map and title/app_id/mark changes,
-so nothing put the window back. For sandboxed clients sway now ignores
-their requests to enter fullscreen (answering with the unchanged state) and
-keeps their popups inside their own window. Leaving fullscreen is allowed:
-it changes no workspace (e.g. two windows of one desktop side by side).
+so nothing put the window back. For sandboxed clients sway now ignores the
+output named in fullscreen requests: they can turn fullscreen on and off,
+but only on the workspace the window is on (or, at map, the one the
+assign rules pick). Their popups stay inside their own window.
 Unsandboxed clients are unchanged.
 
 Built by build-rootfs.sh. Base: sway 1.11 (upstream master unchanged in
 these places, 2026-11).
-
 diff --git a/include/sway/tree/view.h b/include/sway/tree/view.h
 index 9f084ee..3d066c5 100644
 --- a/include/sway/tree/view.h
@@ -36,7 +34,7 @@ index 9f084ee..3d066c5 100644
  
  const char *view_get_sandbox_instance_id(struct sway_view *view);
 diff --git a/sway/desktop/xdg_shell.c b/sway/desktop/xdg_shell.c
-index 3aed4ec..8715aa4 100644
+index 3aed4ec..170b564 100644
 --- a/sway/desktop/xdg_shell.c
 +++ b/sway/desktop/xdg_shell.c
 @@ -61,6 +61,17 @@ static void popup_unconstrain(struct sway_xdg_popup *popup) {
@@ -57,25 +55,22 @@ index 3aed4ec..8715aa4 100644
  	wlr_xdg_popup_unconstrain_from_box(wlr_popup, &output_toplevel_sx_box);
  }
  
-@@ -386,6 +397,16 @@ static void handle_request_fullscreen(struct wl_listener *listener, void *data)
- 		return;
- 	}
+@@ -388,7 +399,12 @@ static void handle_request_fullscreen(struct wl_listener *listener, void *data)
  
-+	// Sandboxed clients can't enter fullscreen themselves: a request naming
-+	// an output would move the view to that output's workspace, past the
-+	// assign rules (and onto any workspace, e.g. a trusted one). The config
-+	// decides; answer with the unchanged state. Leaving fullscreen is
-+	// allowed (it changes no workspace), e.g. for two windows side by side.
-+	if (view_is_sandboxed(view) && toplevel->requested.fullscreen) {
-+		wlr_xdg_surface_schedule_configure(toplevel->base);
-+		return;
-+	}
-+
  	struct sway_container *container = view->container;
  	struct wlr_xdg_toplevel_requested *req = &toplevel->requested;
- 	if (req->fullscreen && req->fullscreen_output && req->fullscreen_output->data) {
+-	if (req->fullscreen && req->fullscreen_output && req->fullscreen_output->data) {
++	// Sandboxed clients may turn fullscreen on and off, but only where the
++	// view already is: the output they name is ignored. Honouring it would
++	// move the view to that output's workspace, past the assign rules (and
++	// onto any workspace, e.g. a trusted one).
++	if (!view_is_sandboxed(view) && req->fullscreen &&
++			req->fullscreen_output && req->fullscreen_output->data) {
+ 		struct sway_output *output = req->fullscreen_output->data;
+ 		struct sway_workspace *ws = output_get_active_workspace(output);
+ 		if (ws && !container_is_scratchpad_hidden(container) &&
 diff --git a/sway/tree/view.c b/sway/tree/view.c
-index 9a5cf06..4bd3b0c 100644
+index 9a5cf06..1598894 100644
 --- a/sway/tree/view.c
 +++ b/sway/tree/view.c
 @@ -166,6 +166,10 @@ static const struct wlr_security_context_v1_state *security_context_from_view(
@@ -95,9 +90,9 @@ index 9a5cf06..4bd3b0c 100644
  
 +	// Sandboxed clients don't choose their workspace: a fullscreen request
 +	// naming an output would open the view on that output's workspace and
-+	// skip the assign rules. Fullscreen for them is up to the config.
++	// skip the assign rules. The output is ignored; fullscreen itself is
++	// kept (on the workspace the assign rules pick).
 +	if (view_is_sandboxed(view)) {
-+		fullscreen = false;
 +		fullscreen_output = NULL;
 +	}
 +
