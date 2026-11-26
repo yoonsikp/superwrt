@@ -30,21 +30,22 @@ bindsym --inhibited Ctrl+Alt+6 workspace desktop6
 exec /usr/local/bin/slot-socket 1 2 3 4 5 6
 
 # Tagged windows (desktop containers): own workspace, fullscreen, marked,
-# never focused on their own. Only trusted (untagged) windows can be on
+# never focused on their own. Matched by sandbox app id (desktopN); the
+# instance id is a random UUID per socket (slot-socket). Only trusted (untagged) windows can be on
 # SYSTEM; a tagged window that ends up there anyway is closed.
-assign [sandbox_instance_id="^desktop1$"] workspace desktop1
-assign [sandbox_instance_id="^desktop2$"] workspace desktop2
-assign [sandbox_instance_id="^desktop3$"] workspace desktop3
-assign [sandbox_instance_id="^desktop4$"] workspace desktop4
-assign [sandbox_instance_id="^desktop5$"] workspace desktop5
-assign [sandbox_instance_id="^desktop6$"] workspace desktop6
-for_window [sandbox_instance_id="^desktop[1-6]$"] fullscreen enable
-for_window [sandbox_instance_id="^desktop1$"] mark --add desktop1
-for_window [sandbox_instance_id="^desktop2$"] mark --add desktop2
-for_window [sandbox_instance_id="^desktop3$"] mark --add desktop3
-for_window [sandbox_instance_id="^desktop4$"] mark --add desktop4
-for_window [sandbox_instance_id="^desktop5$"] mark --add desktop5
-for_window [sandbox_instance_id="^desktop6$"] mark --add desktop6
+assign [sandbox_app_id="^desktop1$"] workspace desktop1
+assign [sandbox_app_id="^desktop2$"] workspace desktop2
+assign [sandbox_app_id="^desktop3$"] workspace desktop3
+assign [sandbox_app_id="^desktop4$"] workspace desktop4
+assign [sandbox_app_id="^desktop5$"] workspace desktop5
+assign [sandbox_app_id="^desktop6$"] workspace desktop6
+for_window [sandbox_app_id="^desktop[1-6]$"] fullscreen enable
+for_window [sandbox_app_id="^desktop1$"] mark --add desktop1
+for_window [sandbox_app_id="^desktop2$"] mark --add desktop2
+for_window [sandbox_app_id="^desktop3$"] mark --add desktop3
+for_window [sandbox_app_id="^desktop4$"] mark --add desktop4
+for_window [sandbox_app_id="^desktop5$"] mark --add desktop5
+for_window [sandbox_app_id="^desktop6$"] mark --add desktop6
 for_window [sandbox_engine=".+" workspace="^SYSTEM$"] kill
 no_focus [sandbox_engine=".+"]
 

@@ -15,7 +15,10 @@ for n in "$@"; do
 		dir=/run/display/desktop$n
 		while [ -S "$compositor" ]; do
 			if [ -d "$dir" ]; then
-				secctx -e org.superwrt.lxc -a "desktop$n" -i "desktop$n" \
+				# Instance id: a fresh random UUID (v4) for every socket
+				# created; the sway config matches desktops by app id
+				secctx -e org.superwrt.lxc -a "desktop$n" \
+					-i "$(cat /proc/sys/kernel/random/uuid)" \
 					"$dir/wayland-0" >/dev/null
 			fi
 			sleep 2

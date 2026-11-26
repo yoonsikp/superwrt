@@ -291,7 +291,8 @@ Snags:
 
 `secctx` (in desktop0, connected to sway's main, untagged socket) creates
 a listening socket and hands it to sway with tags (engine
-`org.superwrt.lxc`, app id and instance id `desktopN`). sway accepts
+`org.superwrt.lxc`, app id `desktopN`, instance id a fresh random UUID
+(v4) for every socket created; sway's rules match desktops by app id). sway accepts
 connections on it itself and tags every client that comes through it; the
 client can't change the tag (unlike its app id or title) and can't create
 tagged sockets of its own.
