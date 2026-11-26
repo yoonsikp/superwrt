@@ -304,11 +304,10 @@ The desktops (`/etc/init.d/desktop`, desktop0, Ctrl+Alt+0…6):
   kernel from the running one, so no way around Secure Boot that way, and
   no `/proc/kcore`. No kdump either (not used here).
 - KASLR (`CONFIG_RANDOMIZE_BASE`, `CONFIG_RANDOMIZE_MEMORY`, off in
-  OpenWrt): the kernel lands at a random address on every boot. With
-  `kernel.kptr_restrict=2` (`files/etc/sysctl.d/20-superwrt-hardening.conf`)
-  kernel pointers in `/proc` show as 0, for root too, and `dmesg` is root
-  only (`CONFIG_SECURITY_DMESG_RESTRICT`, an OpenWrt default). OpenWrt's
-  kernel has no `/proc/kallsyms` (`# CONFIG_KERNEL_KALLSYMS is not set`).
+  OpenWrt): the kernel lands at a random address on every boot. `dmesg`
+  is root only (`CONFIG_SECURITY_DMESG_RESTRICT`, an OpenWrt default), and
+  OpenWrt's kernel has no `/proc/kallsyms` (`# CONFIG_KERNEL_KALLSYMS is
+  not set`).
 - Signed kmods: lockdown selects `CONFIG_MODULE_SIG` and refuses every
   unsigned module, and OpenWrt doesn't sign its kmods.
   `patches/0002-build-sign-kernel-modules-when-packaging.patch` signs every
