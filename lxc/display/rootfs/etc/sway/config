@@ -48,6 +48,10 @@ for_window [sandbox_app_id="^desktop[1-6]$"] fullscreen enable
 for_window [sandbox_engine=".+"] title_format "[%sandbox_app_id] %title"
 for_window [sandbox_engine=".+"] border normal
 for_window [sandbox_engine=".+" workspace="^SYSTEM$"] move container to scratchpad
+# A tagged window that isn't one of desktop1..6 matches no assign and would
+# open on whatever workspace is focused (another desktop's, or SYSTEM): to
+# the scratchpad as well. (sway criteria are PCRE2: (?!...) = "not".)
+for_window [sandbox_engine=".+" sandbox_app_id="^(?!desktop[1-6]$)"] move container to scratchpad
 no_focus [sandbox_engine=".+"]
 
 # The root login (root-shell) always opens on SYSTEM, even if you switch

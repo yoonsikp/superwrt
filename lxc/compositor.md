@@ -352,6 +352,10 @@ fields in `get_tree`; 1.9 and 1.10 don't.
   windows to their own workspace) is moved to the scratchpad, hidden, and
   never keeps the login mark (`unmark superwrt-login`). Not `kill`: that
   only asks the client to close, which it can ignore.
+- A tagged window whose sandbox app id isn't `desktop1` … `desktop6`
+  matches no `assign` and would open on whatever workspace is focused
+  (another desktop's, or SYSTEM): it goes to the scratchpad too
+  (`sandbox_app_id="^(?!desktop[1-6]$)"`, a PCRE2 "not").
 - **sway is patched** (`lxc/display/sway-sandboxed-placement.patch`, built
   by `build-rootfs.sh`): sway's `assign`/`for_window` rules only run when a
   window appears (and on title, app id or mark changes), and stock sway lets
@@ -466,6 +470,11 @@ ignores close requests):
 | login mark | taken by the tagged window | on no window |
 | focusing by the mark (Ctrl+Alt+0) | lands on the tagged window | finds none: `root-shell` opens a fresh real login |
 | real login only | — | mark on it, focus lands on it |
+
+A window tagged `desktop9` (no such desktop), same build and config: in the
+scratchpad whether the user is on desktop2's workspace, on SYSTEM or on an
+empty desktop3, the focused workspace unchanged; desktop2's own window stays
+on desktop2.
 
 Title label (same build and setup): two desktop2 windows out of
 fullscreen, side by side, title bars `[desktop2] Browser` and, for a
