@@ -287,13 +287,18 @@ The desktops (`/etc/init.d/desktop`, desktop0, Ctrl+Alt+0…6):
   can't be swapped. Still needed on the box: a firmware password and boot
   order lock, or anyone at the keyboard can switch Secure Boot off or boot
   other media.
-- Kernel lockdown, integrity mode, from early boot (`kernel-config`, and
-  `CONFIG_KERNEL_SECURITY=y` here: OpenWrt applies `.config`'s
+- Kernel lockdown, confidentiality mode, from early boot (`kernel-config`,
+  and `CONFIG_KERNEL_SECURITY=y` here: OpenWrt applies `.config`'s
   `CONFIG_KERNEL_*` after `kernel-config`). Root, including root in a
   privileged desktop, can't change the running kernel: no `/dev/mem`,
   `/dev/kmem`, `/dev/port`, `iopl`/`ioperm`, MSR writes, unsigned kexec,
-  hibernation, ACPI table overrides, BPF kernel writes, most of debugfs, and
-  no unsigned kernel modules.
+  hibernation, ACPI table overrides, BPF kernel writes, and no unsigned
+  kernel modules. Nor can it read kernel memory: no debugfs at all (a read
+  gives "debugfs access is restricted"), no eBPF kernel reads (bpftrace,
+  most of bcc), no `perf` on the kernel (`/proc/kcore`, kprobes and tracefs
+  aren't in OpenWrt's kernel anyway). Networking, nftables, LXC (its cgroup
+  device filters are eBPF without kernel reads), ZFS, efibootmgr and signed
+  modules work as before (QEMU: booted, slot marked, debugfs read refused).
 - Signed kmods: lockdown selects `CONFIG_MODULE_SIG` and refuses every
   unsigned module, and OpenWrt doesn't sign its kmods.
   `patches/0002-build-sign-kernel-modules-when-packaging.patch` signs every

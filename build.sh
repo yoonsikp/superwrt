@@ -211,7 +211,7 @@ verify() {
 	# Lockdown: the LSM symbols from kernel-config; CONFIG_SECURITY comes from
 	# .config (KERNEL_SECURITY), which OpenWrt applies after the files above
 	for s in CONFIG_SECURITY_LOCKDOWN_LSM CONFIG_SECURITY_LOCKDOWN_LSM_EARLY \
-		CONFIG_LOCK_DOWN_KERNEL_FORCE_INTEGRITY; do
+		CONFIG_LOCK_DOWN_KERNEL_FORCE_CONFIDENTIALITY; do
 		echo "$merged" | grep -qx "$s=y" || die "$s is not on in the merged kernel config"
 	done
 	grep -qx 'CONFIG_KERNEL_SECURITY=y' .config ||
@@ -231,7 +231,7 @@ verify() {
 	for s in $VERITY_SYMS; do
 		echo "$merged" | grep -qx "$s=y" || die "$s is not built in (=y) in the merged kernel config"
 	done
-	log "kernel config: no VTs, no fbdev, lockdown integrity, signed kmods, dm-verity built in (kernel-config, KERNEL_SECURITY, patches)"
+	log "kernel config: no VTs, no fbdev, lockdown confidentiality, signed kmods, dm-verity built in (kernel-config, KERNEL_SECURITY, patches)"
 }
 
 # The verified root needs these built in (kernel-config, README "Disk layout")
@@ -245,7 +245,7 @@ check_kernel() {
 	local cfg s
 	cfg=$(ls -d build_dir/target-x86_64_*/linux-x86_64/linux-*/.config 2>/dev/null | head -n1 || true)
 	[ -f "$cfg" ] || die "no kernel .config under build_dir (did the kernel build?)"
-	for s in $VERITY_SYMS CONFIG_SECURITY_LOCKDOWN_LSM CONFIG_MODULE_SIG; do
+	for s in $VERITY_SYMS CONFIG_SECURITY_LOCKDOWN_LSM CONFIG_LOCK_DOWN_KERNEL_FORCE_CONFIDENTIALITY CONFIG_MODULE_SIG; do
 		grep -qx "$s=y" "$cfg" || die "$s is not =y in the built kernel ($cfg): this kernel can't boot the verified root (README \"Disk layout\")"
 	done
 	log "built kernel: device-mapper, dm-verity, dm-init, sha256 and lockdown built in ($cfg)"

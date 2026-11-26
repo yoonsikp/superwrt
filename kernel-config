@@ -19,20 +19,23 @@
 # CONFIG_DRM_FBDEV_EMULATION is not set
 # CONFIG_FB is not set
 
-# Kernel lockdown, integrity mode, from early boot: root (including root in a
-# privileged desktop container) can't change the running kernel: no
-# /dev/mem, /dev/kmem, /dev/port, iopl/ioperm, MSR writes, unsigned kexec,
-# hibernation, ACPI table overrides, BPF kernel writes, most of debugfs, and
-# no unsigned modules: lockdown selects MODULE_SIG and refuses them, so every
-# kmod is signed when packaged (patches/0002-*; build.sh checks it).
+# Kernel lockdown, confidentiality mode, from early boot: root (including
+# root in a privileged desktop container) can't change the running kernel:
+# no /dev/mem, /dev/kmem, /dev/port, iopl/ioperm, MSR writes, unsigned kexec,
+# hibernation, ACPI table overrides, BPF kernel writes, and no unsigned
+# modules: lockdown selects MODULE_SIG and refuses them, so every kmod is
+# signed when packaged (patches/0002-*; build.sh checks it). Confidentiality
+# also stops reading kernel memory: all of debugfs (integrity: most), eBPF
+# kernel reads (bpftrace, bcc), perf on the kernel (/proc/kcore, kprobes and
+# tracefs aren't in OpenWrt's kernel anyway).
 # Without Secure Boot this holds until the next reboot (the boot partition
 # is writable by root). CONFIG_SECURITY itself is KERNEL_SECURITY in
 # diffconfig: OpenWrt applies .config's CONFIG_KERNEL_* after this file.
 CONFIG_SECURITY_LOCKDOWN_LSM=y
 CONFIG_SECURITY_LOCKDOWN_LSM_EARLY=y
-CONFIG_LOCK_DOWN_KERNEL_FORCE_INTEGRITY=y
+CONFIG_LOCK_DOWN_KERNEL_FORCE_CONFIDENTIALITY=y
 # CONFIG_LOCK_DOWN_KERNEL_FORCE_NONE is not set
-# CONFIG_LOCK_DOWN_KERNEL_FORCE_CONFIDENTIALITY is not set
+# CONFIG_LOCK_DOWN_KERNEL_FORCE_INTEGRITY is not set
 # Other security modules newly visible with CONFIG_SECURITY: off
 # CONFIG_SECURITY_NETWORK is not set
 # CONFIG_SECURITY_SELINUX is not set
