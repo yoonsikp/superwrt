@@ -215,7 +215,7 @@ wlroots compositors (sway, labwc) and KDE's KWin run nested; GNOME's
 nested mode is the least reliable. The whole session is one window on
 workspace `desktopN`.
 
-### Unprivileged desktop (example: desktop2, Debian 13, Brave in cage)
+### Unprivileged desktop (example: desktop2, Debian 13 or Fedora 45, Brave in cage)
 
 Root in an unprivileged desktop is an unprivileged host uid (here
 200000), so a root exploit in it doesn't become host root. The one
@@ -235,11 +235,17 @@ On the host:
 zcat /proc/config.gz | grep CONFIG_USER_NS     # CONFIG_USER_NS=y
 ls -l /dev/dri/renderD128                       # crw-rw-rw-: usable as is;
                                                 # otherwise ideas.md, "Device ownership"
-# 2. An id range for the container (root 200000, its first user 201000)
+# 2. Where containers live: lxc.lxcpath in /etc/lxc/lxc.conf (read by the
+#    LXC tools and /etc/init.d/desktop; default /srv/lxc). It must be on a
+#    data disk, not the overlay (128 MiB), and every directory on the way
+#    passable (x) for host uid 200000, e.g. 0755. Once, your path:
+grep -q '^lxc.lxcpath' /etc/lxc/lxc.conf || echo 'lxc.lxcpath = /srv/lxc' >> /etc/lxc/lxc.conf
+# 3. An id range for the container (root 200000, its first user 201000)
 echo root:200000:65536 >> /etc/subuid
 echo root:200000:65536 >> /etc/subgid
 
-# 3. Config for the new container
+# 4. Initial config (lxc-create copies it into the container's config;
+#    the file itself can go afterwards)
 cat > /tmp/desktop2.conf <<'EOF'
 lxc.include = /usr/share/lxc/config/userns.conf
 lxc.idmap = u 0 200000 65536
@@ -249,16 +255,24 @@ lxc.net.0.link = br-lan
 lxc.net.0.flags = up
 EOF
 
-# 4. Create it from the LXC image server: rootfs comes out owned by 200000
+# 5. Create it from the LXC image server (rootfs owned by 200000), either
 lxc-create -n desktop2 -f /tmp/desktop2.conf -t download -- -d debian -r trixie -a amd64
+# or
+lxc-create -n desktop2 -f /tmp/desktop2.conf -t download -- -d fedora -r 45 -a amd64
+#    (lxc-create -n x -t download -- --list: the releases on offer)
 ```
 
-Then add to `/srv/lxc/desktop2/config`:
+Unprivileged creation needs `lxc-usernsexec` and starting needs
+`lxc-unprivileged` (newuidmap/newgidmap), both in `packages.txt`.
+
+Then add to `<lxcpath>/desktop2/config`:
 
 ```
 lxc.mount.entry = /run/lxc-slots/desktop2/slot mnt/wayland none bind,create=dir 0 0
 lxc.cgroup2.devices.allow = c 226:128 rwm
 lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0
+# Sound: the host's PulseAudio socket folder (lxc/audio.md)
+lxc.mount.entry = /var/run/pulse-share mnt/pulse none bind,create=dir 0 0
 ```
 
 and start it (`lxc-start -n desktop2`, the first time: `lxc-attach`
@@ -266,7 +280,7 @@ needs it running; afterwards `/etc/init.d/desktop` starts it at boot).
 `/etc/init.d/desktop restart` (or start) sets up the entry point; a bare
 `lxc-start` before that fails with the slot mount.
 
-Inside (`lxc-attach -n desktop2`), as root:
+Inside (`lxc-attach -n desktop2`), as root, on **Debian 13**:
 
 ```sh
 apt update && apt install -y curl ca-certificates cage systemd-container
@@ -279,18 +293,43 @@ useradd -m -s /bin/bash browser
 loginctl enable-linger browser
 ```
 
-Then the session unit as above, with cage instead of sway: in
-`desktop-session.service`
+or on **Fedora 45** (dnf5):
+
+```sh
+dnf install -y cage systemd-container dnf-plugins-core
+dnf config-manager addrepo --from-repofile=https://brave-browser-rpm-release.s3.brave.com/brave-browser.repo
+dnf install -y brave-browser
+useradd -m -s /bin/bash browser
+loginctl enable-linger browser
+```
+
+Then, on both, the session unit as above
+([`desktop-session.service`](desktop/desktop-session.service), copied in
+from the host, e.g. to `<lxcpath>/desktop2/rootfs/root/`), with cage
+instead of sway:
 
 ```
 ExecStart=/usr/bin/cage -- /usr/bin/brave-browser --ozone-platform=wayland
 ```
 
-(`WAYLAND_DISPLAY=/mnt/wayland/wayland-0` and `XDG_SESSION_TYPE=wayland`
-are already set there). Brave's own sandbox works unprivileged (it uses
-user namespaces inside the container's).
+(`WAYLAND_DISPLAY=/mnt/wayland/wayland-0`, `XDG_SESSION_TYPE=wayland` and
+`PULSE_SERVER=unix:/mnt/pulse/native` are already set there), and the
+desktop's own sound server masked, so programs use the host's:
+
+```sh
+systemctl --user -M browser@ mask pulseaudio.service pulseaudio.socket \
+    pipewire.service pipewire.socket pipewire-pulse.service pipewire-pulse.socket wireplumber.service
+```
+
+Brave's own sandbox works unprivileged (it uses user namespaces inside the
+container's).
 
 Snags:
+
+- Tested: Debian 13 unprivileged (picture, input, Brave). Not tested yet:
+  Fedora 45, and sound in an unprivileged desktop (the socket folder is
+  0755, the socket 0777, so its uid 201000 should get through, as uid 1000
+  did in the chroot test in `audio.md`).
 
 - The container's rootfs path must be passable (`x`) for its root (host
   uid 200000): fine under `/srv/lxc` (0755), not under a 0700 directory.
