@@ -222,9 +222,12 @@ options in `diffconfig` doesn't affect images: ship your own package in
 `feed/` instead. Run `image.sh` on the same kind of host that ran
 `build.sh` (the ImageBuilder carries that host's tools).
 
-Output: `*-superwrt-efi.img.gz` (README "Disk layout"). The ImageBuilder's
-own `*-combined*` images (GRUB, old layout) are moved to `grub-layout/`;
-they don't fit the box any more.
+Output: `*-superwrt-efi.img.gz` (README "Disk layout"). The
+ImageBuilder only makes what `mkdisk.sh` needs, the kernel and the squashfs
+rootfs: `image.sh` (and `diffconfig`, for future ImageBuilders) turn off
+OpenWrt's x86 extras, the ext4 rootfs (uncompressed: it doesn't fit the
+rootfs partition) and the GRUB `*-combined*` images (old layout; an older
+ImageBuilder's are moved to `grub-layout/`).
 
 ## Console and boot (`files/`, `diffconfig`)
 

@@ -22,8 +22,9 @@
 # Output: <name>-superwrt-efi.img.gz, the A/B disk with the build in slot A
 # (mkdisk.sh, README "Disk layout"): for installing and for sysupgrade. Every run makes
 # new partition GUIDs and a new overlay UUID for it (in the image and in the
-# UKI's command line), so no two builds share IDs. The ImageBuilder's own
-# combined images (GRUB, old layout) are moved to grub-layout/: don't use them.
+# UKI's command line), so no two builds share IDs. The ImageBuilder's ext4
+# and GRUB combined images are turned off (an older ImageBuilder's combined
+# images, old layout, are moved to grub-layout/: don't use them).
 #
 # Examples:
 #   ./image.sh ./openwrt
@@ -137,6 +138,18 @@ fi
 IB_DIR=$(find "$EXTRACT" -mindepth 1 -maxdepth 1 -type d | head -n1)
 [[ -f $IB_DIR/Makefile ]] || die "no ImageBuilder found in $EXTRACT"
 mkdir -p "$IB_DIR/tmp"   # silences make's "TMPDIR ... No such file" warnings
+# Image types: only the squashfs rootfs and the kernel are used (mkdisk.sh).
+# OpenWrt's x86 defaults also build an ext4 rootfs (uncompressed, so it
+# doesn't fit the rootfs partition) and the GRUB combined images (old
+# layout): off in the ImageBuilder's config (diffconfig turns them off for
+# future ImageBuilders too)
+for s in CONFIG_TARGET_ROOTFS_EXT4FS CONFIG_GRUB_IMAGES CONFIG_GRUB_EFI_IMAGES; do
+	if grep -q "^$s=y\$" "$IB_DIR/.config"; then
+		sed "s/^$s=y\$/# $s is not set/" "$IB_DIR/.config" > "$IB_DIR/.config.new"
+		mv "$IB_DIR/.config.new" "$IB_DIR/.config"
+		log "ImageBuilder: $s off"
+	fi
+done
 
 # 3. Local packages. A non-standalone 25.12 ImageBuilder only embeds
 #    base-files/libc/kernel and expects kmods from the official
@@ -238,7 +251,7 @@ rootfs=$(ls "$OUT"/*-squashfs-rootfs.img* 2>/dev/null | head -n1 || true)
 [[ -n $kernel && -n $rootfs ]] || die "no *-kernel.bin / *-squashfs-rootfs.img in $OUT"
 disk=${rootfs%-squashfs-rootfs.img*}-superwrt-efi.img.gz
 "$HERE/mkdisk.sh" -K "$kernel" -R "$rootfs" -i "$IDS" -o "$disk" -d "$P3_MB" ${KEYDIR:+-s "$KEYDIR"}
-# The ImageBuilder's combined images boot GRUB with the old layout
+# Combined images (GRUB, old layout) from an ImageBuilder that still makes them
 old=$(ls "$OUT"/*combined* 2>/dev/null || true)
 if [[ -n $old ]]; then
 	mkdir -p "$OUT/grub-layout"
