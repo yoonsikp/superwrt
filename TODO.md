@@ -53,11 +53,13 @@
 
 ## Build
 
-- [ ] Kernel lockdown (`kernel-config`, `KERNEL_SECURITY`): first full
-      `build.sh` with it (new symbols under `CONFIG_SECURITY` take their
-      defaults), then on the box: `/sys/kernel/security/lockdown`,
-      `kernel.modules_disabled`, and that desktops (veth, bridge) and ZFS
-      still start with module loading off.
+- [ ] Kernel lockdown with signed kmods (`kernel-config`, `KERNEL_SECURITY`,
+      `patches/0002-*`): tested with kernel 6.12.112 from OpenWrt's config
+      in QEMU (signed module loads, unsigned refused). Still: the first full
+      `build.sh` with it, then on the box: `dmesg | grep -i 'locked down'`,
+      every kmod loaded (`lsmod`, no "unsigned module loading is restricted"
+      in `dmesg`), `kernel.modules_disabled`, desktops (veth, bridge) and
+      ZFS still start.
 
 - [ ] Test the OpenZFS packages in an image (`zfs` in `packages.txt`).
 - [ ] Decide on `CONFIG_AUTOREMOVE` (off = faster package rebuilds, more

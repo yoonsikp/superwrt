@@ -22,9 +22,11 @@
 # Kernel lockdown, integrity mode, from early boot: root (including root in a
 # privileged desktop container) can't change the running kernel: no
 # /dev/mem, /dev/kmem, /dev/port, iopl/ioperm, MSR writes, unsigned kexec,
-# hibernation, ACPI table overrides, BPF kernel writes, most of debugfs.
-# Module loading isn't covered (OpenWrt has no module signing): the desktop
-# init script sets kernel.modules_disabled=1 before starting any desktop.
+# hibernation, ACPI table overrides, BPF kernel writes, most of debugfs, and
+# no unsigned modules: lockdown selects MODULE_SIG and refuses them, so every
+# kmod is signed when packaged (patches/0002-*; build.sh checks it). The
+# desktop init script also sets kernel.modules_disabled=1 before starting any
+# desktop (no more modules at all until reboot).
 # Without Secure Boot this holds until the next reboot (the boot partition
 # is writable by root). CONFIG_SECURITY itself is KERNEL_SECURITY in
 # diffconfig: OpenWrt applies .config's CONFIG_KERNEL_* after this file.

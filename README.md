@@ -213,16 +213,26 @@ The desktops (`/etc/init.d/desktop`, desktop0, Ctrl+Alt+0…6):
   `CONFIG_KERNEL_*` after `kernel-config`). Root, including root in a
   privileged desktop, can't change the running kernel: no `/dev/mem`,
   `/dev/kmem`, `/dev/port`, `iopl`/`ioperm`, MSR writes, unsigned kexec,
-  hibernation, ACPI table overrides, BPF kernel writes, most of debugfs.
-  Module loading isn't covered by lockdown without module signing, which
-  OpenWrt lacks, so `/etc/init.d/desktop` sets
-  `kernel.modules_disabled=1` before it starts any desktop (one-way until
-  reboot; `kmodloader` has loaded every installed module at boot, so a kmod
-  installed later needs a reboot). Without Secure Boot this holds until the
-  next reboot: root can change the boot partition. `build.sh` checks the
-  merged config and `.config`. On the box:
-  `cat /sys/kernel/security/lockdown` shows `none [integrity]
-  confidentiality`, `sysctl kernel.modules_disabled` shows 1 once the
+  hibernation, ACPI table overrides, BPF kernel writes, most of debugfs, and
+  no unsigned kernel modules.
+- Signed kmods: lockdown selects `CONFIG_MODULE_SIG` and refuses every
+  unsigned module, and OpenWrt doesn't sign its kmods.
+  `patches/0002-build-sign-kernel-modules-when-packaging.patch` signs every
+  `.ko` when it is packaged (after stripping, which would drop the
+  signature), with the kernel build's own key (`certs/signing_key.pem` in
+  the kernel build directory: keep the build host safe). Kmods from
+  OpenWrt's servers are unsigned and won't load. The build host needs
+  OpenSSL headers (e.g. `libssl-dev`) for the kernel's `sign-file`.
+- On top, `/etc/init.d/desktop` sets `kernel.modules_disabled=1` before it
+  starts any desktop: no more modules, signed or not, until reboot
+  (`kmodloader` has loaded every installed module at boot; a kmod installed
+  later needs a reboot).
+- Without Secure Boot all of this holds until the next reboot: root can
+  change the boot partition. `build.sh` checks the merged config, `.config`,
+  the signing patch and the OpenSSL headers. On the box (no securityfs in
+  OpenWrt's kernel, so no `/sys/kernel/security/lockdown`):
+  `dmesg | grep -i 'locked down'` shows "Kernel is locked down from Kernel
+  configuration", and `sysctl kernel.modules_disabled` shows 1 once the
   desktops have started.
 
 ### Admin access

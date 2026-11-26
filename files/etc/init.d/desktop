@@ -103,9 +103,9 @@ start() {
 		logger -t desktop "desktop0 sockets not up after 30s, starting desktops anyway"
 
 	# No more kernel modules from here on, until reboot (one-way), before any
-	# desktop runs: root in a privileged desktop is host root and could
-	# otherwise load a module, the one thing kernel lockdown doesn't stop
-	# without module signing (kernel-config). kmodloader has loaded every
+	# desktop runs: root in a privileged desktop is host root. Lockdown
+	# (kernel-config) already refuses unsigned modules; this also stops
+	# loading any of the build's signed ones. kmodloader has loaded every
 	# installed module at boot already; a kmod installed later needs a reboot.
 	if [ "$(cat /proc/sys/kernel/modules_disabled 2>/dev/null)" != 1 ]; then
 		echo 1 > /proc/sys/kernel/modules_disabled &&

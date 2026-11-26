@@ -216,9 +216,16 @@ verify() {
 	done
 	grep -qx 'CONFIG_KERNEL_SECURITY=y' .config ||
 		die "CONFIG_KERNEL_SECURITY is off in .config: it would turn CONFIG_SECURITY (lockdown) off"
+	# Lockdown selects MODULE_SIG and refuses unsigned modules: every kmod
+	# must be signed when packaged (patches/*sign-kernel-modules*), and the
+	# kernel build compiles sign-file against the host's OpenSSL headers
+	grep -q 'superwrt: sign kernel modules' include/package-pack.mk ||
+		die "tree without kmod signing (patches/*sign-kernel-modules*): lockdown would refuse every kmod"
+	echo '#include <openssl/opensslv.h>' | ${HOSTCC:-cc} -E - >/dev/null 2>&1 ||
+		die "no OpenSSL headers on the build host (e.g. libssl-dev): the kernel can't build sign-file for module signing"
 	echo "$merged" | grep -q '^CONFIG_LSM=".*lockdown' ||
 		die "lockdown is not in CONFIG_LSM"
-	log "kernel config: no VTs, no fbdev, lockdown integrity (kernel-config, KERNEL_SECURITY)"
+	log "kernel config: no VTs, no fbdev, lockdown integrity, signed kmods (kernel-config, KERNEL_SECURITY, patches)"
 }
 
 build() {
