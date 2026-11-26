@@ -32,8 +32,9 @@ exec /usr/local/bin/slot-socket 1 2 3 4 5 6
 # Tagged windows (desktop containers): own workspace, fullscreen, labelled,
 # never focused on their own. Matched by sandbox app id (desktopN); the
 # instance id is a random UUID per socket (slot-socket). Only trusted
-# (untagged) windows can be on SYSTEM; a tagged window that ends up there
-# anyway is closed.
+# (untagged) windows can be on SYSTEM; a tagged window that appears there
+# anyway goes to the scratchpad (hidden; only a sway command brings it back).
+# Not "kill": that only asks the client to close, which it can ignore.
 assign [sandbox_app_id="^desktop1$"] workspace desktop1
 assign [sandbox_app_id="^desktop2$"] workspace desktop2
 assign [sandbox_app_id="^desktop3$"] workspace desktop3
@@ -46,7 +47,7 @@ for_window [sandbox_app_id="^desktop[1-6]$"] fullscreen enable
 # Title bars show when a desktop's windows aren't fullscreen (side by side).
 for_window [sandbox_engine=".+"] title_format "[%sandbox_app_id] %title"
 for_window [sandbox_engine=".+"] border normal
-for_window [sandbox_engine=".+" workspace="^SYSTEM$"] kill
+for_window [sandbox_engine=".+" workspace="^SYSTEM$"] move container to scratchpad
 no_focus [sandbox_engine=".+"]
 
 # The root login (root-shell) always opens on SYSTEM, even if you switch
@@ -60,5 +61,9 @@ assign [app_id="^superwrt-root$"] workspace SYSTEM
 # can't be there (assign rules always apply to tagged windows, and with the
 # sway patch they can't move or open elsewhere by asking for fullscreen).
 for_window [app_id="^superwrt-root$" workspace="^SYSTEM$"] mark --add superwrt-login
+# In case a tagged window appears on SYSTEM anyway: it never keeps the mark.
+# (A mark is on one window only, so a fake one would have taken it from the
+# real login; with none, Ctrl+Alt+0 opens a fresh real login.)
+for_window [sandbox_engine=".+" workspace="^SYSTEM$"] unmark superwrt-login
 
 workspace desktop1

@@ -347,8 +347,11 @@ fields in `get_tree`; 1.9 and 1.10 don't.
   desktop's windows aren't fullscreen (side by side). (Before: a
   `desktopN` mark, which sway keeps on one window only, and which wasn't
   visible with `default_border none`.)
-- Only trusted (untagged) windows can be on `SYSTEM`; a tagged window that
-  appears there is closed.
+- Only trusted (untagged) windows can be on `SYSTEM`. A tagged window that
+  appears there anyway (it shouldn't: `assign` always sends desktops'
+  windows to their own workspace) is moved to the scratchpad, hidden, and
+  never keeps the login mark (`unmark superwrt-login`). Not `kill`: that
+  only asks the client to close, which it can ignore.
 - **sway is patched** (`lxc/display/sway-sandboxed-placement.patch`, built
   by `build-rootfs.sh`): sway's `assign`/`for_window` rules only run when a
   window appears (and on title, app id or mark changes), and stock sway lets
@@ -451,6 +454,18 @@ slot socket; Alpine's sway vs the patched one built by `build-rootfs.sh`):
 | leaving fullscreen by itself | leaves | stays fullscreen (since changed: allowed, below) |
 | popup 300 px left of its window (two tiled windows) | x = -300 | x = 0 (inside) |
 | Ctrl+Alt+0 with a desktop's window put on SYSTEM by other means | genuine login focused (mark) | same |
+
+A tagged window appearing on SYSTEM (same build, the real config; a socket
+tagged `desktop9`, which no `assign` covers; a real login window first,
+then a tagged one with the same app id `superwrt-root`; the test client
+ignores close requests):
+
+| | before (`kill`) | now (scratchpad + `unmark`) |
+|---|---|---|
+| tagged window | stays on SYSTEM, running | in the scratchpad, running |
+| login mark | taken by the tagged window | on no window |
+| focusing by the mark (Ctrl+Alt+0) | lands on the tagged window | finds none: `root-shell` opens a fresh real login |
+| real login only | — | mark on it, focus lands on it |
 
 Title label (same build and setup): two desktop2 windows out of
 fullscreen, side by side, title bars `[desktop2] Browser` and, for a
