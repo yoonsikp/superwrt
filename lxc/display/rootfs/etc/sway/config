@@ -59,14 +59,14 @@ no_focus [sandbox_engine=".+"]
 # away before its window appears. After the desktop assigns: sway uses the
 # first matching assign, so a desktop window claiming this app id still
 # goes to its own workspace (and would be closed on SYSTEM anyway).
-assign [app_id="^system.loginshell$"] workspace SYSTEM
+assign [app_id="^system.login-shell$"] workspace SYSTEM
 
 # The genuine login window gets a mark (set by sway, clients can't set or
 # fake marks); Ctrl+Alt+0 focuses only that window, never just "whatever is
 # on SYSTEM". Only a window appearing on SYSTEM gets it, and a tagged window
 # can't be there (assign rules always apply to tagged windows, and with the
 # sway patch they can't move or open elsewhere by asking for fullscreen).
-for_window [app_id="^system.loginshell$" workspace="^SYSTEM$"] mark --add system.loginshell
+for_window [app_id="^system.login-shell$" workspace="^SYSTEM$"] mark --add system.login-shell
 
 # In case a tagged window appears on SYSTEM anyway: it never keeps the mark.
 # (A mark is on one window only, so a fake one would have taken it from the
