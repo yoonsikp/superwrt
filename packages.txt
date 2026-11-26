@@ -90,6 +90,15 @@ kmod-fs-exfat
 kmod-fs-f2fs
 kmod-fs-vfat
 block-mount
+# LUKS (cryptsetup, dm-crypt), LVM (lvm2, with RAID: dm-raid) and md RAID
+# (mdadm). device-mapper itself is built into the kernel (kernel-config: the
+# verified root needs it), so kmod-dm only carries dm-crypt and dm-mirror;
+# the rest are modules
+cryptsetup
+lvm2
+kmod-dm-raid
+mdadm
+kmod-md-raid456
 blkid
 lsblk
 parted
@@ -99,11 +108,12 @@ parted
 # served GRUB
 -grub2-bios-setup
 # A/B upgrade (README "Disk layout", files/lib/upgrade/platform.sh): sfdisk
-# adds slot B and sets the new build's partition GUIDs; efibootmgr keeps one
-# boot entry per slot (BootOrder, BootNext). efivarfs is built into the
-# kernel (kernel-config), so no kmod-fs-efivarfs
+# sets the new build's partition GUIDs on the target slot; efibootmgr keeps
+# one boot entry per slot (BootOrder, BootNext) through efivarfs, mounted by
+# /etc/init.d/efivarfs once kmod-fs-efivarfs has loaded
 sfdisk
 efibootmgr
+kmod-fs-efivarfs
 # Hardware watchdog (Intel / AMD chipsets; only the matching one loads):
 # procd pings it, so a hung box resets, and a new slot that hangs before it
 # is marked good comes back as the previous one

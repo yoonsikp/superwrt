@@ -225,17 +225,30 @@ verify() {
 		die "no OpenSSL headers on the build host (e.g. libssl-dev): the kernel can't build sign-file for module signing"
 	echo "$merged" | grep -q '^CONFIG_LSM=".*lockdown' ||
 		die "lockdown is not in CONFIG_LSM"
-	# Verified root without initramfs: dm, verity and dm-init built in
-	for s in CONFIG_MD CONFIG_BLK_DEV_DM CONFIG_DM_VERITY CONFIG_DM_INIT; do
+	# Verified root without initramfs: dm, verity, dm-init and sha256 built
+	# in, and DAX (device-mapper depends on it being built in or off). The
+	# final kernel config is checked again after the build (check_kernel).
+	for s in $VERITY_SYMS; do
 		echo "$merged" | grep -qx "$s=y" || die "$s is not built in (=y) in the merged kernel config"
 	done
-	grep -qE '^CONFIG_PACKAGE_kmod-dm=(y|m)' .config &&
-		die "kmod-dm is selected: its KCONFIG would make BLK_DEV_DM a module (the verified root needs it built in)"
-	# efivarfs built in: procd mounts it before modules load (A/B boot entries)
-	echo "$merged" | grep -qx "CONFIG_EFIVAR_FS=y" || die "CONFIG_EFIVAR_FS is not built in (=y) in the merged kernel config"
-	grep -qE '^CONFIG_PACKAGE_kmod-fs-efivarfs=(y|m)' .config &&
-		die "kmod-fs-efivarfs is selected: its KCONFIG would make EFIVAR_FS a module (procd mounts efivarfs before modules load)"
-	log "kernel config: no VTs, no fbdev, lockdown integrity, signed kmods, dm-verity and efivarfs built in (kernel-config, KERNEL_SECURITY, patches)"
+	log "kernel config: no VTs, no fbdev, lockdown integrity, signed kmods, dm-verity built in (kernel-config, KERNEL_SECURITY, patches)"
+}
+
+# The verified root needs these built in (kernel-config, README "Disk layout")
+VERITY_SYMS="CONFIG_MD CONFIG_BLK_DEV_DM CONFIG_DM_VERITY CONFIG_DM_INIT CONFIG_DAX CONFIG_CRYPTO_SHA256"
+
+# After the build: the kernel's own final config. OpenWrt adds every kmod's
+# options on top of kernel-config, and the kernel's Kconfig then resolves
+# dependencies (a modular DAX makes device-mapper a module, for one), so the
+# merged files above don't tell the whole story.
+check_kernel() {
+	local cfg s
+	cfg=$(ls -d build_dir/target-x86_64_*/linux-x86_64/linux-*/.config 2>/dev/null | head -n1 || true)
+	[ -f "$cfg" ] || die "no kernel .config under build_dir (did the kernel build?)"
+	for s in $VERITY_SYMS CONFIG_SECURITY_LOCKDOWN_LSM CONFIG_MODULE_SIG; do
+		grep -qx "$s=y" "$cfg" || die "$s is not =y in the built kernel ($cfg): this kernel can't boot the verified root (README \"Disk layout\")"
+	done
+	log "built kernel: device-mapper, dm-verity, dm-init, sha256 and lockdown built in ($cfg)"
 }
 
 build() {
@@ -250,6 +263,7 @@ build() {
 	# IGNORE_ERRORS=m: like the official builders, a failing =m package is
 	# skipped instead of stopping the build (=y packages still must build).
 	make -j"$(ncpu)" IGNORE_ERRORS=m || make -j1 V=s IGNORE_ERRORS=m
+	check_kernel
 	log "images: $TREE/bin/targets/x86/64/"
 }
 

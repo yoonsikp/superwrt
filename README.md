@@ -96,8 +96,13 @@ Files: `mkdisk.sh` (the image), `files/lib/upgrade/platform.sh`
 (sysupgrade, replaces OpenWrt's x86 one), `files/lib/upgrade/superwrt-disk.sh`
 (helpers), `files/lib/preinit/79_move_config` (settings backup from the
 running slot's ESP), `files/etc/init.d/superwrt-slot` (marks the slot good).
-On the box: `sfdisk`, `efibootmgr`, efivarfs built into the kernel
-(`kernel-config`; procd mounts it before modules load).
+On the box: `sfdisk`, `efibootmgr`, and efivarfs (`kmod-fs-efivarfs`,
+mounted by `files/etc/init.d/efivarfs` once the modules have loaded).
+Built into the kernel (`kernel-config`): device-mapper, dm-verity, dm-init,
+sha256 and DAX (device-mapper is only built in if DAX is). dm-crypt, LVM
+RAID (dm-raid) and md RAID are modules, with `cryptsetup`, `lvm2` and
+`mdadm` in `packages.txt`. `build.sh` checks the built kernel's final
+config, since OpenWrt adds every kmod's options on top of `kernel-config`.
 Build-host tools for `mkdisk.sh`: `sgdisk`, `mkfs.fat` + mtools,
 `mkfs.f2fs`, `veritysetup`, `ukify` + systemd's `linuxx64.efi.stub` (Debian:
 gdisk, dosfstools, mtools, f2fs-tools, cryptsetup-bin, systemd-ukify,
@@ -297,17 +302,14 @@ The desktops (`/etc/init.d/desktop`, desktop0, Ctrl+Alt+0…6):
   the kernel build directory: keep the build host safe). Kmods from
   OpenWrt's servers are unsigned and won't load. The build host needs
   OpenSSL headers (e.g. `libssl-dev`) for the kernel's `sign-file`.
-- On top, `/etc/init.d/desktop` sets `kernel.modules_disabled=1` before it
-  starts any desktop: no more modules, signed or not, until reboot
-  (`kmodloader` has loaded every installed module at boot; a kmod installed
-  later needs a reboot).
 - Without Secure Boot all of this holds until the next reboot: root can
   change the boot partition. With it, only your signed UKI boots. `build.sh` checks the merged config, `.config`,
   the signing patch and the OpenSSL headers. On the box (no securityfs in
   OpenWrt's kernel, so no `/sys/kernel/security/lockdown`):
   `dmesg | grep -i 'locked down'` shows "Kernel is locked down from Kernel
-  configuration", and `sysctl kernel.modules_disabled` shows 1 once the
-  desktops have started.
+  configuration". Signed modules still load at any time (e.g. dm-crypt
+  when a LUKS disk is opened); `kernel.modules_disabled=1` would stop that
+  too, but is off for now.
 
 ### Admin access
 

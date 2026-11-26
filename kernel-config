@@ -24,9 +24,7 @@
 # /dev/mem, /dev/kmem, /dev/port, iopl/ioperm, MSR writes, unsigned kexec,
 # hibernation, ACPI table overrides, BPF kernel writes, most of debugfs, and
 # no unsigned modules: lockdown selects MODULE_SIG and refuses them, so every
-# kmod is signed when packaged (patches/0002-*; build.sh checks it). The
-# desktop init script also sets kernel.modules_disabled=1 before starting any
-# desktop (no more modules at all until reboot).
+# kmod is signed when packaged (patches/0002-*; build.sh checks it).
 # Without Secure Boot this holds until the next reboot (the boot partition
 # is writable by root). CONFIG_SECURITY itself is KERNEL_SECURITY in
 # diffconfig: OpenWrt applies .config's CONFIG_KERNEL_* after this file.
@@ -42,16 +40,18 @@ CONFIG_LOCK_DOWN_KERNEL_FORCE_INTEGRITY=y
 
 # Verified root (README "Disk layout"): the kernel sets up dm-verity over the
 # squashfs itself, from the command line in the UKI (dm-mod.create, no
-# initramfs), so device-mapper, verity and dm-init must be built in. kmod-dm
-# must not be selected: its KCONFIG would make BLK_DEV_DM a module (build.sh
-# checks).
+# initramfs), so device-mapper, verity, dm-init and verity's hash (sha256)
+# must be built in. kmod-dm, kmod-dax and kmod-crypto-sha256 may be selected
+# (CONFIG_ALL_KMODS): OpenWrt merges a kmod's options without lowering a =y,
+# and the package is then empty ("built-in"); lvm2 and cryptsetup still find
+# kmod-dm. DAX: device-mapper "depends on DAX || DAX=n", so a modular DAX
+# (kmod-dax) would make device-mapper a module too. dm-crypt, dm-mirror,
+# dm-raid and md RAID stay modules (kmod-dm, kmod-dm-raid, kmod-md-*): dm-crypt
+# can only be built in with the kernel's encrypted and trusted key types and
+# TPM. build.sh checks the final kernel config after the build.
 CONFIG_MD=y
 CONFIG_BLK_DEV_DM=y
 CONFIG_DM_VERITY=y
 CONFIG_DM_INIT=y
-
-# EFI variables (README "Disk layout"): the A/B upgrade sets the boot entries
-# (efibootmgr). procd mounts efivarfs very early, before any module loads, so
-# it must be built in; kmod-fs-efivarfs must not be selected (its KCONFIG
-# would make it a module; build.sh checks).
-CONFIG_EFIVAR_FS=y
+CONFIG_DAX=y
+CONFIG_CRYPTO_SHA256=y

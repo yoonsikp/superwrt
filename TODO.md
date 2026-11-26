@@ -18,6 +18,13 @@
       the old slot); `dmesg | grep -iE 'tco|wdt'` shows the watchdog, and
       `ubus call system watchdog` says running.
 - [ ] Test the full-image sysupgrade path (layout change), e.g. a new `-d`.
+- [ ] On the box: efivarfs mounted (`grep efivarfs /proc/mounts`;
+      `kmod-fs-efivarfs` + `/etc/init.d/efivarfs`), LUKS (`cryptsetup
+      open`), LVM (incl. a RAID LV) and `mdadm` with the modules (dm-crypt,
+      dm-raid, md RAID); `build.sh` reports the built kernel's dm/verity
+      symbols as built in.
+- [ ] Decide on `kernel.modules_disabled=1` again later (off for now: it
+      also stops signed modules, e.g. dm-crypt on demand).
 - [ ] Check the squashfs fits the 128 MiB rootfs with desktop0 (image.sh
       fails otherwise; then a bigger `-r`, a full reinstall).
 - [ ] Firmware password and locked boot order.
@@ -70,7 +77,7 @@
       in QEMU (signed module loads, unsigned refused). Still: the first full
       `build.sh` with it, then on the box: `dmesg | grep -i 'locked down'`,
       every kmod loaded (`lsmod`, no "unsigned module loading is restricted"
-      in `dmesg`), `kernel.modules_disabled`, desktops (veth, bridge) and
+      in `dmesg`), desktops (veth, bridge) and
       ZFS still start.
 
 - [ ] Test the OpenZFS packages in an image (`zfs` in `packages.txt`).

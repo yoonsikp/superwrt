@@ -163,12 +163,11 @@ fi
 PACKAGES=$(sed -e 's/#.*//' "$PKG_FILE" | tr -s ' \t\r\n' '   ' | sed -e 's/^ *//;s/ *$//')
 log "packages: $(wc -w <<<"$PACKAGES" | tr -d ' ') from $PKG_FILE"
 # The disk layout needs extroot (block-mount) and f2fs for the overlay,
-# sfdisk and efibootmgr for the A/B upgrade, and no GRUB
-for p in block-mount kmod-fs-f2fs kmod-fs-vfat sfdisk efibootmgr; do
+# sfdisk, efibootmgr and efivarfs for the A/B upgrade, and no GRUB
+for p in block-mount kmod-fs-f2fs kmod-fs-vfat sfdisk efibootmgr kmod-fs-efivarfs; do
 	grep -qE -- "(^| )$p( |\$)" <<<"$PACKAGES" || die "$PKG_FILE: $p is required (README \"Disk layout\")"
 done
-# efivarfs is built into the kernel (kernel-config): procd mounts it early
-grep -qE -- '(^| )kmod-fs-efivarfs( |$)' <<<"$PACKAGES" && die "$PKG_FILE: no kmod-fs-efivarfs (efivarfs is built in)"
+
 grep -qE -- '(^| )(grub2|grub2-efi)( |$)' <<<"$PACKAGES" && die "$PKG_FILE: no GRUB packages with the superwrt layout"
 
 # 5. Files overlay: -F dirs (in order) + first-boot script, staged per variant
