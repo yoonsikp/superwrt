@@ -63,9 +63,11 @@ CONFIG_CRYPTO_SHA256=y
 # module signing; dm-verity; sha256 built in makes SGX visible). OpenWrt's
 # configs give them no value, so the kernel's oldconfig would ask for each.
 # Module signing: SHA-512, the kernel build's own RSA key
-# (certs/signing_key.pem, used by patches/0002-*); no MODULE_SIG_FORCE,
-# lockdown already refuses unsigned modules.
-# CONFIG_MODULE_SIG_FORCE is not set
+# (certs/signing_key.pem, used by patches/0002-*; it stays on the build
+# host and is reused until the kernel is rebuilt from scratch).
+# MODULE_SIG_FORCE: unsigned modules are refused by the signature check
+# itself, not only by lockdown.
+CONFIG_MODULE_SIG_FORCE=y
 CONFIG_MODULE_SIG_ALL=y
 # CONFIG_MODULE_SIG_SHA1 is not set
 # CONFIG_MODULE_SIG_SHA256 is not set
@@ -90,3 +92,10 @@ CONFIG_MODULE_SIG_KEY_TYPE_RSA=y
 # CONFIG_DM_DEBUG_BLOCK_MANAGER_LOCKING is not set
 # Intel SGX enclaves: not used
 # CONFIG_X86_SGX is not set
+
+# KASLR: the kernel and its memory regions at random addresses on every boot
+# (the EFI stub picks them), so an exploit can't use fixed kernel addresses.
+# OpenWrt's generic config has it off.
+CONFIG_RANDOMIZE_BASE=y
+CONFIG_RANDOMIZE_MEMORY=y
+CONFIG_RANDOMIZE_MEMORY_PHYSICAL_PADDING=0x0

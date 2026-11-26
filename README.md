@@ -295,16 +295,30 @@ The desktops (`/etc/init.d/desktop`, desktop0, Ctrl+Alt+0…6):
   hibernation, ACPI table overrides, BPF kernel writes, and no unsigned
   kernel modules. Nor can it read kernel memory: no debugfs at all (a read
   gives "debugfs access is restricted"), no eBPF kernel reads (bpftrace,
-  most of bcc), no `perf` on the kernel (`/proc/kcore`, kprobes and tracefs
-  aren't in OpenWrt's kernel anyway). Networking, nftables, LXC (its cgroup
+  most of bcc), no `perf` on the kernel (kprobes and tracefs aren't in
+  OpenWrt's kernel; `/proc/kcore` went with kexec, below). Networking, nftables, LXC (its cgroup
   device filters are eBPF without kernel reads), ZFS, efibootmgr and signed
   modules work as before (QEMU: booted, slot marked, debugfs read refused).
+- No kexec (`# CONFIG_KERNEL_KEXEC is not set`, `# CONFIG_KERNEL_CRASH_DUMP
+  is not set` here; OpenWrt's x86 default has both on): no booting another
+  kernel from the running one, so no way around Secure Boot that way, and
+  no `/proc/kcore`. No kdump either (not used here).
+- KASLR (`CONFIG_RANDOMIZE_BASE`, `CONFIG_RANDOMIZE_MEMORY`, off in
+  OpenWrt): the kernel lands at a random address on every boot. With
+  `kernel.kptr_restrict=2` (`files/etc/sysctl.d/20-superwrt-hardening.conf`)
+  kernel pointers in `/proc` show as 0, for root too, and `dmesg` is root
+  only (`CONFIG_SECURITY_DMESG_RESTRICT`, an OpenWrt default). OpenWrt's
+  kernel has no `/proc/kallsyms` (`# CONFIG_KERNEL_KALLSYMS is not set`).
 - Signed kmods: lockdown selects `CONFIG_MODULE_SIG` and refuses every
   unsigned module, and OpenWrt doesn't sign its kmods.
   `patches/0002-build-sign-kernel-modules-when-packaging.patch` signs every
   `.ko` when it is packaged (after stripping, which would drop the
   signature), with the kernel build's own key (`certs/signing_key.pem` in
-  the kernel build directory: keep the build host safe). Kmods from
+  the kernel build directory: keep the build host safe; the key is made
+  once and reused until the kernel is rebuilt from scratch, so single
+  packages can still be rebuilt with `build.sh pkg`).
+  `CONFIG_MODULE_SIG_FORCE=y` refuses unsigned modules in the signature
+  check itself, not only through lockdown. Kmods from
   OpenWrt's servers are unsigned and won't load. The build host needs
   OpenSSL headers (e.g. `libssl-dev`) for the kernel's `sign-file`.
 - Without Secure Boot all of this holds until the next reboot: root can

@@ -211,11 +211,17 @@ verify() {
 	# Lockdown: the LSM symbols from kernel-config; CONFIG_SECURITY comes from
 	# .config (KERNEL_SECURITY), which OpenWrt applies after the files above
 	for s in CONFIG_SECURITY_LOCKDOWN_LSM CONFIG_SECURITY_LOCKDOWN_LSM_EARLY \
-		CONFIG_LOCK_DOWN_KERNEL_FORCE_CONFIDENTIALITY; do
+		CONFIG_LOCK_DOWN_KERNEL_FORCE_CONFIDENTIALITY CONFIG_MODULE_SIG_FORCE \
+		CONFIG_RANDOMIZE_BASE CONFIG_RANDOMIZE_MEMORY; do
 		echo "$merged" | grep -qx "$s=y" || die "$s is not on in the merged kernel config"
 	done
 	grep -qx 'CONFIG_KERNEL_SECURITY=y' .config ||
 		die "CONFIG_KERNEL_SECURITY is off in .config: it would turn CONFIG_SECURITY (lockdown) off"
+	# No kexec: OpenWrt's x86 default turns it on through .config, after
+	# kernel-config (diffconfig turns it off)
+	for s in CONFIG_KERNEL_KEXEC CONFIG_KERNEL_CRASH_DUMP; do
+		grep -qx "$s=y" .config && die "$s=y in .config: no kexec wanted (diffconfig)"
+	done
 	# Lockdown selects MODULE_SIG and refuses unsigned modules: every kmod
 	# must be signed when packaged (patches/*sign-kernel-modules*), and the
 	# kernel build compiles sign-file against the host's OpenSSL headers
@@ -236,6 +242,8 @@ verify() {
 
 # The verified root needs these built in (kernel-config, README "Disk layout")
 VERITY_SYMS="CONFIG_MD CONFIG_BLK_DEV_DM CONFIG_DM_VERITY CONFIG_DM_INIT CONFIG_DAX CONFIG_CRYPTO_SHA256"
+# Hardening (kernel-config, README "Boot hardening")
+HARDENING_SYMS="CONFIG_SECURITY_LOCKDOWN_LSM CONFIG_SECURITY_LOCKDOWN_LSM_EARLY CONFIG_LOCK_DOWN_KERNEL_FORCE_CONFIDENTIALITY CONFIG_MODULE_SIG CONFIG_MODULE_SIG_FORCE CONFIG_RANDOMIZE_BASE CONFIG_RANDOMIZE_MEMORY CONFIG_SECURITY_DMESG_RESTRICT"
 
 # After the build: the kernel's own final config. OpenWrt adds every kmod's
 # options on top of kernel-config, and the kernel's Kconfig then resolves
@@ -245,10 +253,14 @@ check_kernel() {
 	local cfg s
 	cfg=$(ls -d build_dir/target-x86_64_*/linux-x86_64/linux-*/.config 2>/dev/null | head -n1 || true)
 	[ -f "$cfg" ] || die "no kernel .config under build_dir (did the kernel build?)"
-	for s in $VERITY_SYMS CONFIG_SECURITY_LOCKDOWN_LSM CONFIG_LOCK_DOWN_KERNEL_FORCE_CONFIDENTIALITY CONFIG_MODULE_SIG; do
-		grep -qx "$s=y" "$cfg" || die "$s is not =y in the built kernel ($cfg): this kernel can't boot the verified root (README \"Disk layout\")"
+	for s in $VERITY_SYMS $HARDENING_SYMS; do
+		grep -qx "$s=y" "$cfg" || die "$s is not =y in the built kernel ($cfg) (kernel-config, README \"Disk layout\" / \"Boot hardening\")"
 	done
-	log "built kernel: device-mapper, dm-verity, dm-init, sha256 and lockdown built in ($cfg)"
+	for s in CONFIG_KEXEC CONFIG_KEXEC_FILE CONFIG_CRASH_DUMP; do
+		grep -qx "# $s is not set" "$cfg" || ! grep -q "^$s=" "$cfg" ||
+			die "$s is on in the built kernel ($cfg): no kexec (diffconfig KERNEL_KEXEC / KERNEL_CRASH_DUMP)"
+	done
+	log "built kernel: device-mapper, dm-verity, dm-init, sha256 built in; lockdown confidentiality, signed modules forced, KASLR, no kexec ($cfg)"
 }
 
 build() {
