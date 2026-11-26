@@ -71,6 +71,6 @@ for_window [app_id="^system.login-shell$" workspace="^SYSTEM$"] mark --add syste
 # In case a tagged window appears on SYSTEM anyway: it never keeps the mark.
 # (A mark is on one window only, so a fake one would have taken it from the
 # real login; with none, Ctrl+Alt+0 opens a fresh real login.)
-for_window [sandbox_engine=".+" workspace="^SYSTEM$"] unmark system.loginshell
+for_window [sandbox_engine=".+" workspace="^SYSTEM$"] unmark system.login-shell
 
 workspace desktop1
