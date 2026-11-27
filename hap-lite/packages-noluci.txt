@@ -1,0 +1,6 @@
+# hap-lite/build.sh -p hap-lite/packages-noluci.txt: like packages.txt,
+# without the web UI (no LuCI, no uhttpd): ssh only, more free RAM on the
+# hAP lite's 32 MiB. LuCI can be added later: apk add luci
+
+# Compressed swap in RAM: helps a lot with 32 MiB
+zram-swap
