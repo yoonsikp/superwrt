@@ -14,6 +14,8 @@ and hEX lite (ath79/mikrotik), so only the device description was missing:
 |---|---|
 | `build.sh` | download the official 25.12.6 ImageBuilder (checked against `sha256sums`), add the device, build the images |
 | `packages.txt` | packages on top of the ath79/mikrotik defaults (`build.sh -p`) |
+| `initramfs-packages.txt` | the much smaller set for the install image (`build.sh -i`): no LuCI, Wi-Fi, firewall, DHCP |
+| `initramfs.py` | takes the official initramfs apart and puts a new rootfs in (`split`, `cpio`, `replace`) |
 | `patches/0001-*.patch` | the device for OpenWrt (`git am` on a v25.12.6 tree, or applied to the ImageBuilder by `build.sh`) |
 | `include/` | Linux 6.12.112 headers the ImageBuilder doesn't carry: dt-bindings (device tree) and a few MIPS `asm/` headers (lzma-loader) |
 
@@ -30,12 +32,13 @@ Takes a couple of minutes. Images land in `hap-lite/work/out/`:
 
 | Image | Use |
 |---|---|
-| `…-941-2nd-initramfs-kernel.bin` | first install: netboot from RAM |
+| `…-941-2nd-initramfs-kernel.bin` | first install: netboot from RAM (small rootfs, `-i`) |
 | `…-941-2nd-squashfs-sysupgrade.bin` | flash: RouterBOOT 6.x |
 | `…-941-2nd-squashfs-sysupgrade-v7.bin` | flash: RouterBOOT 7.x |
 
-Options: `-p FILE` other package list, `-F DIR` extra files (e.g. your
-`etc/config`), `-I` skip the initramfs, `-w DIR` / `-o DIR` work and output
+Options: `-p FILE` other package list, `-i FILE` other initramfs package
+list, `-F DIR` extra files (e.g. your `etc/config`; flashed image only),
+`-I` skip the initramfs, `-w DIR` / `-o DIR` work and output
 dirs. `REL=25.12.x` picks another 25.12 release (the patch and the checks
 must still fit it; `build.sh` stops if they don't).
 
@@ -56,13 +59,30 @@ repositories works on the box. What's new:
    because `base-files` comes prebuilt.
 4. `make image`, giving the sysupgrade images with OpenWrt's normal
    metadata (`supported_devices`: `mikrotik,routerboard-941-2nd`).
-5. The initramfs. The ImageBuilder can't build one (it has no
-   `vmlinux-initramfs`), so `build.sh` takes the official mAP lite
-   initramfs (same kernel, same default package set), unpacks its payload
-   (kernel + initramfs + DTB), swaps in the hAP lite DTB, and packs it again
-   the way OpenWrt does: `lzma -lc1 -lp2 -pb2`, checked to reproduce the
-   official stream exactly, then OpenWrt's lzma-loader, built from the
-   ImageBuilder's source with the stock cross gcc.
+5. The initramfs, with its own small rootfs. The ImageBuilder can't link
+   a kernel, so `build.sh` starts from the official mAP lite initramfs
+   (same kernel). That is `lzma-loader(lzma(vmlinux-initramfs + DTB))`,
+   and vmlinux-initramfs carries the rootfs as an lzma'd cpio followed by
+   its length (`__initramfs_size`). `initramfs.py` takes that apart;
+   `build.sh` then
+   - builds a rootfs from `initramfs-packages.txt` plus the hAP lite board
+     scripts (an ImageBuilder run, root dir only),
+   - packs it as OpenWrt does: cpio (newc, root:root) with the official
+     `/init` and `/dev` nodes, and `lzma -lc1 -lp2 -pb2 -d20 -eos`,
+   - puts it in place of the official rootfs and sets
+     `__initramfs_size`; the rest of the kernel stays byte-identical,
+   - appends the hAP lite DTB, compresses it (`lzma -lc1 -lp2 -pb2`) and
+     builds OpenWrt's lzma-loader around it from the ImageBuilder's source,
+     with the stock cross gcc.
+
+   Both lzma steps are first checked to reproduce the official streams
+   byte-for-byte.
+
+   The official initramfs carries LuCI (uhttpd, rpcd, attended
+   sysupgrade): a 12.7 MB rootfs. The new one is 4.2 MB (the image is
+   4.5 MB instead of 7.1 MB). At boot, `/init` copies the rootfs into a
+   fresh tmpfs before starting OpenWrt, so for a moment it sits in RAM
+   twice: about 8 MB now, instead of 25 MB on a 32 MiB box.
 
 A full OpenWrt build works too: `git am hap-lite/patches/*.patch` on a
 v25.12.6 tree, select *MikroTik RouterBOARD 941-2nD (hAP lite)* under
@@ -100,11 +120,11 @@ flash from it. RouterOS can be restored later with MikroTik's Netinstall.
    ```
    with `initramfs.bin` = `…-941-2nd-initramfs-kernel.bin` in that
    directory. Reboot the hAP lite; it fetches and starts it.
-3. The initramfs comes up at 192.168.1.1. Its settings are the stock
-   ones without the hAP lite's switch layout (they come with the flashed
-   image), so the switch is left unconfigured and should answer on any
-   port; move the cable to port 2-4 if port 1 doesn't.
-   Copy the image and flash it:
+3. The initramfs comes up at 192.168.1.1 on ports **2-4** (it has the
+   hAP lite's switch layout; port 1 is WAN). It runs no DHCP server, so
+   keep the PC's fixed address and move the cable to port 2, 3 or 4. It has
+   no firewall either: everything is open while it runs, so keep it off
+   untrusted networks. Copy the image and flash it:
    ```sh
    scp -O …-941-2nd-squashfs-sysupgrade.bin root@192.168.1.1:/tmp/   # or -v7.bin
    ssh root@192.168.1.1 sysupgrade -n /tmp/openwrt-*-sysupgrade*.bin
@@ -125,9 +145,14 @@ flash from it. RouterOS can be restored later with MikroTik's Netinstall.
   (`swconfig dev switch0 show`), Wi-Fi (`dmesg | grep ath9k`, no "board ...
   is not supported" from the calibration script), the user LED, the reset
   button (failsafe).
+- The initramfs was checked the same way: outside its rootfs (and the
+  size word) its kernel is byte-identical to the official one, its rootfs
+  has `/init`, the `/dev` nodes, dropbear/scp, sysupgrade, mtd, fwtool,
+  swconfig, and its board scripts give the layout above under qemu-user.
 - 32 MiB RAM is tight for 25.12 (OpenWrt recommends at least 64 MiB).
-  The initramfs unpacks to about 14 MB of kernel + initramfs (the same as the
-  official mAP lite one, which has 64 MiB). If the box runs out of memory
-  during steps 2-3, the first thing to try is a smaller initramfs (a full
-  build with fewer default packages). Once it's installed, `zram-swap` (in
-  `packages.txt`) helps, and dropping `luci` frees the most.
+  The kernel image is the official 14 MB one (the official rootfs's space
+  is now mostly zeros; the kernel frees that space once it has unpacked the
+  rootfs), plus the 4.2 MB rootfs twice at boot. If it still runs out of
+  memory, cut `initramfs-packages.txt` further (e.g. `-urngd`). Once it's
+  installed, `zram-swap` (in `packages.txt`) helps, and dropping `luci`
+  frees the most.

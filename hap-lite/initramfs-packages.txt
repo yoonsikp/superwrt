@@ -1,0 +1,30 @@
+# Packages for the initramfs (hap-lite/build.sh -i), on top of the
+# ath79/mikrotik defaults. It only has to boot from RAM, give you ssh and
+# run sysupgrade, so most defaults go. Only kernel, busybox, procd, netifd,
+# swconfig, dropbear, fstools/mtd and their libraries stay.
+#
+# The official initramfs also carries LuCI (with uhttpd, rpcd and attended
+# sysupgrade): 12.7 MB of rootfs, which /init copies once more into a
+# tmpfs at boot, so twice that in RAM for a moment. This list makes about
+# 4 MB.
+
+# No Wi-Fi
+-kmod-ath9k
+-wpad-basic-mbedtls
+# No firewall (nothing filters; ssh answers on every port)
+-firewall4
+-nftables
+-kmod-nft-offload
+# No DHCP/RA server or client: the initramfs is at 192.168.1.1, give your
+# PC a fixed address
+-dnsmasq
+-odhcpd-ipv6only
+-odhcp6c
+# No PPPoE
+-ppp
+-ppp-mod-pppoe
+# No jails, no TLS, no U-Boot env tools (RouterBOOT)
+-procd-ujail
+-ca-bundle
+-libustream-mbedtls
+-uboot-envtools

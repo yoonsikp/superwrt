@@ -8,6 +8,8 @@
 #              later ones win
 #   -w DIR     work dir: downloads, the ImageBuilder (default: hap-lite/work)
 #   -o DIR     output dir (default: <work>/out)
+#   -i FILE    package list for the initramfs (default:
+#              hap-lite/initramfs-packages.txt: no LuCI, no Wi-Fi, ~4 MB)
 #   -I         skip the initramfs image (only needed for the first install)
 #   -h         this help
 #
@@ -20,7 +22,8 @@
 #   ...-squashfs-sysupgrade-v7.bin
 #       sysupgrade, RouterBOOT 7 (NPK kernel)
 #   ...-initramfs-kernel.bin
-#       for netbooting the first time (RouterBOOT BOOTP/TFTP)
+#       for netbooting the first time (RouterBOOT BOOTP/TFTP), with its
+#       own small package set (-i) for the hAP lite's 32 MiB RAM
 #
 # Kernel and kmods are the official ones (same kernel binary as every other
 # ath79/mikrotik device), so packages from the official repositories install
@@ -38,6 +41,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 REL=${REL:-25.12.6}
 MIRROR=${MIRROR:-https://downloads.openwrt.org}
 PKG_FILE=$HERE/packages.txt
+INITRAMFS_PKG_FILE=$HERE/initramfs-packages.txt
 FILES_DIRS=()
 WORK=$HERE/work
 OUT=""
@@ -49,14 +53,17 @@ DTS=qca9533_mikrotik_routerboard-941-2nd
 # and flash layout; only the device tree is swapped)
 DONOR=mikrotik_routerboard-mapl-2nd
 DONOR_DTS=qca9533_mikrotik_routerboard-mapl-2nd
+# Board scripts the patch changes (base-files is prebuilt: they go in as files)
+BOARD_FILES="etc/board.d/02_network etc/hotplug.d/firmware/10-ath9k-eeprom"
 
 die() { echo "error: $*" >&2; exit 1; }
 log() { echo "==> $*"; }
-usage() { sed -n '2,35s/^# \{0,1\}//p' "$0"; exit "${1:-0}"; }
+usage() { sed -n '2,37s/^# \{0,1\}//p' "$0"; exit "${1:-0}"; }
 
-while getopts "p:F:w:o:Ih" opt; do
+while getopts "p:i:F:w:o:Ih" opt; do
 	case $opt in
 		p) PKG_FILE=$OPTARG ;;
+		i) INITRAMFS_PKG_FILE=$OPTARG ;;
 		F) FILES_DIRS+=("$OPTARG") ;;
 		w) WORK=$OPTARG ;;
 		o) OUT=$OPTARG ;;
@@ -68,6 +75,7 @@ done
 shift $((OPTIND - 1))
 [[ $# -eq 0 ]] || usage 1
 [[ -f $PKG_FILE ]] || die "package list not found: $PKG_FILE"
+[[ $INITRAMFS -eq 0 || -f $INITRAMFS_PKG_FILE ]] || die "package list not found: $INITRAMFS_PKG_FILE"
 for d in ${FILES_DIRS[@]+"${FILES_DIRS[@]}"}; do [[ -d $d ]] || die "files dir not found: $d"; done
 for t in curl tar zstd python3 cpp patch make sha256sum; do
 	command -v $t >/dev/null || die "$t not found (see the host list in $0 -h)"
@@ -189,7 +197,7 @@ rm -f "$IB/.profiles.mk"
 #    in as files), then the -F dirs
 STAGE=$WORK/files
 rm -rf "$STAGE"
-for f in etc/board.d/02_network etc/hotplug.d/firmware/10-ath9k-eeprom; do
+for f in $BOARD_FILES; do
 	mkdir -p "$STAGE/$(dirname $f)"
 	cp -p "$IB/target/linux/ath79/mikrotik/base-files/$f" "$STAGE/$f"
 done
@@ -208,53 +216,54 @@ make -C "$IB" image PROFILE="$DEVICE" PACKAGES="$PACKAGES" FILES="$STAGE" BIN_DI
 ls "$BIN"/*"$DEVICE"-squashfs-sysupgrade.bin >/dev/null 2>&1 || die "no sysupgrade image (too big for 16 MiB? see the make output)"
 cp -p "$BIN"/*"$DEVICE"* "$OUT"/
 
-# 8. initramfs (first install): the donor's official initramfs is
+# 8. initramfs (first install). The donor's official initramfs is
 #    lzma-loader(lzma(vmlinux-initramfs + DTB)) (common-mikrotik.mk:
-#    KERNEL_INITRAMFS := kernel-bin | append-dtb | lzma | loader-kernel).
-#    Take its payload, swap the DTB, and pack it again the same way.
+#    KERNEL_INITRAMFS := kernel-bin | append-dtb | lzma | loader-kernel),
+#    and vmlinux-initramfs carries its rootfs as an lzma'd cpio. The
+#    ImageBuilder can't link a kernel, so: take the donor's
+#    vmlinux-initramfs, put in our own, smaller rootfs (-i) and the hAP
+#    lite DTB, and pack it the way OpenWrt does. Both lzma steps are first
+#    checked to reproduce the donor's streams byte for byte.
 if [[ $INITRAMFS -eq 1 ]]; then
 	IW=$WORK/initramfs
+	LZMA=$IB/staging_dir/host/bin/lzma
 	rm -rf "$IW"
 	mkdir -p "$IW"
 	$OBJCOPY -O binary -j .text "$DL/$DONOR_IMG" "$IW/donor-loader.bin"
-	python3 -I - "$IW/donor-loader.bin" "$KDIR/image-$DONOR_DTS.dtb" \
-		"$KDIR/image-$DTS.dtb" "$IW/payload.bin" "$IW/donor-stream.lzma" \
-		"$IW/donor-payload.bin" <<'EOF'
-import lzma, struct, sys
-loader, donor_dtb, dtb, out, stream_out, donor_out = sys.argv[1:7]
-b = open(loader, "rb").read()
-ddtb = open(donor_dtb, "rb").read()
-# The lzma stream (OpenWrt's "lzma e -lc1 -lp2 -pb2": props 0x6d)
-for off in range(len(b) - 13):
-    if b[off] != 0x6d:
-        continue
-    dic, size = struct.unpack("<IQ", b[off + 1:off + 13])
-    if dic & (dic - 1) or not (1 << 16) <= dic <= (1 << 26) or not (1 << 20) < size < (1 << 26):
-        continue
-    try:
-        d = lzma.LZMADecompressor(lzma.FORMAT_ALONE)
-        payload = d.decompress(b[off:])
-    except lzma.LZMAError:
-        continue
-    if len(payload) == size:
-        break
-else:
-    sys.exit("no lzma payload in the donor initramfs")
-stream_len = len(b) - off - len(d.unused_data)
-open(stream_out, "wb").write(b[off:off + stream_len])
-open(donor_out, "wb").write(payload)
-if not payload.endswith(ddtb):
-    sys.exit("donor payload doesn't end with the donor's DTB")
-kernel = payload[:-len(ddtb)]
-open(out, "wb").write(kernel + open(dtb, "rb").read())
-print("donor payload: %d bytes kernel+initramfs, %d bytes DTB" % (len(kernel), len(ddtb)))
-EOF
-	LZMA=$IB/staging_dir/host/bin/lzma
-	# Our lzma must reproduce the donor's stream from the donor's payload
-	"$LZMA" e "$IW/donor-payload.bin" -lc1 -lp2 -pb2 "$IW/donor-re.lzma" >/dev/null 2>&1
-	cmp -s "$IW/donor-re.lzma" "$IW/donor-stream.lzma" ||
-		die "lzma doesn't reproduce the donor's stream"
+	python3 -I "$HERE/initramfs.py" split "$IW/donor-loader.bin" \
+		"$KDIR/image-$DONOR_DTS.dtb" "$IW/donor"
+	# kernel + DTB: image-commands.mk Build/lzma
+	"$LZMA" e "$IW/donor/payload.bin" -lc1 -lp2 -pb2 "$IW/check.lzma" >/dev/null 2>&1
+	cmp -s "$IW/check.lzma" "$IW/donor/stream.lzma" ||
+		die "lzma doesn't reproduce the donor's kernel stream"
+	# rootfs cpio: kernel-defaults.mk (initramfs, lzma)
+	"$LZMA" e "$IW/donor/ramfs.cpio" -lc1 -lp2 -pb2 -d20 -eos "$IW/check.lzma" >/dev/null 2>&1
+	cmp -s "$IW/check.lzma" "$IW/donor/ramfs.lzma" ||
+		die "lzma doesn't reproduce the donor's rootfs stream"
+	rm -f "$IW/check.lzma"
+
+	# The rootfs: the ImageBuilder's root dir after a build with the
+	# initramfs packages and the hAP lite board scripts (not the -F dirs:
+	# your settings go into the flashed image)
+	RPACKAGES=$(sed -e 's/#.*//' "$INITRAMFS_PKG_FILE" | tr -s ' \t\r\n' '   ' | sed -e 's/^ *//;s/ *$//')
+	log "initramfs packages: $(wc -w <<<"$RPACKAGES" | tr -d ' ') from $INITRAMFS_PKG_FILE"
+	BSTAGE=$IW/files
+	for f in $BOARD_FILES; do
+		mkdir -p "$BSTAGE/$(dirname $f)"
+		cp -p "$IB/target/linux/ath79/mikrotik/base-files/$f" "$BSTAGE/$f"
+	done
+	make -C "$IB" image PROFILE="$DEVICE" PACKAGES="$RPACKAGES" FILES="$BSTAGE" \
+		BIN_DIR="$IW/rootfs-bin" > "$IW/rootfs-build.log" 2>&1 ||
+		die "initramfs rootfs build failed, see $IW/rootfs-build.log"
+	ROOT=$(ls -d "$IB"/build_dir/target-*/root-ath79)
+	python3 -I "$HERE/initramfs.py" cpio "$ROOT" "$IW/donor/ramfs.cpio" "$IW/ramfs.cpio"
+	"$LZMA" e "$IW/ramfs.cpio" -lc1 -lp2 -pb2 -d20 -eos "$IW/ramfs.lzma" >/dev/null 2>&1
+	python3 -I "$HERE/initramfs.py" replace "$IW/donor/kernel.bin" "$IW/donor/ramfs.info" \
+		"$IW/ramfs.lzma" "$IW/vmlinux-initramfs"
+	cp "$IW"/rootfs-bin/*.manifest "$OUT/openwrt-$REL-ath79-mikrotik-$DEVICE-initramfs.manifest"
+	cat "$IW/vmlinux-initramfs" "$KDIR/image-$DTS.dtb" > "$IW/payload.bin"
 	"$LZMA" e "$IW/payload.bin" -lc1 -lp2 -pb2 "$IW/payload.lzma" >/dev/null 2>&1
+
 	# lzma-loader, built from the ImageBuilder's source as OpenWrt does
 	# (image/Makefile Build/loader-kernel, lzma-loader/Makefile: loaded at
 	# 0x80060000, runs from 0x81800000). -fhonour-copts is OpenWrt's own
@@ -262,11 +271,11 @@ EOF
 	# toolchain carries the few MIPS kernel headers the loader uses
 	# (asm/asm.h, asm/regdef.h, ...: include/asm, from Linux).
 	mkdir -p "$IW/bin"
-	cat > "$IW/bin/gcc" <<EOF
-#!/bin/sh
-for a; do shift; [ "\$a" = -fhonour-copts ] || set -- "\$@" "\$a"; done
-exec ${CROSS}gcc -I"$HERE/include" -Wl,--build-id=none "\$@"
-EOF
+	{
+		echo '#!/bin/sh'
+		echo 'for a; do shift; [ "$a" = -fhonour-copts ] || set -- "$@" "$a"; done'
+		echo "exec ${CROSS}gcc -I\"$HERE/include\" -Wl,--build-id=none \"\$@\""
+	} > "$IW/bin/gcc"
 	chmod +x "$IW/bin/gcc"
 	cp -R "$IB/target/linux/ath79/image/lzma-loader/src" "$IW/loader"
 	make -s -C "$IW/loader" CC="$IW/bin/gcc" LD=${CROSS}ld OBJCOPY=${CROSS}objcopy \
@@ -274,7 +283,8 @@ EOF
 		LOADER_DATA="$IW/payload.lzma" BOARD="$DEVICE" all
 	initramfs=$OUT/openwrt-$REL-ath79-mikrotik-$DEVICE-initramfs-kernel.bin
 	cp "$IW/loader/loader.elf" "$initramfs"
-	log "initramfs: $(basename "$initramfs") ($(wc -c < "$initramfs") bytes)"
+	log "initramfs: $(basename "$initramfs") ($(wc -c < "$initramfs") bytes;" \
+		"rootfs cpio $(wc -c < "$IW/ramfs.cpio") bytes, official $(wc -c < "$IW/donor/ramfs.cpio"))"
 fi
 
 (cd "$OUT" && sha256sum *"$DEVICE"*.bin > sha256sums)
