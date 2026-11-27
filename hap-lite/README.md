@@ -15,6 +15,7 @@ and hEX lite (ath79/mikrotik), so only the device description was missing:
 | `build.sh` | download the official 25.12.6 ImageBuilder (checked against `sha256sums`), add the device, build the images |
 | `packages.txt` | packages on top of the ath79/mikrotik defaults (`build.sh -p`) |
 | `initramfs-packages.txt` | the much smaller set for the install image (`build.sh -i`): no LuCI, Wi-Fi, firewall, DHCP |
+| `test-from-19.07.sh` | checks the upgrade from 19.07 ("Upgrade from 19.07") |
 | `initramfs.py` | takes the official initramfs apart and puts a new rootfs in (`split`, `cpio`, `replace`) |
 | `patches/0001-*.patch` | the device for OpenWrt (`git am` on a v25.12.6 tree, or applied to the ImageBuilder by `build.sh`) |
 | `include/` | Linux 6.12.112 headers the ImageBuilder doesn't carry: dt-bindings (device tree) and a few MIPS `asm/` headers (lzma-loader) |
@@ -98,6 +99,56 @@ ath79/mikrotik.
 | LEDs | `green:user` (GPIO14): boot / failsafe / upgrade / running |
 | Button | reset (GPIO16) |
 | Wi-Fi | SoC WMAC (ath9k), calibration from RouterBOOT's `hard_config` |
+
+## Upgrade from 19.07
+
+Already running OpenWrt 19.07 (ar71xx) on it? Then no netboot is needed:
+sysupgrade straight from 19.07.
+
+**Use `…-941-2nd-squashfs-sysupgrade.bin`, not `-v7`.** A box running
+19.07 has RouterBOOT 6.x (RouterBOOT 7 can't boot 19.07's ELF kernel),
+and a v7 image wouldn't boot on it. 19.07 doesn't know about v7 images
+and would flash one without complaint.
+
+1. Check on the box:
+   ```sh
+   cat /tmp/sysinfo/board_name       # rb-941-2nd
+   grep firmware /proc/mtd           # size 00fe0000 (firmware at 0x20000, as 25.12 expects)
+   free                              # after copying the image: a few MB still free
+   ```
+2. Optional: keep a copy of the old settings for reference
+   (`sysupgrade -b /tmp/backup-19.07.tar.gz`, then copy it off). They
+   can't be carried over (step 3).
+3. Copy the image to `/tmp` and flash it **with `-n`** (don't keep
+   settings: 19.07's ar71xx config doesn't fit 25.12, and 19.07 doesn't
+   know that):
+   ```sh
+   scp …-941-2nd-squashfs-sysupgrade.bin root@192.168.1.1:/tmp/
+   ssh root@192.168.1.1 sysupgrade -n -v /tmp/openwrt-25.12.6-ath79-mikrotik-mikrotik_routerboard-941-2nd-squashfs-sysupgrade.bin
+   ```
+4. It comes back as 25.12.6 at 192.168.1.1 on ports 2-4 (port 1 is
+   WAN), fresh settings, LuCI on http.
+
+If it doesn't come back, netboot the initramfs (next section) and
+sysupgrade from there, or put RouterOS back with Netinstall.
+
+What `test-from-19.07.sh` checks (all passed for this build; run it
+again after changing packages):
+
+- 19.07.10's own `sysupgrade -T -n` (every check, no flashing), run in the
+  official 19.07.10 rootfs under qemu-user as `rb-941-2nd`, accepts the
+  image (our image lists `rb-941-2nd` in its supported devices). As
+  controls, the 19.07 image passes and our image is refused for another
+  board.
+- A simulated flash: 16 MiB with 19.07 installed and its overlay full of
+  data, then what 19.07's upgrade does (`mtd write - firmware`, the same
+  `firmware` partition from 0x20000 in both releases). 25.12's parsers
+  (`mtdsplit_minor`, `mtdsplit_squashfs`, ported to Python) find the
+  YAFFS `kernel` and the squashfs, the squashfs is byte-identical, and
+  the overlay starts with `deadc0de`. So 25.12 formats a fresh overlay
+  (8.8 MiB) instead of mounting 19.07's.
+- Not covered: booting 25.12 on the real box (no emulator for this
+  board).
 
 ## Install (first time, from RouterOS)
 
