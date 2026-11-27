@@ -1,0 +1,125 @@
+From 1adabd3c907d563d30f2c351ca6d15db5f19d1cb Mon Sep 17 00:00:00 2001
+From: superwrt <superwrt@localhost>
+Date: Fri, 27 Nov 2026 03:26:26 +0000
+Subject: [PATCH] ath79: add support for MikroTik RouterBOARD 941-2nD (hAP
+ lite)
+
+The hAP lite was supported by ar71xx (rb-941-2nd, OpenWrt 19.07) but
+never ported to ath79. Hardware data from ar71xx mach-rbspi.c
+(rbhapl_setup) and its board scripts:
+
+- SoC: QCA9533, 32 MiB RAM, 16 MiB SPI NOR
+- Ethernet: 4 ports on the built-in switch (PHY0-PHY3) behind GMAC1;
+  port 1 (internet, WAN) is PHY3, ports 2-4 are PHY2-PHY0; GMAC0 unused
+- Wi-Fi: SoC WMAC 2.4 GHz, calibration in hard_config wlan_data at
+  0x1000, MAC = base + 4
+- LED: user (GPIO14, active low); button: reset (GPIO16)
+
+MACs: WAN = base, LAN = base + 1 (the default case).
+
+Install: netboot the initramfs image (RouterBOOT, BOOTP/TFTP), then
+sysupgrade with sysupgrade.bin (RouterBOOT 6) or sysupgrade-v7.bin
+(RouterBOOT 7).
+---
+ .../qca9533_mikrotik_routerboard-941-2nd.dts  | 37 +++++++++++++++++++
+ target/linux/ath79/image/mikrotik.mk          |  9 +++++
+ .../base-files/etc/board.d/02_network         |  4 ++
+ .../etc/hotplug.d/firmware/10-ath9k-eeprom    |  3 ++
+ 4 files changed, 53 insertions(+)
+ create mode 100644 target/linux/ath79/dts/qca9533_mikrotik_routerboard-941-2nd.dts
+
+diff --git a/target/linux/ath79/dts/qca9533_mikrotik_routerboard-941-2nd.dts b/target/linux/ath79/dts/qca9533_mikrotik_routerboard-941-2nd.dts
+new file mode 100644
+index 0000000..56ae16a
+--- /dev/null
++++ b/target/linux/ath79/dts/qca9533_mikrotik_routerboard-941-2nd.dts
+@@ -0,0 +1,37 @@
++// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
++
++#include "qca9533_mikrotik_routerboard-16m.dtsi"
++
++/ {
++	compatible = "mikrotik,routerboard-941-2nd", "qca,qca9533";
++	model = "MikroTik RouterBOARD 941-2nD (hAP lite)";
++
++	aliases {
++		led-boot = &led_user;
++		led-failsafe = &led_user;
++		led-running = &led_user;
++		led-upgrade = &led_user;
++	};
++
++	leds {
++		compatible = "gpio-leds";
++
++		led_user: user {
++			label = "green:user";
++			gpios = <&gpio 14 GPIO_ACTIVE_LOW>;
++		};
++	};
++};
++
++/*
++ * All four ports are on the built-in switch (PHY0-PHY3), behind GMAC1:
++ * "1" (internet) is PHY3, "2"-"4" are PHY2-PHY0. GMAC0 (eth0 in
++ * qca953x.dtsi, PHY4) is not wired and stays disabled, so the switch's
++ * GMAC1 shows up as eth0.
++ */
++
++&wmac {
++	status = "okay";
++
++	qca,no-eeprom;
++};
+diff --git a/target/linux/ath79/image/mikrotik.mk b/target/linux/ath79/image/mikrotik.mk
+index fa64b08..2139578 100644
+--- a/target/linux/ath79/image/mikrotik.mk
++++ b/target/linux/ath79/image/mikrotik.mk
+@@ -91,6 +91,15 @@ define Device/mikrotik_routerboard-922uags-5hpacd
+ endef
+ TARGET_DEVICES += mikrotik_routerboard-922uags-5hpacd
+ 
++define Device/mikrotik_routerboard-941-2nd
++  $(Device/mikrotik_nor)
++  SOC := qca9533
++  DEVICE_MODEL := RouterBOARD 941-2nD (hAP lite)
++  IMAGE_SIZE := 16256k
++  SUPPORTED_DEVICES += rb-941-2nd
++endef
++TARGET_DEVICES += mikrotik_routerboard-941-2nd
++
+ define Device/mikrotik_routerboard-951g-2hnd
+   $(Device/mikrotik_nand)
+   SOC := ar9344
+diff --git a/target/linux/ath79/mikrotik/base-files/etc/board.d/02_network b/target/linux/ath79/mikrotik/base-files/etc/board.d/02_network
+index a7a1f34..278de7c 100644
+--- a/target/linux/ath79/mikrotik/base-files/etc/board.d/02_network
++++ b/target/linux/ath79/mikrotik/base-files/etc/board.d/02_network
+@@ -37,6 +37,10 @@ ath79_setup_interfaces()
+ 	mikrotik,routerboard-wapr-2nd)
+ 		ucidef_set_interface_lan "eth0"
+ 		;;
++	mikrotik,routerboard-941-2nd)
++		ucidef_add_switch "switch0" \
++			"0@eth0" "1:lan:4" "2:lan:3" "3:lan:2" "4:wan:1"
++		;;
+ 	mikrotik,routerboard-951ui-2hnd|\
+ 	mikrotik,routerboard-951ui-2nd|\
+ 	mikrotik,routerboard-952ui-5ac2nd)
+diff --git a/target/linux/ath79/mikrotik/base-files/etc/hotplug.d/firmware/10-ath9k-eeprom b/target/linux/ath79/mikrotik/base-files/etc/hotplug.d/firmware/10-ath9k-eeprom
+index 64e5b8c..d8f0914 100644
+--- a/target/linux/ath79/mikrotik/base-files/etc/hotplug.d/firmware/10-ath9k-eeprom
++++ b/target/linux/ath79/mikrotik/base-files/etc/hotplug.d/firmware/10-ath9k-eeprom
+@@ -50,6 +50,9 @@ case "$FIRMWARE" in
+ 	mikrotik,routerboard-962uigs-5hact2hnt)
+ 		caldata_mikrotik_ath9k 0x1000 0x440 $(macaddr_add "$mac_base" 7)
+ 		;;
++	mikrotik,routerboard-941-2nd)
++		caldata_mikrotik_ath9k 0x1000 0x440 $(macaddr_add "$mac_base" 4)
++		;;
+ 	mikrotik,routerboard-951g-2hnd|\
+ 	mikrotik,routerboard-951ui-2hnd)
+ 		caldata_mikrotik_ath9k 0x1000 0x440 $(macaddr_add "$mac_base" +11)
+-- 
+2.43.0
+

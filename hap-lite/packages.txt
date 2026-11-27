@@ -1,0 +1,14 @@
+# Packages for hap-lite/build.sh, on top of the ath79/mikrotik defaults
+# (dnsmasq, firewall4, odhcpd, ppp, wpad-basic-mbedtls, kmod-ath9k, swconfig,
+# ...). One per line, '#' comments, '-name' removes a default package.
+#
+# The hAP lite has 16 MiB flash but only 32 MiB RAM: keep it small, and
+# prefer things that don't stay resident.
+
+# Web UI (uhttpd + LuCI). Remove both lines for a CLI-only box with more
+# free RAM.
+luci
+luci-ssl
+
+# Compressed swap in RAM: helps a lot with 32 MiB
+zram-swap

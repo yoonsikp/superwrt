@@ -18,6 +18,7 @@ making images from a package list.
 | `patches/` | patches applied to the OpenWrt tree: backport of the upstream fbdev split (no `kmod-fb` with DRM) |
 | `zfs.md` | how the OpenZFS packages fit together |
 | `TODO.md` | open items |
+| `hap-lite/` | separate: OpenWrt 25.12.6 for the MikroTik hAP lite (RB941-2nD), from the official ImageBuilder ([`hap-lite/README.md`](hap-lite/README.md)) |
 
 ## Disk layout
 
