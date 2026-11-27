@@ -14,7 +14,8 @@ and hEX lite (ath79/mikrotik), so only the device description was missing:
 |---|---|
 | `build.sh` | download the official 25.12.6 ImageBuilder (checked against `sha256sums`), add the device, build the images |
 | `packages.txt` | packages on top of the ath79/mikrotik defaults (`build.sh -p`) |
-| `packages-noluci.txt` | the same without LuCI/uhttpd (ssh only, more free RAM): `build.sh -p hap-lite/packages-noluci.txt` |
+| `packages-noluci.txt` | without LuCI/uhttpd (ssh only, more free RAM), with `wpad-mesh-wolfssl` (802.11s mesh, WPA3) instead of `wpad-basic-mbedtls`: `build.sh -p hap-lite/packages-noluci.txt` |
+| `files-open-wifi/` | Wi-Fi on from the first boot, **open** (no password), SSID `OpenWrt`, on LAN: `build.sh -F hap-lite/files-open-wifi` (OpenWrt's board.json Wi-Fi defaults). Anyone in range is on your LAN: set a root password at once |
 | `initramfs-packages.txt` | the much smaller set for the install image (`build.sh -i`): no LuCI, Wi-Fi, firewall, DHCP |
 | `test-from-19.07.sh` | checks the upgrade from 19.07 ("Upgrade from 19.07") |
 | `initramfs.py` | takes the official initramfs apart and puts a new rootfs in (`split`, `cpio`, `replace`) |

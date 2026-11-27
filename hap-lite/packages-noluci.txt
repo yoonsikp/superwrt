@@ -2,5 +2,10 @@
 # without the web UI (no LuCI, no uhttpd): ssh only, more free RAM on the
 # hAP lite's 32 MiB. LuCI can be added later: apk add luci
 
+# Full wpad (802.11s mesh, WPA3, ...) with wolfSSL, instead of the default
+# wpad-basic-mbedtls (they conflict)
+-wpad-basic-mbedtls
+wpad-mesh-wolfssl
+
 # Compressed swap in RAM: helps a lot with 32 MiB
 zram-swap

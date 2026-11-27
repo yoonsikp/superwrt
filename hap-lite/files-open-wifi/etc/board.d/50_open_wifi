@@ -1,0 +1,11 @@
+# hap-lite/files-open-wifi (build.sh -F): Wi-Fi on from the first boot,
+# open (no password), SSID "OpenWrt", on the lan network. OpenWrt's own
+# defaults mechanism: board.json wlan defaults, which the Wi-Fi detection
+# (/lib/wifi/mac80211.uc) turns into an enabled wifi-iface.
+. /lib/functions/uci-defaults.sh
+
+board_config_update
+ucidef_set_wireless all OpenWrt none
+board_config_flush
+
+exit 0
