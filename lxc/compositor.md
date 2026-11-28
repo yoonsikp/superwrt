@@ -445,10 +445,6 @@ Notes:
   and Alacritty, and Brave's two-finger swipe back doesn't work (pinch and
   three-finger swipes do). A patch for KWin: [`desktop/kwin/`](desktop/kwin/).
   Until then, per program: `scrolling.multiplier = 1` in Alacritty's config.
-- Refresh rate: the nested KWin stays at 60 Hz whatever desktop0's screen
-  runs at (`kscreen-doctor -o`), as sway sends it no frame timing for the
-  surface it asks on. A patch for that too, in the same library:
-  [`desktop/kwin/`](desktop/kwin/).
 - Sunshine: KWin has neither wlroots screencopy nor the wlroots virtual
   input protocols, so `capture = wlr` and the libvirtualhid patch don't
   work under Plasma. Options (not tested yet): `capture = kwin` (PipeWire
