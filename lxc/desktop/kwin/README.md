@@ -31,10 +31,47 @@ version 5).
 | `0001-backends-wayland-forward-scroll-source-steps-stops.patch` | KWin master (upstream merge request) |
 | `0001-backends-wayland-forward-scroll-source-steps-stops-6.7.4.patch` | KWin 6.7.4 (Debian sid's); the same change, `pointerAxisChanged` there has no `autoscroll` argument |
 
-Status: compiles against KWin 6.7.4 (Debian sid, Qt 6.11). Runtime test
-(nested in a headless sway, a virtual pointer scrolling into `wev`): stock
-6.7.4 gives `wev` only plain `axis` events (no source, no stop, no steps);
-the patched result is pending.
+Tested: KWin 6.7.4 (Debian sid, Qt 6.11) nested in a headless sway 1.11
+(software rendering, `KWIN_COMPOSE=Q`), a virtual pointer on the host
+scrolling into `wev` running in the nested KWin (`WAYLAND_DEBUG`):
+
+| | stock 6.7.4 | patched |
+|---|---|---|
+| finger scroll (10, then stop) | `axis(…, 10)` | `axis_source(1)`, `axis(…, 10)`; `axis_source(1)`, `axis_stop` |
+| wheel, 2 steps (30) | `axis(…, 30)` | `axis_source(0)`, `axis_value120(0, 240)`, `axis(…, 30)` |
+
+Not tested yet: Brave and Alacritty in the KDE desktop on the box.
+
+## Using it in a Debian sid KDE desktop
+
+The nested backend is in `libkwin.so`, so only that library changes. Build
+it from Debian's source with the 6.7.4 patch (or use a copy built that
+way), put it next to, not over, Debian's, and point only KWin at it:
+
+```sh
+# inside the desktop, as root (Debian's kwin 6.7.4 installed)
+mkdir -p /usr/local/lib/kwin-scroll
+cp libkwin.so.6.7.4 /usr/local/lib/kwin-scroll/
+ln -sf libkwin.so.6.7.4 /usr/local/lib/kwin-scroll/libkwin.so.6
+systemctl --user -M browser@ edit plasma-kwin_wayland
+#   [Service]
+#   Environment=LD_LIBRARY_PATH=/usr/local/lib/kwin-scroll
+systemctl --user -M browser@ restart desktop-session
+```
+
+Back to Debian's: `systemctl --user -M browser@ revert plasma-kwin_wayland`
+(drops the drop-in, including any other lines in it, e.g. `KWIN_COMPOSE`)
+and restart the session. It only fits Debian's kwin 6.7.4: when apt
+upgrades kwin, take the drop-in out (or rebuild the library for the new
+version).
+
+Building it: `apt source kwin` and `apt build-dep kwin` in a Debian sid
+system, apply the patch, `cmake -S . -B build -G Ninja
+-DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=OFF`, `ninja -C build
+kwin_wayland`, `strip --strip-unneeded` on `build/bin/libkwin.so.6.7.4`. (The
+full Debian package doesn't build against today's sid: Qt 6.11 moved
+`qqmlregistration.h`, and the virtual keyboard settings module misses it;
+unrelated to the patch.)
 
 ## Upstream
 
