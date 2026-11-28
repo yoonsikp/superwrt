@@ -1,0 +1,32 @@
+diff --git a/src/backends/wayland/wayland_output.cpp b/src/backends/wayland/wayland_output.cpp
+--- a/src/backends/wayland/wayland_output.cpp
++++ b/src/backends/wayland/wayland_output.cpp
+@@ -314,6 +314,19 @@
+     }
+     m_viewport->setDestination(QSize(std::round(modeSize().width() / scale()), std::round(modeSize().height() / scale())));
+     m_surface->setScale(1);
++    // Ask for the presentation feedback on a layer surface that gets new content
++    // in this frame, not on the main surface: that one only holds a single pixel
++    // buffer, for which wlroots based compositors send no feedback, so the
++    // refresh rate would never be learned and stay at 60Hz. The request has to
++    // come before that surface's commit.
++    KWayland::Client::Surface *feedbackSurface = m_surface.get();
++    for (OutputLayer *layer : layersToUpdate) {
++        if (layer->type() != OutputLayerType::CursorOnly) {
++            feedbackSurface = static_cast<WaylandLayer *>(layer)->surface();
++            break;
++        }
++    }
++    struct wp_presentation_feedback *presentationFeedback = wp_presentation_feedback(m_backend->display()->presentationTime(), *feedbackSurface);
+     // commit the subsurfaces before the main surface
+     for (OutputLayer *layer : layersToUpdate) {
+         // TODO maybe also make the cursor a WaylandLayer?
+@@ -326,7 +339,7 @@
+     }
+     FrameData frameData{
+         frame,
+-        wp_presentation_feedback(m_backend->display()->presentationTime(), *m_surface),
++        presentationFeedback,
+         wl_surface_frame(*m_surface),
+     };
+     wp_presentation_feedback_add_listener(frameData.presentationFeedback, &s_presentationListener, this);
