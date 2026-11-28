@@ -72,33 +72,35 @@ surface's commit.
 
 Tested: the same nested setup as above with a small animating client in
 the nested KWin, 4 s: stock 6.7.4 got 0 frames presented, 61 discarded;
-patched 88 presented, 1 discarded. The headless sway there reports refresh
-0 (unknown), so the rate itself shows only on a real screen: after the
-library is in, `kscreen-doctor -o` in the KDE desktop should show the host
-screen's rate.
+patched 88 presented, 1 discarded. On the box (sway at 120 Hz on HDMI):
+`kscreen-doctor -o` in the KDE desktop shows 120 Hz, no freezes so far.
 
 ## Using it in a Debian sid KDE desktop
 
 The nested backend is in `libkwin.so`, so only that library changes. Build
 it from Debian's source with both 6.7.4 patches (or use a copy built that
-way), put it next to, not over, Debian's, and point only KWin at it:
+way) and put it in place of Debian's with `dpkg-divert`, which moves
+Debian's file aside and keeps it for apt. (`LD_LIBRARY_PATH` doesn't work:
+Debian gives `kwin_wayland` the `cap_sys_nice` file capability, and the
+loader ignores the variable for such programs.)
 
 ```sh
 # inside the desktop, as root (Debian's kwin 6.7.4 installed)
-mkdir -p /usr/local/lib/kwin-scroll
-cp libkwin.so.6.7.4 /usr/local/lib/kwin-scroll/
-ln -sf libkwin.so.6.7.4 /usr/local/lib/kwin-scroll/libkwin.so.6
-systemctl --user -M browser@ edit plasma-kwin_wayland
-#   [Service]
-#   Environment=LD_LIBRARY_PATH=/usr/local/lib/kwin-scroll
+L=/usr/lib/x86_64-linux-gnu/libkwin.so.6.7.4
+dpkg-divert --add --rename --divert $L.debian $L
+cp libkwin.so.6.7.4 $L.new && mv $L.new $L
 systemctl --user -M browser@ restart desktop-session
 ```
 
-Back to Debian's: `systemctl --user -M browser@ revert plasma-kwin_wayland`
-(drops the drop-in, including any other lines in it, e.g. `KWIN_COMPOSE`)
-and restart the session. It only fits Debian's kwin 6.7.4: when apt
-upgrades kwin, take the drop-in out (or rebuild the library for the new
-version).
+Copy to a new name and rename (as above), not over the file: KWin has it
+mapped while running. Check that it's loaded: `grep -m1 libkwin
+/proc/$(pidof kwin_wayland)/maps` (no `(deleted)` at the end), and
+`kscreen-doctor -o` for the rate.
+
+Back to Debian's: `rm $L && dpkg-divert --remove --rename $L`, then restart
+the session. It only fits Debian's kwin 6.7.4: when apt upgrades kwin, the
+new version's library has another name and is used as is; remove the
+divert then (same command).
 
 Building it: `apt source kwin` and `apt build-dep kwin` in a Debian sid
 system, apply the patches, `cmake -S . -B build -G Ninja
