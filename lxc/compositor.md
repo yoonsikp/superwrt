@@ -379,9 +379,13 @@ Suites: sid
 Components: main
 Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
 EOF
-rm -f /etc/apt/sources.list            # no trixie entries left, and no pin
-apt update && apt full-upgrade -y      # holding sid back in preferences.d
+rm -f /etc/apt/sources.list            # no trixie entries left
+apt update && apt full-upgrade -y
 ```
+
+No pin in `/etc/apt/preferences.d/` may hold sid back (e.g. `Pin: release
+a=unstable` with priority 100): `apt-cache policy kwin-wayland` must show
+the sid version as the candidate.
 
 Then Plasma, minimal (no recommends): shell, KWin, a terminal, the
 settings app and the sound applet/settings page (`plasma-pa`, which uses
