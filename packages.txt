@@ -11,6 +11,11 @@ kmod-ath9k
 kmod-ath9k-htc
 kmod-mt7921u
 kmod-rtw88-8723du
+# Intel (laptops, e.g. ThinkPad T490): AC 9560 / AX201. Access point on
+# 2.4 GHz only (Intel's firmware allows no AP on 5 GHz)
+kmod-iwlwifi
+iwlwifi-firmware-iwl9000
+iwlwifi-firmware-ax201
 wpad-mesh-wolfssl
 
 # Mobile modem (LTE/5G)
