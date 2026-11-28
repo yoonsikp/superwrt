@@ -1,0 +1,141 @@
+diff --git a/src/backends/wayland/wayland_backend.cpp b/src/backends/wayland/wayland_backend.cpp
+index 10c95f60dc..05e48cbf8a 100644
+--- a/src/backends/wayland/wayland_backend.cpp
++++ b/src/backends/wayland/wayland_backend.cpp
+@@ -37,6 +37,7 @@
+ #include <ranges>
+ #include <unistd.h>
+ #include <wayland-client-core.h>
++#include <wayland-client-protocol.h>
+ 
+ #include "wayland-linux-dmabuf-v1-client-protocol.h"
+ 
+@@ -132,23 +133,63 @@ WaylandInputDevice::WaylandInputDevice(KWayland::Client::Pointer *pointer, Wayla
+         }
+         Q_EMIT pointerButtonChanged(button, state, std::chrono::milliseconds(time), this);
+     });
+-    // TODO: Send discreteDelta and source as well.
+-    connect(pointer, &Pointer::axisChanged, this, [this](quint32 time, Pointer::Axis nativeAxis, qreal delta) {
+-        PointerAxis axis;
++    // A scroll arrives as a group of wl_pointer events (axis_source,
++    // axis_discrete, axis, axis_stop) that ends with wl_pointer.frame. Collect
++    // them and pass them on together at the frame, so that KWin's own clients
++    // get the scroll source, the wheel steps and the end of a finger scroll,
++    // as with a local input device: wheel scrolling then moves by steps, and
++    // clients can tell a touchpad scroll and its end (e.g. swipe navigation).
++    // Without frames (wl_pointer before version 5) every event is passed on
++    // right away.
++    m_pointerHasFrames = wl_proxy_get_version(reinterpret_cast<wl_proxy *>(static_cast<wl_pointer *>(*pointer))) >= WL_POINTER_FRAME_SINCE_VERSION;
++    const auto toAxis = [](Pointer::Axis nativeAxis) {
+         switch (nativeAxis) {
+         case Pointer::Axis::Horizontal:
+-            axis = PointerAxis::Horizontal;
+-            break;
++            return PointerAxis::Horizontal;
+         case Pointer::Axis::Vertical:
+-            axis = PointerAxis::Vertical;
++            return PointerAxis::Vertical;
++        }
++        Q_UNREACHABLE();
++    };
++    connect(pointer, &Pointer::axisSourceChanged, this, [this](Pointer::AxisSource source) {
++        switch (source) {
++        case Pointer::AxisSource::Wheel:
++            m_pendingAxisSource = PointerAxisSource::Wheel;
+             break;
+-        default:
+-            Q_UNREACHABLE();
++        case Pointer::AxisSource::Finger:
++            m_pendingAxisSource = PointerAxisSource::Finger;
++            break;
++        case Pointer::AxisSource::Continuous:
++            m_pendingAxisSource = PointerAxisSource::Continuous;
++            break;
++        case Pointer::AxisSource::WheelTilt:
++            m_pendingAxisSource = PointerAxisSource::WheelTilt;
++            break;
++        }
++    });
++    connect(pointer, &Pointer::axisDiscreteChanged, this, [this, toAxis](Pointer::Axis nativeAxis, qint32 discrete) {
++        pendingAxis(toAxis(nativeAxis)).discrete += discrete;
++    });
++    connect(pointer, &Pointer::axisChanged, this, [this, toAxis](quint32 time, Pointer::Axis nativeAxis, qreal delta) {
++        PendingAxis &pending = pendingAxis(toAxis(nativeAxis));
++        pending.delta += delta;
++        pending.hasDelta = true;
++        pending.time = std::chrono::milliseconds(time);
++        if (!m_pointerHasFrames) {
++            flushPendingAxes();
++        }
++    });
++    connect(pointer, &Pointer::axisStopped, this, [this, toAxis](quint32 time, Pointer::Axis nativeAxis) {
++        PendingAxis &pending = pendingAxis(toAxis(nativeAxis));
++        pending.stopped = true;
++        pending.time = std::chrono::milliseconds(time);
++        if (!m_pointerHasFrames) {
++            flushPendingAxes();
+         }
+-        Q_EMIT pointerAxisChanged(axis, delta, 0, PointerAxisSource::Unknown, false, false, std::chrono::milliseconds(time), this);
+     });
+ 
+     connect(pointer, &Pointer::frame, this, [this]() {
++        flushPendingAxes();
+         Q_EMIT pointerFrame(this);
+     });
+ 
+@@ -284,6 +325,28 @@ bool WaylandInputDevice::isLidSwitch() const
+     return false;
+ }
+ 
++WaylandInputDevice::PendingAxis &WaylandInputDevice::pendingAxis(PointerAxis axis)
++{
++    return axis == PointerAxis::Horizontal ? m_pendingHorizontalAxis : m_pendingVerticalAxis;
++}
++
++void WaylandInputDevice::flushPendingAxes()
++{
++    for (const PointerAxis axis : {PointerAxis::Vertical, PointerAxis::Horizontal}) {
++        PendingAxis &pending = pendingAxis(axis);
++        if (pending.hasDelta) {
++            // A wheel step is 120 in the high-resolution unit (v120)
++            Q_EMIT pointerAxisChanged(axis, pending.delta, pending.discrete * 120, m_pendingAxisSource, false, false, pending.time, this);
++        }
++        if (pending.stopped) {
++            // A scroll value of 0 is the end of a finger or continuous scroll
++            Q_EMIT pointerAxisChanged(axis, 0, 0, m_pendingAxisSource, false, false, pending.time, this);
++        }
++        pending = PendingAxis{};
++    }
++    m_pendingAxisSource = PointerAxisSource::Unknown;
++}
++
+ KWayland::Client::Pointer *WaylandInputDevice::nativePointer() const
+ {
+     return m_pointer.get();
+diff --git a/src/backends/wayland/wayland_backend.h b/src/backends/wayland/wayland_backend.h
+index 6dc3ebb11e..d7e5fa1d94 100644
+--- a/src/backends/wayland/wayland_backend.h
++++ b/src/backends/wayland/wayland_backend.h
+@@ -100,6 +100,22 @@ private:
+     std::unique_ptr<KWayland::Client::PointerSwipeGesture> m_swipeGesture;
+ 
+     QSet<quint32> m_pressedKeys;
++
++    // Scroll events of the current wl_pointer frame, passed on together
++    struct PendingAxis
++    {
++        qreal delta = 0;
++        qint32 discrete = 0;
++        bool hasDelta = false;
++        bool stopped = false;
++        std::chrono::milliseconds time{0};
++    };
++    PendingAxis &pendingAxis(PointerAxis axis);
++    void flushPendingAxes();
++    PendingAxis m_pendingVerticalAxis;
++    PendingAxis m_pendingHorizontalAxis;
++    PointerAxisSource m_pendingAxisSource = PointerAxisSource::Unknown;
++    bool m_pointerHasFrames = false;
+ };
+ 
+ class WaylandInputBackend : public InputBackend

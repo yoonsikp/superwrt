@@ -440,6 +440,11 @@ Notes:
   setting: change it in System Settings, Keyboard, Shortcuts.
 - Harmless in the log: the polkit agent can't register (no login
   session), UPower missing, the document portal without FUSE.
+- Scrolling: KWin's nested backend passes scroll events on without their
+  source, wheel steps or end, so wheel scrolling is far too fast in Brave
+  and Alacritty, and Brave's two-finger swipe back doesn't work (pinch and
+  three-finger swipes do). A patch for KWin: [`desktop/kwin/`](desktop/kwin/).
+  Until then, per program: `scrolling.multiplier = 1` in Alacritty's config.
 - Sunshine: KWin has neither wlroots screencopy nor the wlroots virtual
   input protocols, so `capture = wlr` and the libvirtualhid patch don't
   work under Plasma. Options (not tested yet): `capture = kwin` (PipeWire
