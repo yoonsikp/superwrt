@@ -414,8 +414,14 @@ Notes:
 - Shutdown/restart in Plasma act on the container (its systemd is PID 1):
   shutdown stops the desktop until `/etc/init.d/desktop start` or the
   next boot, restart restarts it, log out restarts the session.
-- Right Ctrl toggles KWin's nested-mode input grab (see its title bar); not
-  needed here, desktop0's Ctrl+Alt+0…6 keep working either way.
+- Right Ctrl toggles KWin's nested-mode pointer grab (see its title bar;
+  hardwired in KWin, no setting). Without the grab, KWin hands its cursor
+  image to desktop0, which draws it where the real mouse is; with it, KWin
+  locks desktop0's pointer and draws its own cursor at its own position.
+  Needed when something moves KWin's pointer other than the real mouse,
+  e.g. Sunshine: the stream and the clicks are right either way, but only
+  with the grab does the cursor on the box's own screen follow. Press it
+  again to release. desktop0's Ctrl+Alt+0…6 keep working either way.
 - `Ctrl+Alt+T` is Konsole's global shortcut, not the "default terminal"
   setting: change it in System Settings, Keyboard, Shortcuts.
 - Harmless in the log: the polkit agent can't register (no login
