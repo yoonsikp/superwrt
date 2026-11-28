@@ -356,6 +356,74 @@ Snags:
 - `lxc.net.0.type = none` (share the host's network) doesn't work
   unprivileged (sysfs can't be mounted): give it a veth (above) or `empty`.
 
+### KDE Plasma in a desktop
+
+Plasma runs nested like sway: KWin is a Wayland client of desktop0 (it
+picks its Wayland backend itself when `WAYLAND_DISPLAY` is set). It needs
+**KWin 6.4 or newer**: Debian 13's KWin 6.3.6 stops passing frames to
+desktop0 when nested (the picture freezes, even `watch -n0.1 date`, until
+the mouse moves or the workspace is switched), fixed by the nested-backend
+rework in later KWin versions. So use Debian **sid** (KWin 6.7 at the time
+of writing) or Fedora 45. Tested on the box: Debian sid, no freezes.
+
+The LXC image server has no sid image: create a Debian 13 desktop as above,
+then switch it to sid inside (a full upgrade of the container, ~800 MB the
+first time; back it up on the host first, e.g. `cp -a
+<lxcpath>/desktop1 <lxcpath>/desktop1.trixie` with the container stopped):
+
+```sh
+cat > /etc/apt/sources.list.d/debian.sources <<'EOF'
+Types: deb
+URIs: http://deb.debian.org/debian
+Suites: sid
+Components: main
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+EOF
+rm -f /etc/apt/sources.list            # no trixie entries left, and no pin
+apt update && apt full-upgrade -y      # holding sid back in preferences.d
+```
+
+Then Plasma, minimal (no recommends): shell, KWin, a terminal, the
+settings app and the sound applet/settings page (`plasma-pa`, which uses
+the host's PulseAudio through `PULSE_SERVER`):
+
+```sh
+apt install -y --no-install-recommends plasma-desktop plasma-workspace \
+    kwin-wayland konsole systemsettings plasma-pa
+```
+
+In the desktop's `desktop-session.service`:
+
+```
+Environment=XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE
+ExecStart=/usr/bin/startplasma-wayland
+```
+
+then `systemctl --user -M browser@ daemon-reload` and `systemctl --user
+-M browser@ restart desktop-session` (`browser` = the desktop's user).
+
+Notes:
+
+- Logs: Plasma starts KWin, the shell and the rest as their own user
+  services (`plasma-kwin_wayland`, `plasma-plasmashell`, ...), not in
+  `desktop-session`: `journalctl --user -M browser@ --since -10min`.
+- Shutdown/restart in Plasma act on the container (its systemd is PID 1):
+  shutdown stops the desktop until `/etc/init.d/desktop start` or the
+  next boot, restart restarts it, log out restarts the session.
+- Right Ctrl toggles KWin's nested-mode input grab (see its title bar); not
+  needed here, desktop0's Ctrl+Alt+0…6 keep working either way.
+- `Ctrl+Alt+T` is Konsole's global shortcut, not the "default terminal"
+  setting: change it in System Settings, Keyboard, Shortcuts.
+- Harmless in the log: the polkit agent can't register (no login
+  session), UPower missing, the document portal without FUSE.
+- Sunshine: KWin has neither wlroots screencopy nor the wlroots virtual
+  input protocols, so `capture = wlr` and the libvirtualhid patch don't
+  work under Plasma. Options (not tested yet): `capture = kwin` (PipeWire
+  running in the session, and a `.desktop` file for Sunshine's binary with
+  `X-KDE-Wayland-Interfaces=zkde_screencast_unstable_v1,org_kde_kwin_fake_input`,
+  KWin only grants those protocols to programs listed so), or `capture =
+  portal` with `xdg-desktop-portal-kde`.
+
 ## Tagging: security-context-v1 and secctx
 
 `secctx` (in desktop0, connected to sway's main, untagged socket) creates
