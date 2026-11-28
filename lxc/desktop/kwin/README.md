@@ -1,11 +1,4 @@
-# KWin nested: two fixes
-
-A KDE desktop runs KWin nested inside desktop0, and two things in KWin's
-nested Wayland backend go wrong there: scrolling (below) and the refresh
-rate, stuck at 60 Hz ("Refresh rate", further down). Both fixes are in
-`libkwin.so`; one library built with both patches covers both.
-
-## Scroll source, wheel steps and scroll stops
+# KWin nested: scroll source, wheel steps and scroll stops
 
 A KDE desktop runs KWin nested inside desktop0 (`lxc/compositor.md`, "KDE
 Plasma in a desktop"). KWin's nested Wayland backend passes every scroll
@@ -21,7 +14,7 @@ the KDE desktop:
 Pinch and three-finger swipes work: they use the pointer-gestures protocol,
 which the backend already forwards.
 
-### The patch
+## The patch
 
 KWayland (which the backend uses) already delivers `axis_source`,
 `axis_discrete` and `axis_stop` (`wl_pointer` version 5). The patch collects
@@ -49,38 +42,10 @@ scrolling into `wev` running in the nested KWin (`WAYLAND_DEBUG`):
 
 Not tested yet: Brave and Alacritty in the KDE desktop on the box.
 
-## Refresh rate
-
-The nested KWin learns the rate of the screen it's shown on from the host
-compositor's presentation feedback (`wp_presentation`, the `refresh` of each
-presented frame) and assumes 60 Hz until then. It asks for that feedback
-on its main surface, which only holds a black single-pixel buffer; the
-picture is in a subsurface on top. wlroots (sway) draws a single-pixel
-buffer as a plain rectangle and sends no feedback for it (still so in
-wlroots master), so every frame comes back "discarded", KWin never learns
-the rate and stays at 60 Hz (`kscreen-doctor -o`: `1920x1080@60.00` with
-sway at 120 Hz).
-
-The patch asks for the feedback on the first layer surface that gets new
-content in the frame (the main surface only if none does), before that
-surface's commit.
-
-| File | For |
-|---|---|
-| `0002-backends-wayland-presentation-feedback-on-layer-surface.patch` | KWin master (applies; not built) |
-| `0002-backends-wayland-presentation-feedback-on-layer-surface-6.7.4.patch` | KWin 6.7.4 |
-
-Tested: the same nested setup as above with a small animating client in
-the nested KWin, 4 s: stock 6.7.4 got 0 frames presented, 61 discarded;
-patched 88 presented, 1 discarded. The headless sway there reports refresh
-0 (unknown), so the rate itself shows only on a real screen: after the
-library is in, `kscreen-doctor -o` in the KDE desktop should show the host
-screen's rate.
-
 ## Using it in a Debian sid KDE desktop
 
 The nested backend is in `libkwin.so`, so only that library changes. Build
-it from Debian's source with both 6.7.4 patches (or use a copy built that
+it from Debian's source with the 6.7.4 patch (or use a copy built that
 way), put it next to, not over, Debian's, and point only KWin at it:
 
 ```sh
@@ -101,7 +66,7 @@ upgrades kwin, take the drop-in out (or rebuild the library for the new
 version).
 
 Building it: `apt source kwin` and `apt build-dep kwin` in a Debian sid
-system, apply the patches, `cmake -S . -B build -G Ninja
+system, apply the patch, `cmake -S . -B build -G Ninja
 -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=OFF`, `ninja -C build
 kwin_wayland`, `strip --strip-unneeded` on `build/bin/libkwin.so.6.7.4`. (The
 full Debian package doesn't build against today's sid: Qt 6.11 moved
@@ -111,8 +76,8 @@ unrelated to the patch.)
 ## Upstream
 
 KWin is on KDE's GitLab: <https://invent.kde.org/plasma/kwin>. A merge
-request needs a KDE Identity account: fork, apply a master patch on a
-branch, push, open a merge request; one per patch. For the scroll patch:
+request needs a KDE Identity account: fork, apply the master patch on a
+branch, push, open the merge request with this text:
 
 > **backends/wayland: forward the scroll source, wheel steps and scroll stops**
 >
@@ -133,19 +98,3 @@ branch, push, open a merge request; one per patch. For the scroll patch:
 >
 > Not covered: axis_value120 and axis_relative_direction (wl_pointer 8 and
 > 9), since KWayland binds wl_seat at version 5.
-
-For the refresh rate patch:
-
-> **backends/wayland: ask for presentation feedback on a layer surface**
->
-> The nested Wayland backend asked for wp_presentation feedback on its main
-> surface, which only holds a single-pixel buffer, while the content is in
-> layer subsurfaces. wlroots based compositors render single-pixel buffers
-> as rectangles and send no presentation feedback for them, so every
-> frame's feedback is discarded and the output keeps the assumed 60Hz,
-> whatever the host screen's refresh rate is (e.g. a nested KWin in sway on
-> a 120Hz screen).
->
-> Ask for the feedback on the first layer surface updated in the frame
-> instead (the main surface only if none is), before that surface is
-> committed.
