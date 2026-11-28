@@ -406,6 +406,20 @@ ExecStart=/usr/bin/startplasma-wayland
 then `systemctl --user -M browser@ daemon-reload` and `systemctl --user
 -M browser@ restart desktop-session` (`browser` = the desktop's user).
 
+Battery status (laptop): UPower reads `/sys/class/power_supply` (visible
+read-only in the container, enough for reading), powerdevil feeds Plasma's
+"Power and Battery" widget (in `plasma-workspace`; it shows up in the system
+tray once UPower reports a battery, else Add Widgets):
+
+```sh
+apt install -y --no-install-recommends upower powerdevil
+upower -e                     # lists e.g. .../battery_BAT0
+systemctl --user -M browser@ restart desktop-session
+```
+
+The container can only show the level: no suspend, shutdown or brightness
+for the host (powerdevil may log errors about that; harmless).
+
 Notes:
 
 - Logs: Plasma starts KWin, the shell and the rest as their own user
