@@ -51,6 +51,8 @@ kmod-i2c-hid-acpi
 kmod-i2c-designware-platform
 kmod-intel-lpss-acpi
 kmod-intel-lpss-pci
+# Laptop touchpads/TrackPoints on the PS/2 controller (e.g. ThinkPad T490)
+kmod-input-mouse-ps2
 kmod-input-uinput
 libinput
 
