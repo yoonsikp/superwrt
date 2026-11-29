@@ -1,33 +1,44 @@
-From c0d8a72d3b880427ccd90595bdf42e081426ce59 Mon Sep 17 00:00:00 2001
+From 0bc83dc8ad3e9143a3068c835a48fd0cd02b65fc Mon Sep 17 00:00:00 2001
 From: superwrt <superwrt@localhost>
 Date: Sun, 29 Nov 2026 02:38:17 +0000
 Subject: [PATCH] ath79: mikrotik: slim kernel for a hAP lite only build
 
 The hAP lite (RB941-2nD) has 32 MiB of RAM; the shared mikrotik kernel
 carries the NAND/UBI/UBIFS, RB4xx/RB91x and DSA support of the bigger
-boards. Drop them. For a build of this device only: other mikrotik
-boards need them.
+boards, and the generic kernel BPF and a 128 KiB printk buffer (with its
+metadata, ~575 KiB). Drop them, and PCI (none on this board), zstd and
+deflate (UBIFS only); 32 KiB printk buffer. For a build of this device
+only: other mikrotik boards need them.
 ---
- target/linux/ath79/mikrotik/config-default | 40 ++++++++++------------
- 1 file changed, 19 insertions(+), 21 deletions(-)
+ target/linux/ath79/mikrotik/config-default | 56 +++++++++++-----------
+ 1 file changed, 29 insertions(+), 27 deletions(-)
 
 diff --git a/target/linux/ath79/mikrotik/config-default b/target/linux/ath79/mikrotik/config-default
-index 2c56b72..92553ad 100644
+index 2c56b72..5c7c32f 100644
 --- a/target/linux/ath79/mikrotik/config-default
 +++ b/target/linux/ath79/mikrotik/config-default
-@@ -5,45 +5,43 @@ CONFIG_CRYPTO_DEFLATE=y
+@@ -1,53 +1,55 @@
+ # CONFIG_AG71XX_LEGACY is not set
+ # CONFIG_AR8216_PHY is not set
++# CONFIG_BPF_JIT is not set
++# CONFIG_BPF_SYSCALL is not set
+ CONFIG_CRC16=y
+-CONFIG_CRYPTO_DEFLATE=y
++# CONFIG_CRYPTO_DEFLATE is not set
  CONFIG_CRYPTO_HASH_INFO=y
  CONFIG_CRYPTO_LZO=y
- CONFIG_CRYPTO_ZSTD=y
+-CONFIG_CRYPTO_ZSTD=y
 -CONFIG_GPIO_LATCH_MIKROTIK=y
 -CONFIG_GPIO_RB4XX=y
 -CONFIG_GPIO_RB91X_KEY=y
++# CONFIG_CRYPTO_ZSTD is not set
 +# CONFIG_GPIO_LATCH_MIKROTIK is not set
 +# CONFIG_GPIO_RB4XX is not set
 +# CONFIG_GPIO_RB91X_KEY is not set
  CONFIG_GPIO_WATCHDOG=y
  CONFIG_GPIO_WATCHDOG_ARCH_INITCALL=y
  CONFIG_GRO_CELLS=y
++CONFIG_LOG_BUF_SHIFT=15
  CONFIG_LZO_COMPRESS=y
  CONFIG_LZO_DECOMPRESS=y
  CONFIG_MFD_CORE=y
@@ -69,6 +80,7 @@ index 2c56b72..92553ad 100644
  # CONFIG_NVMEM_LAYOUT_U_BOOT_ENV is not set
  # CONFIG_NVMEM_SYSFS is not set
 -CONFIG_PHYLINK=y
++# CONFIG_PCI is not set
 +# CONFIG_PHYLINK is not set
  CONFIG_REGULATOR_FIXED_VOLTAGE=y
  CONFIG_SGL_ALLOC=y
@@ -78,8 +90,16 @@ index 2c56b72..92553ad 100644
 -CONFIG_UBIFS_FS=y
 +# CONFIG_UBIFS_FS is not set
  CONFIG_WATCHDOG_CORE=y
- CONFIG_XXHASH=y
+-CONFIG_XXHASH=y
++# CONFIG_XXHASH is not set
  CONFIG_ZLIB_DEFLATE=y
+ CONFIG_ZLIB_INFLATE=y
+-CONFIG_ZSTD_COMMON=y
+-CONFIG_ZSTD_COMPRESS=y
+-CONFIG_ZSTD_DECOMPRESS=y
++# CONFIG_ZSTD_COMMON is not set
++# CONFIG_ZSTD_COMPRESS is not set
++# CONFIG_ZSTD_DECOMPRESS is not set
 -- 
 2.43.0
 
