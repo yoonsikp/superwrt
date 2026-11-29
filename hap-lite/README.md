@@ -15,7 +15,9 @@ and hEX lite (ath79/mikrotik), so only the device description was missing:
 | `build.sh` | download the official 25.12.6 ImageBuilder (checked against `sha256sums`), add the device, build the images |
 | `packages.txt` | packages on top of the ath79/mikrotik defaults (`build.sh -p`) |
 | `packages-noluci.txt` | without LuCI/uhttpd (ssh only, more free RAM), with `wpad-mesh-wolfssl` (802.11s mesh, WPA3) instead of `wpad-basic-mbedtls`: `build.sh -p hap-lite/packages-noluci.txt` |
-| `files-debug/` | debug only (`build.sh -F hap-lite/files-debug`): all 4 ports LAN, and a log of everything (boot log, memory, switch, `hard_config`) saved to `/root/debug/` at 1, 3 and 6 minutes after boot ("Debug image") |
+| `files-debug-log/` | a log of everything (boot log, memory, switch, `hard_config`) saved to `/root/debug/` at 1, 3 and 6 minutes after each boot; `/etc/init.d/superwrt-debug disable` turns it off |
+| `files-debug/` | debug only: all 4 ports LAN, no WAN ("Debug image") |
+| `source/` | **the build to use**: OpenWrt from source with a kernel slimmed for 32 MiB ("Source build") |
 | `files-open-wifi/` | Wi-Fi on from the first boot, **open** (no password), SSID `OpenWrt`, on LAN: `build.sh -F hap-lite/files-open-wifi` (OpenWrt's board.json Wi-Fi defaults). Anyone in range is on your LAN: set a root password at once |
 | `initramfs-packages.txt` | the much smaller set for the install image (`build.sh -i`): no LuCI, Wi-Fi, firewall, DHCP |
 | `test-from-19.07.sh` | checks the upgrade from 19.07 ("Upgrade from 19.07") |
@@ -153,13 +155,48 @@ again after changing packages):
 - Not covered: booting 25.12 on the real box (no emulator for this
   board).
 
+## Source build (32 MiB RAM)
+
+The ImageBuilder images above use the official ath79/mikrotik kernel,
+which is shared with the 64-128 MiB MikroTik boards. On the hAP lite it
+leaves too little RAM: measured on the box, 25.12 had ~20.5 MiB after
+boot (19.07: 26.9 MiB) and its first boot ran out of memory (LED solid, no
+DHCP, no Wi-Fi; Ethernet itself worked). `source/build.sh` builds OpenWrt
+v25.12.6 just for this board:
+
+```sh
+hap-lite/source/build.sh -F hap-lite/files-open-wifi -F hap-lite/files-debug-log
+```
+
+- `source/patches/0003`: the subtarget kernel without NAND/UBI/UBIFS,
+  RB4xx/RB91x, DSA, PCI, BPF, zstd; 32 KiB printk buffer
+- `source/config.seed`: kernel `-Os`, no kallsyms, debugfs, core dumps,
+  SysRq, memory cgroups, namespaces (so no ujail); squashfs 64 KiB blocks
+  and 2 cached fragments; packages as `packages-noluci.txt` (wpad-mesh-wolfssl,
+  zram-swap) without PPPoE and uboot-envtools. IPv6, 802.11s mesh and
+  dnsmasq stay.
+
+Kernel RAM that is never freed (from the built `vmlinux`): 5441 KiB,
+against ~10000 KiB for the official 25.12 mikrotik kernel and 5118 KiB
+for 19.07. All 56 modules resolve against it (`depmod -e`). Because the
+kernel is its own, kernel modules can't come from the official
+repositories later (other packages can).
+
+Flash it like any sysupgrade image, but from 19.07's rescue initramfs
+stream it instead of copying it to `/tmp` (that runs a 32 MiB box out of
+RAM):
+
+```sh
+cat hap-lite-25.12.6-SLIM-sysupgrade.bin | ssh root@192.168.1.1 'mtd -e firmware write - firmware && echo WRITE-OK'
+```
+
 ## Debug image
 
 For a box that boots (LED solid) but answers neither on Ethernet nor on
 Wi-Fi. Build:
 
 ```sh
-hap-lite/build.sh -p hap-lite/packages-noluci.txt -F hap-lite/files-open-wifi -F hap-lite/files-debug -I -o hap-lite/work/out-debug
+hap-lite/build.sh -p hap-lite/packages-noluci.txt -F hap-lite/files-open-wifi -F hap-lite/files-debug-log -F hap-lite/files-debug -I -o hap-lite/work/out-debug
 ```
 
 1. Netboot the official 19.07.10 initramfs

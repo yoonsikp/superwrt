@@ -1,5 +1,5 @@
 #!/bin/sh /etc/rc.common
-# hap-lite/files-debug: save what's needed to debug a box without network
+# hap-lite/files-debug-log: save what's needed to debug a box without network
 # to flash, in /root/debug/ (the overlay, JFFS2): at 1, 3 and 6 minutes
 # after each boot. Read it back from a RAM-only rescue system
 # (hap-lite/README.md "Debug image").

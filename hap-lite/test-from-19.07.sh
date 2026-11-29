@@ -27,7 +27,9 @@ T=$HERE/work/test-19.07
 mkdir -p "$T"
 U=https://downloads.openwrt.org/releases/19.07.10/targets/ar71xx/mikrotik
 OLD=openwrt-19.07.10-ar71xx-mikrotik-rb-nor-flash-16M-squashfs-sysupgrade.bin
-curl -fsSL -o "$T/sha256sums" "$U/sha256sums"
+curl -fsSL -o "$T/sha256sums.new" "$U/sha256sums" && mv "$T/sha256sums.new" "$T/sha256sums" ||
+	{ [[ -f $T/sha256sums ]] && echo "(downloads.openwrt.org unreachable: using the cached sha256sums)"; } ||
+	{ echo "can't fetch $U/sha256sums" >&2; exit 1; }
 (cd "$T" && grep -F " *$OLD" sha256sums | sha256sum -c --status 2>/dev/null) ||
 	curl -fsSL -o "$T/$OLD" "$U/$OLD"
 (cd "$T" && grep -F " *$OLD" sha256sums | sha256sum -c --status) || { echo "$OLD: sha256 mismatch" >&2; exit 1; }
