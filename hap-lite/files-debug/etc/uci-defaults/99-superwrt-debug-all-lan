@@ -1,0 +1,12 @@
+#!/bin/sh
+# hap-lite/files-debug: all four ports on LAN (DHCP on any port), no WAN,
+# so a wrong port numbering can't hide the box
+uci -q batch <<'EOT'
+set network.@switch_vlan[0].ports='1 2 3 4 0t'
+delete network.@switch_vlan[1]
+delete network.wan
+delete network.wan6
+EOT
+uci commit network
+/etc/init.d/superwrt-debug enable
+exit 0

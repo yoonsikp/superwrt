@@ -1,0 +1,55 @@
+#!/bin/sh /etc/rc.common
+# hap-lite/files-debug: save what's needed to debug a box without network
+# to flash, in /root/debug/ (the overlay, JFFS2): at 1, 3 and 6 minutes
+# after each boot. Read it back from a RAM-only rescue system
+# (hap-lite/README.md "Debug image").
+
+START=99
+
+dump() {
+	local f=$1
+	{
+		echo "### $(date) uptime: $(cat /proc/uptime)"
+		cat /etc/openwrt_release
+		for c in "cat /proc/meminfo" "free" "top -bn1" "cat /proc/mtd" \
+			"ls -la /sys/firmware/mikrotik/hard_config/" \
+			"ls -la /sys/firmware/mikrotik/soft_config/" \
+			"cat /sys/firmware/mikrotik/hard_config/mac_base" \
+			"cat /sys/firmware/mikrotik/hard_config/booter_version" \
+			"cat /sys/firmware/mikrotik/hard_config/board_name" \
+			"cat /sys/firmware/mikrotik/hard_config/hw_options" \
+			"wc -c /sys/firmware/mikrotik/hard_config/wlan_data" \
+			"cat /tmp/sysinfo/board_name" "cat /tmp/sysinfo/model" \
+			"cat /etc/board.json" "uci show network" "uci show wireless" \
+			"ip -d addr" "ip -d link" "ip route" "ip -6 route" \
+			"swconfig dev switch0 show" \
+			"ubus call network.interface dump" \
+			"ubus call network.device status" \
+			"ubus call network.wireless status" \
+			"ls -la /lib/firmware/ /tmp/" \
+			"pidof netifd dnsmasq odhcpd hostapd wpa_supplicant dropbear" \
+			"cat /proc/net/dev" "ls /sys/class/ieee80211/" \
+			"dmesg" "logread"; do
+			echo
+			echo "### $c"
+			$c 2>&1
+		done
+	} > "$f" 2>&1
+	sync
+}
+
+start() {
+	mkdir -p /root/debug
+	local n=$(( $(cat /root/debug/boots 2>/dev/null || echo 0) + 1 ))
+	echo $n > /root/debug/boots
+	# RouterBOOT's hard_config partition, raw (MACs, serial, Wi-Fi
+	# calibration): to see why it can't be read, if it can't
+	local hc=$(grep '"hard_config"' /proc/mtd | cut -d: -f1)
+	[ -n "$hc" ] && [ ! -f /root/debug/hard_config.bin ] &&
+		cat /dev/$hc > /root/debug/hard_config.bin 2>/dev/null
+	(
+		sleep 60; dump /root/debug/boot$n-1min.txt
+		sleep 120; dump /root/debug/boot$n-3min.txt
+		sleep 180; dump /root/debug/boot$n-6min.txt
+	) </dev/null >/dev/null 2>&1 &
+}

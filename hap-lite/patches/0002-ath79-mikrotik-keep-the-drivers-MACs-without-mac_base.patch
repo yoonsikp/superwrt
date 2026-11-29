@@ -1,0 +1,41 @@
+From 87dd278a4b746b172c18501d6a9931a6ebaa65c7 Mon Sep 17 00:00:00 2001
+From: superwrt <superwrt@localhost>
+Date: Sun, 29 Nov 2026 00:47:13 +0000
+Subject: [PATCH] ath79: mikrotik: keep the drivers' MACs without a valid
+ mac_base
+
+When /sys/firmware/mikrotik/hard_config/mac_base can't be read (or is
+empty), macaddr_add returns ":" and lan/wan get an invalid MAC, which
+keeps them from coming up. Skip setting MACs in that case and log it.
+---
+ .../mikrotik/base-files/etc/board.d/02_network     | 14 +++++++++++++-
+ 1 file changed, 13 insertions(+), 1 deletion(-)
+
+diff --git a/target/linux/ath79/mikrotik/base-files/etc/board.d/02_network b/target/linux/ath79/mikrotik/base-files/etc/board.d/02_network
+index 278de7c..7591d92 100644
+--- a/target/linux/ath79/mikrotik/base-files/etc/board.d/02_network
++++ b/target/linux/ath79/mikrotik/base-files/etc/board.d/02_network
+@@ -71,7 +71,19 @@ ath79_setup_macs()
+ 	local lan_mac=""
+ 	local wan_mac=""
+ 	local label_mac=""
+-	local mac_base="$(cat /sys/firmware/mikrotik/hard_config/mac_base)"
++	local mac_base="$(cat /sys/firmware/mikrotik/hard_config/mac_base 2>/dev/null)"
++
++	# No MAC from RouterBOOT's hard_config (not readable, or not decoded
++	# on this board revision): keep the drivers' own MACs. Otherwise
++	# macaddr_add of "" gives ":", an invalid MAC on lan/wan, and the
++	# interfaces don't come up at all.
++	case "$mac_base" in
++	[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]:[0-9a-fA-F][0-9a-fA-F]) ;;
++	*)
++		echo "02_network: no valid mac_base in hard_config ('$mac_base'), keeping the drivers' MACs" > /dev/kmsg
++		return
++		;;
++	esac
+ 
+ 	case "$board" in
+ 	mikrotik,routerboard-911-lite|\
+-- 
+2.43.0
+

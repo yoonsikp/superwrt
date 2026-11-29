@@ -15,6 +15,7 @@ and hEX lite (ath79/mikrotik), so only the device description was missing:
 | `build.sh` | download the official 25.12.6 ImageBuilder (checked against `sha256sums`), add the device, build the images |
 | `packages.txt` | packages on top of the ath79/mikrotik defaults (`build.sh -p`) |
 | `packages-noluci.txt` | without LuCI/uhttpd (ssh only, more free RAM), with `wpad-mesh-wolfssl` (802.11s mesh, WPA3) instead of `wpad-basic-mbedtls`: `build.sh -p hap-lite/packages-noluci.txt` |
+| `files-debug/` | debug only (`build.sh -F hap-lite/files-debug`): all 4 ports LAN, and a log of everything (boot log, memory, switch, `hard_config`) saved to `/root/debug/` at 1, 3 and 6 minutes after boot ("Debug image") |
 | `files-open-wifi/` | Wi-Fi on from the first boot, **open** (no password), SSID `OpenWrt`, on LAN: `build.sh -F hap-lite/files-open-wifi` (OpenWrt's board.json Wi-Fi defaults). Anyone in range is on your LAN: set a root password at once |
 | `initramfs-packages.txt` | the much smaller set for the install image (`build.sh -i`): no LuCI, Wi-Fi, firewall, DHCP |
 | `test-from-19.07.sh` | checks the upgrade from 19.07 ("Upgrade from 19.07") |
@@ -151,6 +152,32 @@ again after changing packages):
   (8.8 MiB) instead of mounting 19.07's.
 - Not covered: booting 25.12 on the real box (no emulator for this
   board).
+
+## Debug image
+
+For a box that boots (LED solid) but answers neither on Ethernet nor on
+Wi-Fi. Build:
+
+```sh
+hap-lite/build.sh -p hap-lite/packages-noluci.txt -F hap-lite/files-open-wifi -F hap-lite/files-debug -I -o hap-lite/work/out-debug
+```
+
+1. Netboot the official 19.07.10 initramfs
+   (`openwrt-19.07.10-ar71xx-mikrotik-rb-nor-flash-16M-initramfs-kernel.bin`,
+   as in "Install", PC on port 1). It runs from RAM, hands out addresses
+   on ports 2-4 and doesn't touch the flash.
+2. From it, `sysupgrade -n` the debug image (19.07 accepts it:
+   `test-from-19.07.sh`).
+3. Wait 7 minutes. All four ports are LAN in this image: if DHCP or the
+   `OpenWrt` Wi-Fi works now, ssh in and read `/root/debug/` there.
+4. Otherwise, netboot the 19.07 initramfs again and read the log from
+   the flash (25.12's overlay, JFFS2):
+   ```sh
+   grep rootfs_data /proc/mtd                 # e.g. mtd8
+   mount -t jffs2 -o ro /dev/mtdblock8 /mnt
+   ls /mnt/root/debug/
+   ```
+   and on the PC: `scp -O -r root@192.168.1.1:/mnt/root/debug .`
 
 ## Install (first time, from RouterOS)
 
