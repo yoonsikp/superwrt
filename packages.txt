@@ -67,8 +67,9 @@ libinput
 # its GPU's firmware (PSP, SMU, display, graphics, DMA, video blobs), and
 # amdgpu-firmware holds it for every AMD GPU: 40 MB, hence the 256 MiB
 # rootfs (image.sh -r). desktop0's Mesa (radeonsi) drives both.
-kmod-drm-amdgpu
-amdgpu-firmware
+# Off for a test (2400G freezes at boot)
+# kmod-drm-amdgpu
+# amdgpu-firmware
 
 # Containers (LXC)
 luci-app-lxc
