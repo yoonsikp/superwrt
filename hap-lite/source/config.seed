@@ -39,3 +39,8 @@ CONFIG_PACKAGE_zram-swap=y
 # (kmod-nft-offload stays: firewall4 depends on it)
 # no U-Boot on RouterBOOT
 # CONFIG_PACKAGE_uboot-envtools is not set
+# squashfs: OpenWrt's LOW_MEMORY_FOOTPRINT block size, and a smaller
+# fragment cache: 2 x 64 KiB instead of 3 x 256 KiB in RAM (image a bit
+# bigger; the hAP lite has flash to spare)
+CONFIG_TARGET_SQUASHFS_BLOCK_SIZE=64
+CONFIG_KERNEL_SQUASHFS_FRAGMENT_CACHE_SIZE=2
