@@ -2,8 +2,8 @@
 # superwrt A/B slots (README "Disk layout"): at the end of boot, mark the
 # running slot as good. Its boot entry goes first in BootOrder, the other
 # slot's second (the fallback). After a sysupgrade the new slot is started
-# once by BootNext; until this has run there, any reset (panic, watchdog,
-# power button) brings back the previous slot.
+# once by BootNext; until this has run there, any reset (panic, power
+# button) brings back the previous slot.
 
 START=99
 

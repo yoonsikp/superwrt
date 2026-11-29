@@ -62,9 +62,8 @@ listed files)
   `BootOrder`. At the end of boot `/etc/init.d/superwrt-slot` puts the
   running slot first, the other one second. So until a new slot has booted
   completely, any reset brings back the previous one: a kernel panic (a
-  rootfs that fails verity can't be mounted; the kernel reboots after 1 s),
-  the hardware watchdog (`kmod-itco-wdt` / `kmod-sp5100-tco`, pinged by
-  procd: a hang resets after about 30 s), or the power button. Without
+  rootfs that fails verity can't be mounted; the kernel reboots after 1 s) or
+  the power button. Without
   boot entries (new disk, cleared NVRAM) the firmware starts the removable
   path on the first ESP, slot A, and `superwrt-slot` makes the entries.
 - **dm-verity**: the kernel sets up the verified root itself (`dm-init`, no
@@ -83,9 +82,8 @@ listed files)
   a disk (the same image twice: build a new one), and refuses to run while
   one of the running build's IDs is on more than one disk (a clone, a
   stick: unplug it).
-- **Not covered by the fallback**: a hang before the kernel starts the
-  watchdog (firmware, early kernel) needs a power cycle; it then starts
-  the slot first in `BootOrder`. Runtime corruption of the slot already
+- **Not covered by the fallback**: a hang (there's no watchdog) needs a
+  power cycle; it then starts the slot first in `BootOrder`. Runtime corruption of the slot already
   marked good gives read errors, not a fallback.
 
 Other disks (e.g. one mounted on `/srv` for LXC containers) are yours.
@@ -412,15 +410,12 @@ overlay):
   entry remade, settings kept, A first again;
 - a cloned disk attached: the duplicate check lists every ID twice;
 - earlier, on a composed A/B disk: efivarfs and `efibootmgr` under
-  lockdown, iTCO watchdog pinged by procd, a corrupted slot B (verity
-  fails, panic) and a hung slot B (watchdog reset) both come back to A, no
+  lockdown, a corrupted slot B (verity fails, panic) comes back to A, no
   entries at all boots the removable path on slot A.
 - QEMU only: about 1 in 4 warm reboots hung right after the reset, at the
-  firmware or before the kernel printed anything, with and without the
-  watchdog and with 1 or 2 CPUs; panic and watchdog resets never did. This
+  firmware or before the kernel printed anything, with 1 or 2 CPUs; panic
+  resets never did. This
   looks like QEMU/OVMF under emulation; the box will tell.
 
-Not tested yet: the box itself (its firmware's `BootNext`/`BootOrder`, its
-watchdog driver), the stock watchdog kmods (the test kernel had iTCO built
-in), the full-image path (layout change), a real OpenWrt-built kernel and
+Not tested yet: the box itself (its firmware's `BootNext`/`BootOrder`), the full-image path (layout change), a real OpenWrt-built kernel and
 ImageBuilder run.

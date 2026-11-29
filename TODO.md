@@ -7,7 +7,7 @@
       reboot.
 - [x] Signed UKI booted directly by EFI, no GRUB; dm-verity root, overlay
       by extroot; A/B slots with per-build IDs, BootNext/BootOrder
-      fallback, watchdog, sysupgrade with duplicate checks (README "Disk
+      fallback, sysupgrade with duplicate checks (README "Disk
       layout"). Tested in QEMU/OVMF.
 - [ ] On the box: first full `build.sh` + `image.sh -k …`, first install
       of the new layout (whole disk), then two sysupgrades with kept
@@ -15,8 +15,7 @@
       it on.
 - [ ] On the box: the firmware honours `BootNext` and falls through
       `BootOrder` (e.g. a deliberately broken image: it must come back to
-      the old slot); `dmesg | grep -iE 'tco|wdt'` shows the watchdog, and
-      `ubus call system watchdog` says running.
+      the old slot).
 - [ ] Test the full-image sysupgrade path (layout change), e.g. a new `-d`.
 - [ ] On the box: efivarfs mounted (`grep efivarfs /proc/mounts`;
       `kmod-fs-efivarfs` + `/etc/init.d/efivarfs`), LUKS (`cryptsetup

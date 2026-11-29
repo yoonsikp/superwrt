@@ -135,11 +135,6 @@ parted
 sfdisk
 efibootmgr
 kmod-fs-efivarfs
-# Hardware watchdog (Intel / AMD chipsets; only the matching one loads):
-# procd pings it, so a hung box resets, and a new slot that hangs before it
-# is marked good comes back as the previous one
-kmod-itco-wdt
-kmod-sp5100-tco
 
 # Web UI
 luci
