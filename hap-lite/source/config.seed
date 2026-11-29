@@ -51,3 +51,8 @@ CONFIG_KERNEL_SQUASHFS_FRAGMENT_CACHE_SIZE=2
 # out-of-memory kills or driver errors either; saves the log buffer and
 # every kernel message string
 # CONFIG_KERNEL_PRINTK is not set
+# No ntpd (busybox applet and /etc/init.d/sysntpd). The hAP lite has no
+# battery-backed clock: the time starts from the newest file on flash at
+# each boot (sysfixtime) and drifts
+CONFIG_BUSYBOX_CUSTOM=y
+# CONFIG_BUSYBOX_CONFIG_NTPD is not set
