@@ -47,3 +47,7 @@ CONFIG_PACKAGE_luci-light=y
 # bigger; the hAP lite has flash to spare)
 CONFIG_TARGET_SQUASHFS_BLOCK_SIZE=64
 CONFIG_KERNEL_SQUASHFS_FRAGMENT_CACHE_SIZE=2
+# No printk: no kernel messages at all (dmesg, logread), so no record of
+# out-of-memory kills or driver errors either; saves the log buffer and
+# every kernel message string
+# CONFIG_KERNEL_PRINTK is not set

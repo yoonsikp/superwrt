@@ -15,6 +15,7 @@ and hEX lite (ath79/mikrotik), so only the device description was missing:
 | `build.sh` | download the official 25.12.6 ImageBuilder (checked against `sha256sums`), add the device, build the images |
 | `packages.txt` | packages on top of the ath79/mikrotik defaults (`build.sh -p`) |
 | `packages-noluci.txt` | without LuCI/uhttpd (ssh only, more free RAM), with `wpad-mesh-wolfssl` (802.11s mesh, WPA3) instead of `wpad-basic-mbedtls`: `build.sh -p hap-lite/packages-noluci.txt` |
+| `files-no-console/` | `/etc/inittab` without the serial console login (`askfirst`); kept by sysupgrade, so edit the box's own `/etc/inittab` when keeping settings |
 | `files-debug-log/` | a log of everything (boot log, memory, switch, `hard_config`) saved to `/root/debug/` at 1, 3 and 6 minutes after each boot; `/etc/init.d/superwrt-debug disable` turns it off |
 | `files-debug/` | debug only: all 4 ports LAN, no WAN ("Debug image") |
 | `source/` | **the build to use**: OpenWrt from source with a kernel slimmed for 32 MiB ("Source build") |
