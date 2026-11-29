@@ -25,10 +25,13 @@ CONFIG_KERNEL_CC_OPTIMIZE_FOR_SIZE=y
 # no namespaces: no ujail (service jails)
 # CONFIG_PACKAGE_procd-ujail is not set
 
-# Packages (packages-noluci.txt): full wpad with wolfSSL, zram swap
+# Packages: full wpad (802.11s mesh, WPA3, 802.11r/k/v) with mbedTLS, the
+# TLS library apk and uclient use anyway; zram swap; LuCI (light: no
+# package manager page, no HTTPS)
 # CONFIG_PACKAGE_wpad-basic-mbedtls is not set
-CONFIG_PACKAGE_wpad-mesh-wolfssl=y
+CONFIG_PACKAGE_wpad-mesh-mbedtls=y
 CONFIG_PACKAGE_zram-swap=y
+CONFIG_PACKAGE_luci-light=y
 
 # RAM, from OpenWrt's "saving space" guide (keeping IPv6, mesh, dnsmasq):
 # no mac80211 debugfs (it would turn KERNEL_DEBUG_FS back on)
