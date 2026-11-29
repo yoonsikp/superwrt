@@ -29,3 +29,13 @@ CONFIG_KERNEL_CC_OPTIMIZE_FOR_SIZE=y
 # CONFIG_PACKAGE_wpad-basic-mbedtls is not set
 CONFIG_PACKAGE_wpad-mesh-wolfssl=y
 CONFIG_PACKAGE_zram-swap=y
+
+# RAM, from OpenWrt's "saving space" guide (keeping IPv6, mesh, dnsmasq):
+# no mac80211 debugfs (it would turn KERNEL_DEBUG_FS back on)
+# CONFIG_PACKAGE_MAC80211_DEBUGFS is not set
+# no PPPoE: kmod-ppp/kmod-pppoe load at every boot
+# CONFIG_PACKAGE_ppp is not set
+# CONFIG_PACKAGE_ppp-mod-pppoe is not set
+# (kmod-nft-offload stays: firewall4 depends on it)
+# no U-Boot on RouterBOOT
+# CONFIG_PACKAGE_uboot-envtools is not set
