@@ -1,0 +1,85 @@
+From c0d8a72d3b880427ccd90595bdf42e081426ce59 Mon Sep 17 00:00:00 2001
+From: superwrt <superwrt@localhost>
+Date: Sun, 29 Nov 2026 02:38:17 +0000
+Subject: [PATCH] ath79: mikrotik: slim kernel for a hAP lite only build
+
+The hAP lite (RB941-2nD) has 32 MiB of RAM; the shared mikrotik kernel
+carries the NAND/UBI/UBIFS, RB4xx/RB91x and DSA support of the bigger
+boards. Drop them. For a build of this device only: other mikrotik
+boards need them.
+---
+ target/linux/ath79/mikrotik/config-default | 40 ++++++++++------------
+ 1 file changed, 19 insertions(+), 21 deletions(-)
+
+diff --git a/target/linux/ath79/mikrotik/config-default b/target/linux/ath79/mikrotik/config-default
+index 2c56b72..92553ad 100644
+--- a/target/linux/ath79/mikrotik/config-default
++++ b/target/linux/ath79/mikrotik/config-default
+@@ -5,45 +5,43 @@ CONFIG_CRYPTO_DEFLATE=y
+ CONFIG_CRYPTO_HASH_INFO=y
+ CONFIG_CRYPTO_LZO=y
+ CONFIG_CRYPTO_ZSTD=y
+-CONFIG_GPIO_LATCH_MIKROTIK=y
+-CONFIG_GPIO_RB4XX=y
+-CONFIG_GPIO_RB91X_KEY=y
++# CONFIG_GPIO_LATCH_MIKROTIK is not set
++# CONFIG_GPIO_RB4XX is not set
++# CONFIG_GPIO_RB91X_KEY is not set
+ CONFIG_GPIO_WATCHDOG=y
+ CONFIG_GPIO_WATCHDOG_ARCH_INITCALL=y
+ CONFIG_GRO_CELLS=y
+ CONFIG_LZO_COMPRESS=y
+ CONFIG_LZO_DECOMPRESS=y
+ CONFIG_MFD_CORE=y
+-CONFIG_MFD_RB4XX_CPLD=y
++# CONFIG_MFD_RB4XX_CPLD is not set
+ CONFIG_MIKROTIK=y
+ CONFIG_MIKROTIK_RB_SYSFS=y
+ CONFIG_MIKROTIK_WLAN_DECOMPRESS_LZ77=y
+-CONFIG_MTD_NAND_AR934X=y
+-CONFIG_MTD_NAND_CORE=y
+-CONFIG_MTD_NAND_ECC=y
+-CONFIG_MTD_NAND_ECC_SW_HAMMING=y
+-CONFIG_MTD_NAND_RB4XX=y
+-CONFIG_MTD_NAND_RB91X=y
+-CONFIG_MTD_RAW_NAND=y
++# CONFIG_MTD_NAND_AR934X is not set
++# CONFIG_MTD_NAND_CORE is not set
++# CONFIG_MTD_NAND_ECC is not set
++# CONFIG_MTD_NAND_ECC_SW_HAMMING is not set
++# CONFIG_MTD_NAND_RB4XX is not set
++# CONFIG_MTD_NAND_RB91X is not set
++# CONFIG_MTD_RAW_NAND is not set
+ CONFIG_MTD_ROUTERBOOT_PARTS=y
+-CONFIG_MTD_SPI_NAND=y
++# CONFIG_MTD_SPI_NAND is not set
+ CONFIG_MTD_SPI_NOR_USE_VARIABLE_ERASE=y
+ CONFIG_MTD_SPLIT_MINOR_FW=y
+-CONFIG_MTD_UBI=y
+-CONFIG_MTD_UBI_BEB_LIMIT=20
+-CONFIG_MTD_UBI_BLOCK=y
+-CONFIG_MTD_UBI_WL_THRESHOLD=4096
+-CONFIG_NET_DEVLINK=y
+-CONFIG_NET_DSA=y
++# CONFIG_MTD_UBI is not set
++# CONFIG_MTD_UBI_BLOCK is not set
++# CONFIG_NET_DEVLINK is not set
++# CONFIG_NET_DSA is not set
+ # CONFIG_NVMEM_LAYOUT_MIKROTIK is not set
+ # CONFIG_NVMEM_LAYOUT_U_BOOT_ENV is not set
+ # CONFIG_NVMEM_SYSFS is not set
+-CONFIG_PHYLINK=y
++# CONFIG_PHYLINK is not set
+ CONFIG_REGULATOR_FIXED_VOLTAGE=y
+ CONFIG_SGL_ALLOC=y
+-CONFIG_SPI_RB4XX=y
++# CONFIG_SPI_RB4XX is not set
+ # CONFIG_SWCONFIG is not set
+-CONFIG_UBIFS_FS=y
++# CONFIG_UBIFS_FS is not set
+ CONFIG_WATCHDOG_CORE=y
+ CONFIG_XXHASH=y
+ CONFIG_ZLIB_DEFLATE=y
+-- 
+2.43.0
+

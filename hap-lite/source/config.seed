@@ -1,0 +1,31 @@
+# OpenWrt v25.12.6 source build for the hAP lite only (hap-lite/source/build.sh):
+# a kernel slimmed for 32 MiB RAM (patches/0003 drops the other MikroTik
+# boards' drivers), the packages of packages-noluci.txt
+CONFIG_TARGET_ath79=y
+CONFIG_TARGET_ath79_mikrotik=y
+CONFIG_TARGET_ath79_mikrotik_DEVICE_mikrotik_routerboard-941-2nd=y
+
+# Kernel: smaller code, no symbol table, no debug and container features
+# (each costs RAM that 32 MiB doesn't have)
+# CONFIG_KERNEL_CC_OPTIMIZE_FOR_PERFORMANCE is not set
+CONFIG_KERNEL_CC_OPTIMIZE_FOR_SIZE=y
+# CONFIG_KERNEL_KALLSYMS is not set
+# CONFIG_KERNEL_DEBUG_INFO is not set
+# CONFIG_KERNEL_DEBUG_FS is not set
+# CONFIG_KERNEL_MAGIC_SYSRQ is not set
+# CONFIG_KERNEL_ELF_CORE is not set
+# CONFIG_KERNEL_COREDUMP is not set
+# CONFIG_KERNEL_AIO is not set
+# CONFIG_KERNEL_MEMCG is not set
+# CONFIG_KERNEL_BLK_CGROUP is not set
+# CONFIG_KERNEL_CGROUP_BPF is not set
+# CONFIG_KERNEL_CGROUP_RDMA is not set
+# CONFIG_KERNEL_CGROUP_SCHED is not set
+# CONFIG_KERNEL_NAMESPACES is not set
+# no namespaces: no ujail (service jails)
+# CONFIG_PACKAGE_procd-ujail is not set
+
+# Packages (packages-noluci.txt): full wpad with wolfSSL, zram swap
+# CONFIG_PACKAGE_wpad-basic-mbedtls is not set
+CONFIG_PACKAGE_wpad-mesh-wolfssl=y
+CONFIG_PACKAGE_zram-swap=y
