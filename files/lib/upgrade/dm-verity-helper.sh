@@ -29,7 +29,5 @@ efi_ensure_bootentry() {
 	order=$(efibootmgr | sed -n 's/^BootOrder: //p')
 	efibootmgr -q -b "$bootslot" -B || return 1
 	efibootmgr -q -C -b "$bootslot" -d "/dev/$BOOTDEV" -p "$1" -L openwrt-uki -l '\EFI\BOOT\BOOTX64.EFI' || return 1
-	if [ -n "$order" ]; then
-		efibootmgr -q -o "$order"
-	fi
+	[ -z "$order" ] || efibootmgr -q -o "$order"
 }
