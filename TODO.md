@@ -23,11 +23,6 @@
       symbols as built in.
 - [ ] Decide on `kernel.modules_disabled=1` again later (off for now: it
       also stops signed modules, e.g. dm-crypt on demand).
-- [ ] Check the squashfs fits the 256 MiB rootfs with desktop0 and the AMD
-      firmware (image.sh fails otherwise; then a bigger `-r`, a full
-      reinstall).
-- [ ] On a box with an AMD GPU: `dmesg | grep -i amdgpu` (firmware loaded,
-      no "failed to load"), desktop0's sway on the AMD render node.
 - [ ] Firmware password and locked boot order.
 - [ ] Optional: `quiet` on the kernel command line.
 
