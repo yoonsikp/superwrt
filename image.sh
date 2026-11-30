@@ -242,7 +242,10 @@ fi
 OUT=$WORK/images/$NAME
 rm -rf "$OUT"
 mkdir -p "$OUT"
-args=(PROFILE="$PROFILE" PACKAGES="$PACKAGES" BIN_DIR="$OUT")
+# EROFSCOMP: lz4hc, fast to read. OpenWrt picks lzma (as slow as xz) when
+# the kernel has erofs lzma support, which it always gets with erofs
+# (KERNEL_EROFS_FS_ZIP_LZMA has no prompt); a command-line value wins
+args=(PROFILE="$PROFILE" PACKAGES="$PACKAGES" BIN_DIR="$OUT" EROFSCOMP=lz4hc,12)
 [[ $NAME != default ]] && args+=(EXTRA_IMAGE_NAME="$NAME")
 [[ -n $(ls -A "$STAGE") ]] && args+=(FILES="$STAGE")
 args+=(ROOTFS_PARTSIZE="$ROOTFS_MB")

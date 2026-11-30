@@ -183,7 +183,6 @@ load_config() {
 verify() {
 	grep -q '^CONFIG_TARGET_x86_64=y' .config || die "x86/64 target not selected"
 	grep -q '^CONFIG_TARGET_ROOTFS_EROFS=y' .config || die "erofs rootfs not selected (diffconfig)"
-	grep -q '^CONFIG_KERNEL_EROFS_FS_ZIP_LZMA=y' .config && die "KERNEL_EROFS_FS_ZIP_LZMA on: the image would be lzma, not lz4hc (diffconfig)"
 	grep -qE "^CONFIG_PACKAGE_$HIDMT=(y|m)" .config || warn "$HIDMT not selected"
 	if [ "$HIDMT" = kmod-hid-multitouch ] && grep -q '^CONFIG_PACKAGE_kmod-hid-multitouch-custom=' .config; then
 		die "both hid-multitouch packages selected"
@@ -260,9 +259,7 @@ check_openssl() {
 
 # The verified root needs these built in (kernel-config, README "Disk layout")
 VERITY_SYMS="CONFIG_MD CONFIG_BLK_DEV_DM CONFIG_DM_VERITY CONFIG_DM_INIT CONFIG_DAX CONFIG_CRYPTO_SHA256"
-# The erofs root (diffconfig TARGET_ROOTFS_EROFS, which selects these).
-# Without lzma: with it in the kernel, OpenWrt compresses the image with
-# lzma (as slow to read as xz) instead of lz4hc
+# The erofs root (diffconfig TARGET_ROOTFS_EROFS, which selects these)
 ROOTFS_SYMS="CONFIG_EROFS_FS CONFIG_EROFS_FS_ZIP"
 # Hardening (kernel-config, README "Boot hardening")
 HARDENING_SYMS="CONFIG_SECURITY_LOCKDOWN_LSM CONFIG_SECURITY_LOCKDOWN_LSM_EARLY CONFIG_LOCK_DOWN_KERNEL_FORCE_CONFIDENTIALITY CONFIG_MODULE_SIG CONFIG_MODULE_SIG_FORCE CONFIG_RANDOMIZE_BASE CONFIG_RANDOMIZE_MEMORY CONFIG_SECURITY_DMESG_RESTRICT"
@@ -278,8 +275,6 @@ check_kernel() {
 	for s in $VERITY_SYMS $HARDENING_SYMS $ROOTFS_SYMS; do
 		grep -qx "$s=y" "$cfg" || die "$s is not =y in the built kernel ($cfg) (kernel-config, README \"Disk layout\" / \"Boot hardening\")"
 	done
-	grep -q '^CONFIG_EROFS_FS_ZIP_LZMA=y' "$cfg" &&
-		die "CONFIG_EROFS_FS_ZIP_LZMA is on in the built kernel: the image would be lzma, not lz4hc (diffconfig KERNEL_EROFS_FS_ZIP_LZMA)"
 	for s in CONFIG_KEXEC CONFIG_KEXEC_FILE CONFIG_CRASH_DUMP; do
 		grep -qx "# $s is not set" "$cfg" || ! grep -q "^$s=" "$cfg" ||
 			die "$s is on in the built kernel ($cfg): no kexec (diffconfig KERNEL_KEXEC / KERNEL_CRASH_DUMP)"
