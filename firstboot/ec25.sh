@@ -95,11 +95,8 @@ uci add_list firewall.@zone[1].network='WWAN'
 # Commit Firewall Settings
 uci commit firewall
 
-service firewall restart
-service network restart
-
 cat << 'EOF' > /etc/rc.local
-#!/bin/bash
+#!/bin/sh
 
 # Decrease power usage (change backlight to '0' to shut off screen)
 echo 1 > /sys/class/backlight/intel_backlight/brightness
