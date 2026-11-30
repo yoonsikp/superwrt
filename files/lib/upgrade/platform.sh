@@ -1,5 +1,5 @@
 # superwrt sysupgrade (README "Disk layout"): same layout writes p1-p3 (p4+ kept), else the whole disk (asks first)
-# Stops if the image's build or the running build's IDs are on another disk; no GRUB, no fallback
+# Stops if the running build's IDs are on another disk; no GRUB, no fallback
 
 RAMFS_COPY_BIN='sfdisk efibootmgr'
 
@@ -63,7 +63,6 @@ sw_same_layout() {
 }
 
 platform_check_image() {
-	local id d where
 	[ "$#" -gt 1 ] && return 1
 
 	[ "$(get_image_dd "$1" bs=1 skip=512 count=8 2>/dev/null)" = "EFI PART" ] || {
@@ -73,17 +72,6 @@ platform_check_image() {
 	export_verity_bootdevice || return 1
 	sw_read_image "$1"
 
-	# the image's build must not be on another disk (its IDs would be there twice)
-	for id in $(sw_gpt_ids /tmp/image.bs | awk '{ print $3 }'); do
-		for d in $(sw_disks); do
-			[ "$d" = "$BOOTDEV" ] && continue
-			where="$(sw_gpt_ids "/dev/$d" | awk -v id="$id" '$3 == id { print "p" $2 }')"
-			[ -n "$where" ] || continue
-			v "This image's build is already on /dev/$d ($where): build a new image (image.sh makes new IDs every run)"
-			rm -f /tmp/image.bs /tmp/partmap.*
-			return 1
-		done
-	done
 	sw_check_unique || {
 		v "Duplicate IDs: remove the other disk(s) before upgrading"
 		rm -f /tmp/image.bs /tmp/partmap.*

@@ -70,10 +70,8 @@ sysupgrade keeps listed files)
   compiled into the kernel. `ukify` combines systemd's EFI stub, the kernel
   and the command line; with Secure Boot on, the stub ignores a command line
   passed by the firmware.
-- **Duplicate IDs**: sysupgrade refuses an image whose build is already on
-  another disk (the same image twice: build a new one), and refuses to run
-  while one of the running build's IDs is on more than one disk (a clone, a
-  stick: unplug it).
+- **Duplicate IDs**: sysupgrade refuses to run while one of the running
+  build's IDs is on more than one disk (a clone, a stick: unplug it).
 - **No fallback**: a build that doesn't boot (or a power cut while
   sysupgrade writes) needs the image written again from another system.
 
@@ -359,8 +357,8 @@ everything in `packages.txt`.
   `-r` + `-d`, 448 MiB with the defaults; the rest of the disk stays free
   (partitions you add after p3 survive upgrades).
 - **Upgrade** (`sysupgrade IMAGE`, a new build each time):
-  1. checks: the image's build isn't on another disk, the running build's
-     IDs are on one disk only, and the partition sizes match;
+  1. checks: the running build's IDs are on one disk only, and the
+     partition sizes match;
   2. stage 2 (RAM root): sets the new build's GUIDs on p1-p3 (`sfdisk`;
      the first time this also moves the backup GPT to the disk's end, where
      a `dd` install left it at the image's end), writes the image's p1-p3,
@@ -378,9 +376,8 @@ everything in `packages.txt`.
   `openssl` + efitools), enroll them in the box's firmware (setup mode),
   build with `-k` pointing at the db key, then switch Secure Boot on and
   set a firmware password. Keep the private keys off the box.
-- **sysupgrade refuses**: an image whose build is on another disk ("already
-  on /dev/…": build a new image), or a running build's ID on more than one
-  disk ("found N times": unplug the clone or stick).
+- **sysupgrade refuses**: a running build's ID on more than one disk
+  ("found N times": unplug the clone or stick).
 
 Tested in QEMU (OVMF, Secure Boot with own keys; kernel 6.12.112 from
 OpenWrt 25.12.6's config plus `kernel-config`; OpenWrt 25.12.6 userspace
