@@ -1,9 +1,7 @@
-# dm-verity (README "Disk layout"): the running build's disk and UEFI boot entry,
-# for sysupgrade, preinit and superwrt-boot. Only tools sysupgrade's RAM root has.
+# dm-verity (README "Disk layout") helpers for the running build's disk and UEFI boot entry
 . /lib/upgrade/superwrt-disk-ids.sh
 
-# export_verity_bootdevice: the disk under the verified root /dev/dm-0 (OpenWrt's
-# export_bootdevice goes by root=): BOOTDEV and BOOTDEV_DISKSEQ (export_partdevice)
+# export_verity_bootdevice: the disk under the verified root /dev/dm-0
 export_verity_bootdevice() {
 	local p; BOOTDEV=
 	for p in /sys/block/*/*/holders/dm-0; do
@@ -14,10 +12,9 @@ export_verity_bootdevice() {
 	export BOOTDEV_DISKSEQ="$(sed -n 's/^DISKSEQ=//p' "/sys/block/$BOOTDEV/uevent")"
 }
 
-# The boot entry "openwrt-uki" (efibootmgr)
+# The UEFI boot entry "openwrt-uki"
 efi_bootnum() { efibootmgr 2>/dev/null | sed -n 's/^Boot\([0-9A-F]\{4\}\)\*\{0,1\} openwrt-uki[[:space:]].*/\1/p'; }
-# efi_ensure_bootentry N: "openwrt-uki" starts the UKI on partition N by its GUID (new with
-# every build); remade in its BootOrder place if stale, added last if missing
+
 efi_ensure_bootentry() {
 	local guid bootnum order
 	guid=$(sfdisk --part-uuid "/dev/$BOOTDEV" "$1" 2>/dev/null | awk '{ print tolower($0) }')
