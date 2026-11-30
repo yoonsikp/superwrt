@@ -81,7 +81,7 @@ desktop0's root filesystem is part of the erofs
 (`/usr/share/superwrt/desktop0`) and is used from `/rom`.
 
 Files: `mkdisk.sh` (the image), `files/lib/upgrade/platform.sh`
-(sysupgrade, replaces OpenWrt's x86 one), `files/lib/upgrade/superwrt-disk.sh`
+(sysupgrade, replaces OpenWrt's x86 one), `files/lib/upgrade/dm-verity-helper.sh`
 (helpers), `files/lib/preinit/79_move_config` (settings backup from the
 ESP), `files/etc/init.d/superwrt-boot` (the boot entry).
 On the box: `sfdisk`, `efibootmgr`, and efivarfs (`kmod-fs-efivarfs`,

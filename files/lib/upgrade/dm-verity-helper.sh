@@ -43,12 +43,14 @@ sw_part_guid() {
 	sw_gpt_ids "$1" | awk -v n="$2" '$2 == n { print $3 }'
 }
 
-# sw_boot_disk: the running build's disk. Its rootfs is the partition under
-# /dev/dm-0 (the verified root), carrying the running build's rootfs GUID:
-# p2 (p5 on an older A/B disk). Sets SW_DISK (e.g. sda, nvme0n1, mmcblk0),
-# SW_ROOT (2 or 5), SW_ESP (the partition before it) and BOOTDEV_DISKSEQ
-# (for export_partdevice in common.sh).
-sw_boot_disk() {
+# export_verity_bootdevice: the running build's disk (named after OpenWrt's
+# export_bootdevice in common.sh, which doesn't find it: root= is
+# /dev/dm-0). Its rootfs is the partition under /dev/dm-0 (the verified
+# root), carrying the running build's rootfs GUID: p2 (p5 on an older A/B
+# disk). Sets SW_DISK (e.g. sda, nvme0n1, mmcblk0), root_partnum (2 or 5),
+# esp_partnum (the partition before it) and BOOTDEV_DISKSEQ (for
+# export_partdevice in common.sh).
+export_verity_bootdevice() {
 	local s part disk="" pnum="" line DISKSEQ
 	SW_DISK=
 	# (shell only: sysupgrade's RAM root has no readlink)
@@ -65,7 +67,7 @@ sw_boot_disk() {
 	[ -n "$disk" ] || { echo "superwrt: no p2 under /dev/dm-0 (not booted from the superwrt layout?)"; return 1; }
 	[ "$(sw_part_guid "/dev/$disk" "$pnum")" = "$SW_ROOTFS_GUID" ] ||
 		{ echo "superwrt: /dev/$disk p$pnum doesn't carry this build's rootfs GUID $SW_ROOTFS_GUID"; return 1; }
-	SW_ROOT=$pnum SW_ESP=$((pnum - 1))
+	root_partnum=$pnum esp_partnum=$((pnum - 1))
 	while read line; do
 		case "$line" in DISKSEQ=*) export -n "$line" ;; esac
 	done < "/sys/class/block/$disk/uevent"

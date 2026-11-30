@@ -1,5 +1,5 @@
 # superwrt: replaces OpenWrt's x86 platform.sh for the superwrt disk layout
-# (README "Disk layout"; helpers in superwrt-disk.sh). The image is the
+# (README "Disk layout"; helpers in dm-verity-helper.sh). The image is the
 # whole disk: p1 (ESP with the UKI), p2 (verified rootfs), p3 (overlay).
 # - same layout (the disk's p1-p3 as in the image): p1-p3 get the new
 #   build's GUIDs (sfdisk), then the image's p1-p3 are written into them;
@@ -16,7 +16,7 @@
 
 RAMFS_COPY_BIN='sfdisk efibootmgr'
 
-. /lib/upgrade/superwrt-disk.sh
+. /lib/upgrade/dm-verity-helper.sh
 
 # sw_read_image IMAGE: the image's GPT and partition table into
 # /tmp/image.bs and /tmp/partmap.image ("N start size", sectors)
@@ -26,9 +26,9 @@ sw_read_image() {
 }
 
 # sw_same_layout: the build runs from p2 and the disk's p1-p3 are the
-# image's (after sw_read_image and sw_boot_disk)
+# image's (after sw_read_image and export_verity_bootdevice)
 sw_same_layout() {
-	[ "$SW_ROOT" = 2 ] || return 1
+	[ "$root_partnum" = 2 ] || return 1
 	get_partitions "/dev/$SW_DISK" bootdisk
 	[ -z "$(grep -F -x -v -f /tmp/partmap.bootdisk /tmp/partmap.image)" ]
 }
@@ -41,7 +41,7 @@ platform_check_image() {
 		v "Invalid image type: not a GPT disk image (use the image.sh *-superwrt-efi.img.gz)"
 		return 1
 	}
-	sw_boot_disk || return 1
+	export_verity_bootdevice || return 1
 	sw_read_image "$1"
 
 	# The image's build must not be on another disk: its IDs would be there
@@ -84,7 +84,7 @@ platform_copy_config() {
 platform_do_upgrade() {
 	local n guid part start size partdev
 
-	sw_boot_disk || return 1
+	export_verity_bootdevice || return 1
 	sync
 	sw_read_image "$1"
 

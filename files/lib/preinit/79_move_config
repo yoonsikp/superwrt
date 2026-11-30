@@ -8,9 +8,9 @@ move_config() {
 	local partdev
 
 	. /lib/upgrade/common.sh
-	. /lib/upgrade/superwrt-disk.sh
+	. /lib/upgrade/dm-verity-helper.sh
 
-	if sw_boot_disk && export_partdevice partdev "$SW_ESP"; then
+	if export_verity_bootdevice && export_partdevice partdev "$esp_partnum"; then
 		mkdir -p /boot
 		mount -t vfat -o rw,noatime "/dev/$partdev" /boot
 		if [ -f "/boot/$BACKUP_FILE" ]; then
