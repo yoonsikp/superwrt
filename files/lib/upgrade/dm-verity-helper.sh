@@ -15,13 +15,15 @@ export_verity_bootdevice() {
 }
 
 sw_entry() { efibootmgr 2>/dev/null | sed -n 's/^Boot\([0-9A-F]\{4\}\)\*\{0,1\} superwrt[[:space:]].*/\1/p'; }
-# sw_ensure_entry N: "superwrt" starts the UKI on partition N by its GUID, first in BootOrder
+# sw_ensure_entry N: "superwrt" starts the UKI on partition N by its GUID (new with
+# every build); remade in its BootOrder place if stale, added last if missing
 sw_ensure_entry() {
-	local guid e order
+	local guid e order new
 	guid=$(sfdisk --part-uuid "/dev/$SW_DISK" "$1" 2>/dev/null | awk '{ print tolower($0) }'); e=$(sw_entry)
 	[ -n "$guid" ] || return 1
-	if [ -n "$e" ] && ! efibootmgr | grep "^Boot$e" | grep -qi "HD($1,GPT,$guid,"; then efibootmgr -q -b "$e" -B || return 1; e=; fi
-	[ -n "$e" ] || { efibootmgr -q -c -d "/dev/$SW_DISK" -p "$1" -L superwrt -l '\EFI\BOOT\BOOTX64.EFI'; return; }  # -c: first
-	order=$(efibootmgr | sed -n 's/^BootOrder: //p'); case "$order" in "$e"|"$e",*) return 0 ;; esac
-	efibootmgr -q -o "$(echo "$order" | awk -F, -v e="$e" '{ o = e; for (i = 1; i <= NF; i++) if ($i != e) o = o "," $i; print o }')"
+	[ -n "$e" ] && efibootmgr | grep "^Boot$e" | grep -qi "HD($1,GPT,$guid," && return 0
+	order=$(efibootmgr | sed -n 's/^BootOrder: //p'); [ -z "$e" ] || efibootmgr -q -b "$e" -B || return 1
+	efibootmgr -q -C -d "/dev/$SW_DISK" -p "$1" -L superwrt -l '\EFI\BOOT\BOOTX64.EFI' || return 1  # -C: BootOrder as is
+	new=$(sw_entry)
+	efibootmgr -q -o "$(echo "$order" | awk -F, -v o="$e" -v n="$new" '{ for (i = 1; i <= NF; i++) { if ($i == o) { $i = n; f = 1 } s = s (s == "" ? "" : ",") $i } print f ? s : s (s == "" ? "" : ",") n }')"
 }

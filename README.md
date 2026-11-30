@@ -50,9 +50,10 @@ sysupgrade keeps listed files)
   (`sfdisk`), so a disk cloned from an older build doesn't collide with the
   running one.
 - **Boot entry** (UEFI variable, `efibootmgr`): `superwrt`, pointing at p1
-  by its GUID, first in `BootOrder`. sysupgrade remakes it for the new p1;
-  `/etc/init.d/superwrt-boot` checks it at the end of every boot (new disk,
-  cleared NVRAM). It
+  by its GUID (new with every build). sysupgrade remakes it for the new p1
+  in the same place in `BootOrder`; `/etc/init.d/superwrt-boot` checks it at
+  the end of every boot and adds it last if it's missing (new disk, cleared
+  NVRAM): which entry boots first is the firmware's setting. It
   passes no command line: with Secure Boot off, the UKI's stub uses a
   command line the firmware passes instead of its own, and some firmwares
   pass one with their own disk or stick entries (seen on an HP; there,
@@ -386,7 +387,8 @@ OpenWrt 25.12.6's config plus `kernel-config`; OpenWrt 25.12.6 userspace
 with its `sfdisk` and `efibootmgr`; erofs; 128 MiB rootfs and overlay):
 - install by `dd` onto a bigger disk with an extra partition p4 added
   after p3; first boot from the firmware's removable path,
-  `superwrt-boot` makes the `superwrt` entry, first in `BootOrder`;
+  `superwrt-boot` makes the `superwrt` entry (then first in `BootOrder`;
+  now it's added last);
 - two sysupgrades (N1 → N2 → N3): p1-p3 written with new GUIDs, the
   entry remade for the new p1, settings kept, fresh overlay, p4 and its
   contents untouched; `sysupgrade -T` of the running build passes;
