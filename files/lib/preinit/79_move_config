@@ -14,7 +14,7 @@ move_config() {
 		mkdir -p /boot
 		mount -t vfat -o rw,noatime "/dev/$partdev" /boot
 		if [ -f "/boot/$BACKUP_FILE" ]; then
-			mv -f "/boot/$BACKUP_FILE" /
+			cp -f "/boot/$BACKUP_FILE" / && sync && rm -f "/boot/$BACKUP_FILE"   # on disk before the ESP copy goes
 		fi
 		[ -d /boot/boot ] && mount --bind /boot/boot /boot
 	fi
