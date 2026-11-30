@@ -1,4 +1,4 @@
-# superwrt (README "Disk layout"): the running build's disk and UEFI boot entry,
+# dm-verity (README "Disk layout"): the running build's disk and UEFI boot entry,
 # for sysupgrade, preinit and superwrt-boot. Only tools sysupgrade's RAM root has.
 . /lib/upgrade/superwrt-disk-ids.sh
 
