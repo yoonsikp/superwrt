@@ -1,25 +1,12 @@
-# superwrt: replaces OpenWrt's x86 platform.sh for the superwrt disk layout
-# (README "Disk layout"; helpers in dm-verity-helper.sh). The image is the
-# whole disk: p1 (ESP with the UKI), p2 (verified rootfs), p3 (overlay).
-# - same layout (the disk's p1-p3 as in the image): p1-p3 get the new
-#   build's GUIDs (sfdisk), then the image's p1-p3 are written into them;
-#   other partitions on the disk (p4 and up) stay as they are
-# - a different layout (image.sh -r/-d, the old GRUB disk) or
-#   sysupgrade -p: the whole image is written (asks first)
-# - either way the settings backup goes onto the new p1, and the boot entry
-#   is remade for the new p1 (efibootmgr)
-# - sysupgrade stops before writing anything if the image's build is on
-#   another disk, or if one of the running build's IDs is on more than one
-#   disk (a clone, a stick)
-# - no GRUB: the firmware starts the UKI on the ESP. No fallback: a build
-#   that doesn't boot needs the image written again from another system.
+# superwrt sysupgrade (README "Disk layout"): same layout writes p1-p3 (p4+ kept), else the whole disk (asks first)
+# Stops if the image's build or the running build's IDs are on another disk; no GRUB, no fallback
 
 RAMFS_COPY_BIN='sfdisk efibootmgr'
 
 . /lib/upgrade/dm-verity-helper.sh
 . /lib/upgrade/superwrt-disk-ids.sh
 
-# GPT GUIDs are stored mixed-endian: print 16 bytes (32 hex chars) as a GUID
+# GPT GUIDs are mixed-endian: 32 hex chars -> GUID
 sw_guid_awk='function g(h) { return substr(h,7,2) substr(h,5,2) substr(h,3,2) substr(h,1,2) "-" substr(h,11,2) substr(h,9,2) "-" substr(h,15,2) substr(h,13,2) "-" substr(h,17,4) "-" substr(h,21,12) }'
 
 # Whole disks that can carry a GPT
@@ -32,20 +19,17 @@ sw_disks() {
 	done
 }
 
-# sw_gpt_ids DEV: "part <n> <guid>" lines (nothing without GPT); DEV can
-# also be a file holding the start of a disk image (sfdisk can't read that)
+# sw_gpt_ids DEV: "part <n> <guid>" lines; DEV may be the image's first sectors (sfdisk can't read those)
 sw_gpt_ids() {
 	local dev="$1"
 	[ "$(dd if="$dev" bs=1 skip=512 count=8 2>/dev/null)" = "EFI PART" ] || return 0
-	# partition entries: LBA 2.., 128 bytes each, unique GUID at +16
+	# entries from LBA 2, 128 bytes each, unique GUID at +16
 	dd if="$dev" bs=512 skip=2 count=32 2>/dev/null | hexdump -v -e '16/1 "%02x" "\n"' |
 		awk "$sw_guid_awk"' (NR - 1) % 8 == 1 && $0 !~ /^0+$/ { print "part", (NR - 2) / 8 + 1, tolower(g($0)) }'
 }
 
-# sw_check_unique: each of the running build's IDs exactly once on all
-# disks: its three partition GUIDs and its overlay's filesystem UUID. A
-# second disk with the same IDs (a clone, a stick with the same image) could
-# otherwise be taken at boot, by sysupgrade or by extroot.
+# sw_check_unique: the running build's 3 partition GUIDs and overlay UUID exactly once on all disks
+# (a clone or a stick with the same IDs could be taken at boot, by sysupgrade or by extroot)
 sw_check_unique() {
 	local d ids all="" id n bad=0
 	for d in $(sw_disks); do
@@ -66,15 +50,13 @@ sw_check_unique() {
 	return $bad
 }
 
-# sw_read_image IMAGE: the image's GPT and partition table into
-# /tmp/image.bs and /tmp/partmap.image ("N start size", sectors)
+# sw_read_image IMAGE: GPT into /tmp/image.bs, table into /tmp/partmap.image ("N start size", sectors)
 sw_read_image() {
 	get_image_dd "$1" of=/tmp/image.bs count=63 bs=512b
 	get_partitions /tmp/image.bs image
 }
 
-# sw_same_layout: the disk's p1-p3 are the image's (after sw_read_image and
-# export_verity_bootdevice)
+# sw_same_layout: the disk's p1-p3 are the image's (after sw_read_image, export_verity_bootdevice)
 sw_same_layout() {
 	get_partitions "/dev/$BOOTDEV" bootdisk
 	[ -z "$(grep -F -x -v -f /tmp/partmap.bootdisk /tmp/partmap.image)" ]
@@ -91,8 +73,7 @@ platform_check_image() {
 	export_verity_bootdevice || return 1
 	sw_read_image "$1"
 
-	# The image's build must not be on another disk: its IDs would be there
-	# twice (built once, installed twice). Build a new image instead.
+	# the image's build must not be on another disk (its IDs would be there twice)
 	for id in $(sw_gpt_ids /tmp/image.bs | awk '{ print $3 }'); do
 		for d in $(sw_disks); do
 			[ "$d" = "$BOOTDEV" ] && continue
@@ -136,9 +117,7 @@ platform_do_upgrade() {
 	sw_read_image "$1"
 
 	if [ "$UPGRADE_OPT_SAVE_PARTITIONS" = "1" ] && sw_same_layout; then
-		# p1-p3 get the new build's GUIDs: the new UKI finds its rootfs by
-		# GUID, extroot its overlay by filesystem UUID (written with it).
-		# Only the GPT changes; the kernel needn't know.
+		# new GUIDs for p1-p3 (the UKI finds its rootfs by GUID); only the GPT changes
 		v "Setting the new build's partition GUIDs"
 		for n in 1 2 3; do
 			guid="$(sw_gpt_ids /tmp/image.bs | awk -v n=$n '$2 == n { print $3 }')"
@@ -154,17 +133,14 @@ platform_do_upgrade() {
 	else
 		v "Writing the whole image to /dev/$BOOTDEV..."
 		get_image_dd "$1" of="/dev/$BOOTDEV" bs=4096 conv=fsync
-		# Separate removal and addition is necessary; otherwise, partition 1
-		# will be missing if it overlaps with the old partition 2
+		# remove then add: otherwise p1 is missing if it overlaps the old p2
 		partx -d - "/dev/$BOOTDEV"
 		partx -a - "/dev/$BOOTDEV"
 	fi
 	rm -f /tmp/image.bs /tmp/partmap.*
 	sync
 
-	# The boot entry for the new p1 (its GUID is new); without it the
-	# firmware falls back to its own entries (/etc/init.d/superwrt-boot
-	# makes it again at the end of the next boot that gets there)
+	# boot entry for the new p1 GUID (superwrt-boot retries at the next boot)
 	efi_ensure_bootentry 1 || v "Can't set the boot entry (efibootmgr): the firmware will use its own"
 	return 0
 }
