@@ -7,14 +7,14 @@
 # - a different layout (image.sh -r/-d, the old GRUB disk) or
 #   sysupgrade -p: the whole image is written (asks first)
 # - either way the settings backup goes onto the new p1, and the boot entry
-#   is remade for the new p1 (UEFI variables, efivarfs)
+#   is remade for the new p1 (efibootmgr)
 # - sysupgrade stops before writing anything if the image's build is on
 #   another disk, or if one of the running build's IDs is on more than one
 #   disk (a clone, a stick)
 # - no GRUB: the firmware starts the UKI on the ESP. No fallback: a build
 #   that doesn't boot needs the image written again from another system.
 
-RAMFS_COPY_BIN='sfdisk'
+RAMFS_COPY_BIN='sfdisk efibootmgr'
 
 . /lib/upgrade/dm-verity-helper.sh
 
@@ -164,6 +164,6 @@ platform_do_upgrade() {
 	# The boot entry for the new p1 (its GUID is new); without it the
 	# firmware falls back to its own entries (/etc/init.d/superwrt-boot
 	# makes it again at the end of the next boot that gets there)
-	sw_ensure_entry 1 || v "Can't set the boot entry (efivarfs): the firmware will use its own"
+	sw_ensure_entry 1 || v "Can't set the boot entry (efibootmgr): the firmware will use its own"
 	return 0
 }

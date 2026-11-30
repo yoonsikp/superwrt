@@ -259,10 +259,10 @@ parted
 # served GRUB
 -grub2-bios-setup
 # Upgrade (README "Disk layout", files/lib/upgrade/platform.sh): sfdisk sets
-# the new build's partition GUIDs; the boot entry is written into the UEFI
-# variables (efivarfs, mounted by /etc/init.d/efivarfs once kmod-fs-efivarfs
-# has loaded)
+# the new build's partition GUIDs; efibootmgr keeps the boot entry through
+# efivarfs, mounted by /etc/init.d/efivarfs once kmod-fs-efivarfs has loaded
 sfdisk
+efibootmgr
 kmod-fs-efivarfs
 
 # Web UI
