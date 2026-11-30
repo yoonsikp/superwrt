@@ -3,13 +3,12 @@
 . /lib/upgrade/superwrt-disk-ids.sh
 
 # export_verity_bootdevice: the disk under the verified root /dev/dm-0 (OpenWrt's
-# export_bootdevice goes by root=): SW_DISK, root_partnum, esp_partnum, BOOTDEV_DISKSEQ
+# export_bootdevice goes by root=): SW_DISK and BOOTDEV_DISKSEQ (export_partdevice)
 export_verity_bootdevice() {
 	local p line DISKSEQ; SW_DISK=
 	for p in /sys/block/*/*/holders/dm-0; do
 		[ -e "$p" ] || continue
-		p=${p%/holders/dm-0}; SW_DISK=$(basename "${p%/*}")
-		root_partnum=$(cat "$p/partition"); esp_partnum=$((root_partnum - 1))
+		SW_DISK=$(basename "${p%/*/holders/dm-0}")
 	done
 	[ -n "$SW_DISK" ] || return 1
 	while read line; do case "$line" in DISKSEQ=*) export -n "$line" ;; esac; done < "/sys/block/$SW_DISK/uevent"

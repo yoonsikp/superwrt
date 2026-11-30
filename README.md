@@ -353,7 +353,7 @@ goes through the ESP); packages added later with `apk add` don't, so keep
 everything in `packages.txt`.
 
 - **Install**: write the image to the disk (`dd`, from another system), or
-  `sysupgrade` a box with another layout (the old GRUB or A/B one): it
+  `sysupgrade` a box with another layout (the old GRUB one): it
   writes the whole image (asks first). The three partitions take 64 MiB +
   `-r` + `-d`, 448 MiB with the defaults; the rest of the disk stays free
   (partitions you add after p3 survive upgrades).
@@ -365,11 +365,6 @@ everything in `packages.txt`.
      a `dd` install left it at the image's end), writes the image's p1-p3,
      puts the settings backup on p1, remakes the boot entry;
   3. reboot: the new build restores the settings into its fresh overlay.
-- **From the A/B layout** (a box installed before this): its sysupgrade is
-  still the A/B one and writes the new image into the other slot (p4-p6);
-  the new build starts from there and the next upgrade writes the whole disk
-  (the three-partition layout). With `sysupgrade -p` the A/B code writes the
-  whole disk right away. Settings come along either way.
 - **Different sizes** (`-r`, `-d`) or `sysupgrade -p`: the whole image is
   written (asks first), the old overlay is gone; the settings backup still
   comes back.
@@ -395,10 +390,6 @@ with its `sfdisk` and `efibootmgr`; erofs; 128 MiB rootfs and overlay):
 - two sysupgrades (N1 → N2 → N3): p1-p3 written with new GUIDs, the
   entry remade for the new p1, settings kept, fresh overlay, p4 and its
   contents untouched; `sysupgrade -T` of the running build passes;
-- from the A/B layout: the A/B code writes N2 into slot B (p4-p6), N2
-  boots from p5 and its `superwrt-boot` makes `superwrt` (on p4; the
-  old `superwrt-a`/`-b` entries stay, unused); the next sysupgrade writes the whole disk, three
-  partitions, entry on p1, settings kept through both steps.
 
 Not tested yet: the box itself, a real OpenWrt-built kernel and
 ImageBuilder run of this layout.

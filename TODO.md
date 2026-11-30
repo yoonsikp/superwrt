@@ -8,14 +8,12 @@
 - [x] Signed UKI booted directly by EFI, no GRUB; dm-verity root, overlay
       by extroot; three partitions with per-build IDs, one boot entry,
       sysupgrade with duplicate checks (README "Disk layout"). Tested in
-      QEMU/OVMF. (The A/B layout before it: dropped, too much.)
+      QEMU/OVMF.
 - [ ] On the box: first full `build.sh` + `image.sh -k …`, first install
       of the new layout (whole disk), then two sysupgrades with kept
       settings; enroll own Secure Boot keys and switch it on.
-- [ ] On the box: an A/B install moves to the three partitions (its A/B
-      sysupgrade into slot B, then one more upgrade); the first real
-      sysupgrade on the eMMC box stopped after the GUIDs once (stage 2,
-      cause unknown; by hand the same steps worked).
+- [ ] The first real sysupgrade on the eMMC box stopped after the GUIDs
+      once (stage 2, cause unknown; by hand the same steps worked).
 - [ ] On the box: efivarfs mounted (`grep efivarfs /proc/mounts`;
       `kmod-fs-efivarfs` + `/etc/init.d/efivarfs`), LUKS (`cryptsetup
       open`), LVM (incl. a RAID LV) and `mdadm` with the modules (dm-crypt,

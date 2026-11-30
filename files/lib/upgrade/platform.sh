@@ -4,7 +4,7 @@
 # - same layout (the disk's p1-p3 as in the image): p1-p3 get the new
 #   build's GUIDs (sfdisk), then the image's p1-p3 are written into them;
 #   other partitions on the disk (p4 and up) stay as they are
-# - a different layout (image.sh -r/-d, an older A/B or GRUB disk) or
+# - a different layout (image.sh -r/-d, the old GRUB disk) or
 #   sysupgrade -p: the whole image is written (asks first)
 # - either way the settings backup goes onto the new p1, and the boot entry
 #   is remade for the new p1 (efibootmgr)
@@ -72,10 +72,9 @@ sw_read_image() {
 	get_partitions /tmp/image.bs image
 }
 
-# sw_same_layout: the build runs from p2 and the disk's p1-p3 are the
-# image's (after sw_read_image and export_verity_bootdevice)
+# sw_same_layout: the disk's p1-p3 are the image's (after sw_read_image and
+# export_verity_bootdevice)
 sw_same_layout() {
-	[ "$root_partnum" = 2 ] || return 1
 	get_partitions "/dev/$SW_DISK" bootdisk
 	[ -z "$(grep -F -x -v -f /tmp/partmap.bootdisk /tmp/partmap.image)" ]
 }
