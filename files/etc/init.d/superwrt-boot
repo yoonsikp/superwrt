@@ -1,0 +1,18 @@
+#!/bin/sh /etc/rc.common
+# superwrt (README "Disk layout"): at the end of boot, make sure the UEFI
+# boot entry "superwrt" points at this build's ESP and comes first in
+# BootOrder (sysupgrade remakes it too; this catches a new disk, cleared
+# NVRAM, or an entry the upgrade couldn't write). Removes the entries of
+# the older A/B layout (superwrt-a/-b).
+
+START=99
+
+boot() {
+	. /lib/upgrade/common.sh
+	. /lib/upgrade/superwrt-disk.sh
+
+	[ -d /sys/firmware/efi/efivars ] || { logger -t superwrt-boot "no EFI variables (efivarfs): boot entry not checked"; return 0; }
+	sw_boot_disk >/dev/null || { logger -t superwrt-boot "boot disk not found: boot entry not checked"; return 0; }
+	sw_ensure_entry "$SW_ESP" || { logger -t superwrt-boot "can't write the boot entry"; return 0; }
+	logger -t superwrt-boot "boot entry $(sw_entry) for /dev/$SW_DISK p$SW_ESP: $(efibootmgr | sed -n 's/^BootOrder: /BootOrder /p')"
+}

@@ -1,14 +1,14 @@
 # superwrt disk layout (README "Disk layout"): helpers for sysupgrade
 # (/lib/upgrade/platform.sh), preinit (/lib/preinit/79_move_config) and
-# /etc/init.d/superwrt-slot. Two slots, each three partitions in a row:
-#   p1 kernel_a  p2 rootfs_a  p3 data_a     slot A (the image's own p1-p3)
-#   p4 kernel_b  p5 rootfs_b  p6 data_b     slot B (empty until the first upgrade)
-#   kernel_*  ESP (FAT): \EFI\BOOT\BOOTX64.EFI (UKI); the settings backup
-#   rootfs_*  erofs, verified (dm-verity: / is /dev/dm-0), hash tree after it
-#   data_*    f2fs overlay, mounted by extroot (/etc/config/fstab)
+# /etc/init.d/superwrt-boot. Three partitions:
+#   p1 kernel  ESP (FAT): \EFI\BOOT\BOOTX64.EFI (UKI); the settings backup
+#   p2 rootfs  erofs, verified (dm-verity: / is /dev/dm-0), hash tree after it
+#   p3 data    f2fs overlay, mounted by extroot (/etc/config/fstab)
+# (A disk from the older A/B layout may run a build from p5 until it is
+# upgraded: its ESP is then p4.)
 # The running build's IDs (new on every image.sh run) are in
-# superwrt-disk-ids.sh: SW_KERNEL_GUID, SW_ROOTFS_GUID, SW_DATA_GUID (the
-# partition GUIDs of its slot) and SW_DATA_FSUUID (its overlay filesystem).
+# superwrt-disk-ids.sh: SW_KERNEL_GUID, SW_ROOTFS_GUID, SW_DATA_GUID (its
+# partition GUIDs) and SW_DATA_FSUUID (its overlay filesystem).
 # Both files are in /lib/upgrade, so sysupgrade copies them into its RAM
 # root; what runs there may only use the tools stage2 copies (no tr, head,
 # readlink).
@@ -45,12 +45,11 @@ sw_part_guid() {
 	sw_gpt_ids "$1" | awk -v n="$2" '$2 == n { print $3 }'
 }
 
-# sw_boot_disk: the running slot. Its rootfs is the partition under
-# /dev/dm-0 (the verified root): p2 (slot A) or p5 (slot B), carrying the
-# running build's rootfs GUID. Sets SW_DISK (e.g. sda, nvme0n1), SW_SLOT /
-# SW_BASE (a/0 or b/3: the slot's partitions are BASE+1..BASE+3), SW_OTHER /
-# SW_OTHER_BASE (the other slot), and BOOTDEV_DISKSEQ (for
-# export_partdevice in common.sh).
+# sw_boot_disk: the running build's disk. Its rootfs is the partition under
+# /dev/dm-0 (the verified root), carrying the running build's rootfs GUID:
+# p2 (p5 on an older A/B disk). Sets SW_DISK (e.g. sda, nvme0n1, mmcblk0),
+# SW_ROOT (2 or 5), SW_ESP (the partition before it) and BOOTDEV_DISKSEQ
+# (for export_partdevice in common.sh).
 sw_boot_disk() {
 	local s part disk="" pnum="" line DISKSEQ
 	SW_DISK=
@@ -65,14 +64,10 @@ sw_boot_disk() {
 		done
 		break
 	done
-	[ -n "$disk" ] || { echo "superwrt: no p2/p5 under /dev/dm-0 (not booted from the superwrt layout?)"; return 1; }
+	[ -n "$disk" ] || { echo "superwrt: no p2 under /dev/dm-0 (not booted from the superwrt layout?)"; return 1; }
 	[ "$(sw_part_guid "/dev/$disk" "$pnum")" = "$SW_ROOTFS_GUID" ] ||
 		{ echo "superwrt: /dev/$disk p$pnum doesn't carry this build's rootfs GUID $SW_ROOTFS_GUID"; return 1; }
-	if [ "$pnum" = 2 ]; then
-		SW_SLOT=a SW_BASE=0 SW_OTHER=b SW_OTHER_BASE=3
-	else
-		SW_SLOT=b SW_BASE=3 SW_OTHER=a SW_OTHER_BASE=0
-	fi
+	SW_ROOT=$pnum SW_ESP=$((pnum - 1))
 	while read line; do
 		case "$line" in DISKSEQ=*) export -n "$line" ;; esac
 	done < "/sys/class/block/$disk/uevent"
@@ -105,42 +100,38 @@ sw_check_unique() {
 	return $bad
 }
 
-# Boot entries (UEFI variables, efibootmgr): one per slot, "superwrt-a" and
-# "superwrt-b", each starting the UKI on its slot's ESP. The firmware boots
-# the first entry of BootOrder that starts; BootNext once, before it.
+# The boot entry (UEFI variable, efibootmgr): "superwrt", starting the UKI
+# on the ESP, first in BootOrder. (The firmware's own entries for a disk or
+# stick may pass a command line, which the UKI's stub uses instead of its
+# own when Secure Boot is off; this one passes none.)
 
-# sw_entry SLOT: the entry's number (e.g. 0004), empty if none
+# sw_entry [LABEL]: the number of the entry labelled LABEL (default
+# superwrt), e.g. 0004; empty if none
 sw_entry() {
-	efibootmgr 2>/dev/null | sed -n "s/^Boot\([0-9A-Fa-f]\{4\}\)\*\{0,1\} superwrt-$1[[:space:]].*/\1/p" | sed -n 1p
+	efibootmgr 2>/dev/null | sed -n "s/^Boot\([0-9A-Fa-f]\{4\}\)\*\{0,1\} ${1:-superwrt}[[:space:]].*/\1/p" | sed -n 1p
 }
 
-# sw_ensure_entry SLOT BASE: an entry for SLOT pointing at partition BASE+1
-# of SW_DISK by its current GUID; (re)created if missing or stale (the ESP's
-# GUID changes with every build written into the slot). Keeps BootOrder.
+# sw_ensure_entry N: the entry, pointing at partition N of SW_DISK by its
+# number and current GUID (new with every build), first in BootOrder;
+# (re)made if missing or stale (a build moving from the A/B layout's p4 to
+# p1 keeps its GUID). The A/B layout's superwrt-a/-b entries are removed.
 sw_ensure_entry() {
-	local slot="$1" n=$(( $2 + 1 )) guid e order
-	guid="$(sw_part_guid "/dev/$SW_DISK" $n)"
+	local n="$1" guid e cur new old
+	guid="$(sw_part_guid "/dev/$SW_DISK" "$n")"
 	[ -n "$guid" ] || return 1
-	e="$(sw_entry "$slot")"
-	if [ -n "$e" ]; then
-		efibootmgr 2>/dev/null | grep "^Boot$e" | grep -qi "GPT,$guid," && return 0
+	e="$(sw_entry)"
+	if [ -n "$e" ] && ! efibootmgr 2>/dev/null | grep "^Boot$e" | grep -qi "HD($n,GPT,$guid,"; then
 		efibootmgr -q -b "$e" -B || return 1
+		e=
 	fi
-	order="$(efibootmgr 2>/dev/null | sed -n 's/^BootOrder: //p')"
-	efibootmgr -q -c -d "/dev/$SW_DISK" -p $n -L "superwrt-$slot" -l "$SW_EFI_PATH" || return 1
-	# -c puts the new entry first; put the order back, the new entry last
-	e="$(sw_entry "$slot")"
-	efibootmgr -q -o "${order:+$order,}$e"
-}
-
-# sw_set_order SLOT [SLOT2]: SLOT's entry first in BootOrder, then SLOT2's,
-# then the rest as before. Writes only on a change.
-sw_set_order() {
-	local first second cur new
-	first="$(sw_entry "$1")"
-	[ -n "$first" ] || return 1
-	second="${2:+$(sw_entry "$2")}"
+	# -c puts the new entry first in BootOrder
+	[ -n "$e" ] || efibootmgr -q -c -d "/dev/$SW_DISK" -p "$n" -L superwrt -l "$SW_EFI_PATH" || return 1
+	e="$(sw_entry)"
+	for old in superwrt-a superwrt-b; do
+		old="$(sw_entry $old)"
+		[ -n "$old" ] && efibootmgr -q -b "$old" -B
+	done
 	cur="$(efibootmgr 2>/dev/null | sed -n 's/^BootOrder: //p')"
-	new="$(echo "$first,$second,$cur" | awk -F, '{ for (i = 1; i <= NF; i++) if ($i != "" && !seen[toupper($i)]++) o = o (o == "" ? "" : ",") $i; print o }')"
+	new="$(echo "$e,$cur" | awk -F, '{ for (i = 1; i <= NF; i++) if ($i != "" && !seen[toupper($i)]++) o = o (o == "" ? "" : ",") $i; print o }')"
 	[ "$new" = "$cur" ] || efibootmgr -q -o "$new"
 }

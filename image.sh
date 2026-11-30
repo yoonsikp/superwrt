@@ -12,7 +12,7 @@
 #   -a FILE    ImageBuilder archive (default: newest in <openwrt-dir>/bin/targets)
 #   -P NAME    profile (default: generic)
 #   -r MB      rootfs partition size in MB (default 256); keep it the same
-#              across upgrades (it is the slot size)
+#              across upgrades
 #   -k DIR     sign the UKI for Secure Boot with DIR/db.key + DIR/db.crt
 #   -s FILE    boot logo shown by the UKI (uncompressed BMP, e.g. splash.bmp)
 #   -d MB      overlay partition size in MB, 64-128 (default 128); keep it
@@ -20,7 +20,7 @@
 #   -x         re-extract the ImageBuilder (done automatically when the
 #              archive is newer than the extracted copy, e.g. after a rebuild)
 #
-# Output: <name>-superwrt-efi.img.gz, the A/B disk with the build in slot A
+# Output: <name>-superwrt-efi.img.gz, the disk (p1 UKI, p2 rootfs, p3 overlay)
 # (mkdisk.sh, README "Disk layout"): for installing and for sysupgrade. Every run makes
 # new partition GUIDs and a new overlay UUID for it (in the image and in the
 # UKI's command line), so no two builds share IDs. The ImageBuilder's ext4
@@ -181,7 +181,7 @@ fi
 PACKAGES=$(sed -e 's/#.*//' "$PKG_FILE" | tr -s ' \t\r\n' '   ' | sed -e 's/^ *//;s/ *$//')
 log "packages: $(wc -w <<<"$PACKAGES" | tr -d ' ') from $PKG_FILE"
 # The disk layout needs extroot (block-mount) and f2fs for the overlay,
-# sfdisk, efibootmgr and efivarfs for the A/B upgrade, and no GRUB
+# sfdisk, efibootmgr and efivarfs for sysupgrade, and no GRUB
 for p in block-mount kmod-fs-f2fs kmod-fs-vfat sfdisk efibootmgr kmod-fs-efivarfs; do
 	grep -qE -- "(^| )$p( |\$)" <<<"$PACKAGES" || die "$PKG_FILE: $p is required (README \"Disk layout\")"
 done
@@ -220,7 +220,7 @@ config global
 	option delay_root '5'
 	option check_fs '0'
 
-# Overlay: this build's data partition (data_a or data_b, superwrt disk
+# Overlay: this build's data partition (p3, superwrt disk
 # layout), mounted by extroot in preinit, read from the image (/rom)
 config mount
 	option target '/overlay'
@@ -252,8 +252,8 @@ args+=(ROOTFS_PARTSIZE="$ROOTFS_MB")
 log "building variant '$NAME' (profile $PROFILE)"
 make -C "$IB_DIR" image "${args[@]}"
 
-# 7. The disk image (mkdisk.sh): slot A with the UKI on p1, the erofs on
-#    p2, the overlay on p3; slot B empty
+# 7. The disk image (mkdisk.sh): the UKI on p1, the erofs on p2, the
+#    overlay on p3
 kernel=$(ls "$OUT"/*-kernel.bin 2>/dev/null | head -n1 || true)
 rootfs=$(ls "$OUT"/*-erofs-rootfs.img* 2>/dev/null | head -n1 || true)
 [[ -n $kernel && -n $rootfs ]] || die "no *-kernel.bin / *-erofs-rootfs.img in $OUT (an ImageBuilder from before the erofs switch: rerun build.sh)"

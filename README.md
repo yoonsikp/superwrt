@@ -22,50 +22,41 @@ making images from a package list.
 ## Disk layout
 
 Built by `image.sh` (`mkdisk.sh`) as `*-superwrt-efi.img.gz`: the whole
-A/B disk as a GPT image, the build in slot A, slot B empty (empty
-partitions compress away). No GRUB: the firmware starts the UKI on a slot's
-ESP directly. Every upgrade writes the image's slot A into the slot that
-isn't running; the partition table stays as it is.
+disk as a GPT image, three partitions. No GRUB: the firmware starts the UKI
+on the ESP directly. An upgrade writes the image's three partitions over the
+running ones (from sysupgrade's RAM root, as stock OpenWrt does).
 
 ```
 disk (GPT)
-├── p1  kernel_a   64 MiB ESP (FAT): \EFI\BOOT\BOOTX64.EFI = UKI: kernel +
-│                  command line (verity table with the root hash), signed
-│                  for Secure Boot with image.sh -k; the settings backup on
-│                  the way through an upgrade
-├── p2  rootfs_a   image.sh -r (default 256 MiB): the erofs (lz4hc), verified by
-│                  dm-verity (/ is /dev/dm-0, read-only), its hash tree
-│                  right after it
-├── p3  data_a     image.sh -d (64-128 MiB, default 128): f2fs, /overlay,
-│                  mounted by extroot (/etc/config/fstab in the image, by
-│                  the build's filesystem UUID)
-├── p4  kernel_b   ┐
-├── p5  rootfs_b   ├ slot B: the same sizes, empty until the first sysupgrade
-└── p6  data_b     ┘
-/ = overlayfs: /rom (verified) + /overlay (the slot's own; sysupgrade keeps
-listed files)
+├── p1  kernel   64 MiB ESP (FAT): \EFI\BOOT\BOOTX64.EFI = UKI: kernel +
+│                command line (verity table with the root hash), signed for
+│                Secure Boot with image.sh -k; the settings backup on the
+│                way through an upgrade
+├── p2  rootfs   image.sh -r (default 256 MiB): the erofs (lz4hc), verified
+│                by dm-verity (/ is /dev/dm-0, read-only), its hash tree
+│                right after it
+└── p3  data     image.sh -d (64-128 MiB, default 128): f2fs, /overlay,
+                 mounted by extroot (/etc/config/fstab in the image, by the
+                 build's filesystem UUID)
+/ = overlayfs: /rom (verified) + /overlay (new with every upgrade;
+sysupgrade keeps listed files)
 ```
 
-- **Each slot has its own overlay.** Falling back to the other slot finds
-  its settings as they were. What moves to the new slot is the sysupgrade
-  backup (README "Install and upgrade").
 - **IDs per build**: every `image.sh` run makes new GUIDs for the three
   partitions and a new filesystem UUID for the overlay. The UKI finds its
   rootfs by GUID (`dm-mod.create`), extroot its overlay by UUID, and
-  sysupgrade and preinit the running slot as the partition under
-  `/dev/dm-0`. sysupgrade puts the new build's GUIDs on the target slot
-  before writing it (`sfdisk`), so the image fits either slot, and a disk
-  cloned from an older build doesn't collide with the running one.
-- **Boot entries** (UEFI variables, `efibootmgr`): one per slot,
-  `superwrt-a` and `superwrt-b`. sysupgrade sets the new slot as
-  `BootNext` (started once) and leaves the running slot first in
-  `BootOrder`. At the end of boot `/etc/init.d/superwrt-slot` puts the
-  running slot first, the other one second. So until a new slot has booted
-  completely, any reset brings back the previous one: a kernel panic (a
-  rootfs that fails verity can't be mounted; the kernel reboots after 1 s) or
-  the power button. Without
-  boot entries (new disk, cleared NVRAM) the firmware starts the removable
-  path on the first ESP, slot A, and `superwrt-slot` makes the entries.
+  sysupgrade and preinit the running disk as the one under `/dev/dm-0`.
+  sysupgrade puts the new build's GUIDs on p1-p3 before writing them
+  (`sfdisk`), so a disk cloned from an older build doesn't collide with the
+  running one.
+- **Boot entry** (UEFI variable, `efibootmgr`): `superwrt`, pointing at p1
+  by its GUID, first in `BootOrder`. sysupgrade remakes it for the new p1;
+  `/etc/init.d/superwrt-boot` checks it at the end of every boot (new disk,
+  cleared NVRAM) and removes the older A/B layout's `superwrt-a`/`-b`. It
+  passes no command line: with Secure Boot off, the UKI's stub uses a
+  command line the firmware passes instead of its own, and some firmwares
+  pass one with their own disk or stick entries (seen on an HP; there,
+  start the first boot with the firmware's "Boot from EFI file").
 - **dm-verity**: the kernel sets up the verified root itself (`dm-init`, no
   initramfs). Every read of `/rom` is checked against the root hash in the
   UKI's command line; a changed block gives a read error. The hash tree is
@@ -79,12 +70,11 @@ listed files)
   and the command line; with Secure Boot on, the stub ignores a command line
   passed by the firmware.
 - **Duplicate IDs**: sysupgrade refuses an image whose build is already on
-  a disk (the same image twice: build a new one), and refuses to run while
-  one of the running build's IDs is on more than one disk (a clone, a
+  another disk (the same image twice: build a new one), and refuses to run
+  while one of the running build's IDs is on more than one disk (a clone, a
   stick: unplug it).
-- **Not covered by the fallback**: a hang (there's no watchdog) needs a
-  power cycle; it then starts the slot first in `BootOrder`. Runtime corruption of the slot already
-  marked good gives read errors, not a fallback.
+- **No fallback**: a build that doesn't boot (or a power cut while
+  sysupgrade writes) needs the image written again from another system.
 
 Other disks (e.g. one mounted on `/srv` for LXC containers) are yours.
 desktop0's root filesystem is part of the erofs
@@ -93,7 +83,7 @@ desktop0's root filesystem is part of the erofs
 Files: `mkdisk.sh` (the image), `files/lib/upgrade/platform.sh`
 (sysupgrade, replaces OpenWrt's x86 one), `files/lib/upgrade/superwrt-disk.sh`
 (helpers), `files/lib/preinit/79_move_config` (settings backup from the
-running slot's ESP), `files/etc/init.d/superwrt-slot` (marks the slot good).
+ESP), `files/etc/init.d/superwrt-boot` (the boot entry).
 On the box: `sfdisk`, `efibootmgr`, and efivarfs (`kmod-fs-efivarfs`,
 mounted by `files/etc/init.d/efivarfs` once the modules have loaded).
 Built into the kernel (`kernel-config`): device-mapper, dm-verity, dm-init,
@@ -220,7 +210,7 @@ much larger `build_dir/`. Switch it back on to save disk.
 | `-f FILE` | first-boot script → `/etc/uci-defaults/99-<name>`; runs again after every sysupgrade, so make it safe to repeat or once-only with a marker (see `firstboot/example.sh`) |
 | `-F DIR` | extra files to put in the image; repeatable, applied in order (later ones win) |
 | `-n NAME` | variant name: output in `<openwrt-dir>/ib-work/images/NAME/`, name in file names |
-| `-r MB` | rootfs partition size (default 256: room for desktop0 and the AMD GPU firmware; keep it the same across upgrades, it is the slot size); also holds the hash tree (~1/128 of the squashfs) |
+| `-r MB` | rootfs partition size (default 256: room for desktop0 and the AMD GPU firmware; keep it the same across upgrades); also holds the hash tree (~1/128 of the erofs) |
 | `-k DIR` | sign the UKI for Secure Boot with `DIR/db.key` + `DIR/db.crt` (your db key, enrolled in the box's firmware) |
 | `-s FILE` | boot logo shown by the UKI, centered on black (uncompressed BMP; `splash.bmp`: the OpenWrt logo, 160 × 192 on a 160 × 240 canvas, 48 px black below: 24 px above center) |
 | `-d MB` | overlay partition size, 64-128 (default 128; keep it the same across upgrades). f2fs keeps about a third for itself: 86 MiB usable at 128 |
@@ -300,7 +290,7 @@ The desktops (`/etc/init.d/desktop`, desktop0, Ctrl+Alt+0…6):
   with this set, preinit ignores both. Recovery is then by reflashing, not
   failsafe.
 - No GRUB, no editable command line: the firmware starts the UKI on the
-  slot's ESP,
+  ESP,
   whose command line is part of the (signed) file. With Secure Boot (your
   own keys, `image.sh -k`) only your signed UKI boots, and the verified root
   can't be swapped. Still needed on the box: a firmware password and boot
@@ -317,7 +307,7 @@ The desktops (`/etc/init.d/desktop`, desktop0, Ctrl+Alt+0…6):
   most of bcc), no `perf` on the kernel (kprobes and tracefs aren't in
   OpenWrt's kernel; `/proc/kcore` went with kexec, below). Networking, nftables, LXC (its cgroup
   device filters are eBPF without kernel reads), ZFS, efibootmgr and signed
-  modules work as before (QEMU: booted, slot marked, debugfs read refused).
+  modules work as before (QEMU: booted, boot entry made, debugfs read refused).
 - No kexec (`# CONFIG_KERNEL_KEXEC is not set`, `# CONFIG_KERNEL_CRASH_DUMP
   is not set` here; OpenWrt's x86 default has both on): no booting another
   kernel from the running one, so no way around Secure Boot that way, and
@@ -357,33 +347,32 @@ boot menu or editable command line.
 ## Install and upgrade
 
 Use `*-superwrt-efi.img.gz` for installs and `sysupgrade`. Keep `-r` and
-`-d` the same across upgrades (they are the slot size). Settings in
+`-d` the same across upgrades (they are the partition sizes). Settings in
 `/etc/config` and files on the keep lists survive an upgrade (the backup
-goes through the new slot's ESP); packages added later with `apk add`
-don't, so keep everything in `packages.txt`.
+goes through the ESP); packages added later with `apk add` don't, so keep
+everything in `packages.txt`.
 
-- **Install**: write the image to the disk (`dd`, from another system), or,
-  on a box with the old GRUB layout, `sysupgrade` it: the partition table
-  changes, so it writes the whole image (it asks first). Both slots take
-  2 × (64 MiB + `-r` + `-d`), 896 MiB with the defaults; the rest of the
-  disk stays free.
+- **Install**: write the image to the disk (`dd`, from another system), or
+  `sysupgrade` a box with another layout (the old GRUB or A/B one): it
+  writes the whole image (asks first). The three partitions take 64 MiB +
+  `-r` + `-d`, 448 MiB with the defaults; the rest of the disk stays free
+  (partitions you add after p3 survive upgrades).
 - **Upgrade** (`sysupgrade IMAGE`, a new build each time):
-  1. checks: the image's build isn't on any disk yet, the running build's
-     IDs are on one disk only, and the slot sizes match;
-  2. stage 2 (RAM root): sets the new build's GUIDs on the target slot
-     (`sfdisk`; the first time this also moves the backup GPT to the disk's
-     end, where a `dd` install left it at the image's end); writes the
-     image's slot A into it; puts the settings backup on its ESP; makes its
-     boot entry and sets it as `BootNext`;
-  3. reboot: the new slot starts once, restores the settings into its own
-     (fresh) overlay, and at the end of boot becomes the default. A failed
-     boot comes back to the previous slot, with its settings as they were.
-- **Back to the other slot by hand**: `efibootmgr -n <its Boot number>`
-  and reboot (once), then it marks itself good. `efibootmgr` lists the
-  `superwrt-a` / `superwrt-b` entries.
+  1. checks: the image's build isn't on another disk, the running build's
+     IDs are on one disk only, and the partition sizes match;
+  2. stage 2 (RAM root): sets the new build's GUIDs on p1-p3 (`sfdisk`;
+     the first time this also moves the backup GPT to the disk's end, where
+     a `dd` install left it at the image's end), writes the image's p1-p3,
+     puts the settings backup on p1, remakes the boot entry;
+  3. reboot: the new build restores the settings into its fresh overlay.
+- **From the A/B layout** (a box installed before this): its sysupgrade is
+  still the A/B one and writes the new image into the other slot (p4-p6);
+  the new build starts from there and the next upgrade writes the whole disk
+  (the three-partition layout). With `sysupgrade -p` the A/B code writes the
+  whole disk right away. Settings come along either way.
 - **Different sizes** (`-r`, `-d`) or `sysupgrade -p`: the whole image is
-  written (asks first): the build in slot A, slot B empty, both old
-  overlays gone; the settings backup still comes back.
+  written (asks first), the old overlay is gone; the settings backup still
+  comes back.
 - **`/etc/config/fstab`** in the overlay comes from the settings backup,
   so after an upgrade its overlay UUID is the previous build's. That's
   harmless: extroot reads the image's own fstab (`/rom`) at boot, and
@@ -393,31 +382,11 @@ don't, so keep everything in `packages.txt`.
   `openssl` + efitools), enroll them in the box's firmware (setup mode),
   build with `-k` pointing at the db key, then switch Secure Boot on and
   set a firmware password. Keep the private keys off the box.
-- **sysupgrade refuses**: an image already installed in either slot or on
-  another disk ("already on /dev/…": build a new image), or a running
-  build's ID on more than one disk ("found N times": unplug the clone or
-  stick).
+- **sysupgrade refuses**: an image whose build is on another disk ("already
+  on /dev/…": build a new image), or a running build's ID on more than one
+  disk ("found N times": unplug the clone or stick).
 
 Tested in QEMU (OVMF, Secure Boot with own keys; kernel 6.12.112 from
-OpenWrt 25.12.6's config plus `kernel-config`; OpenWrt 25.12.6 userspace
-with OpenWrt's `sfdisk` and `efibootmgr` packages, 128 MiB rootfs and
-overlay):
-- install by `dd` onto a bigger disk; first boot from the removable path,
-  `superwrt-slot` makes the `superwrt-a` entry;
-- sysupgrade V1 (slot A) → V2: written into slot B, started once by
-  `BootNext`, settings kept, own overlay (p6), marked good (B first in
-  `BootOrder`);
-- the same build again: refused ("already on /dev/vda (p4)");
-- sysupgrade V2 (slot B) → V3: written into slot A with new GUIDs, its
-  entry remade, settings kept, A first again;
-- a cloned disk attached: the duplicate check lists every ID twice;
-- earlier, on a composed A/B disk: efivarfs and `efibootmgr` under
-  lockdown, a corrupted slot B (verity fails, panic) comes back to A, no
-  entries at all boots the removable path on slot A.
-- QEMU only: about 1 in 4 warm reboots hung right after the reset, at the
-  firmware or before the kernel printed anything, with 1 or 2 CPUs; panic
-  resets never did. This
-  looks like QEMU/OVMF under emulation; the box will tell.
-
-Not tested yet: the box itself (its firmware's `BootNext`/`BootOrder`), the full-image path (layout change), a real OpenWrt-built kernel and
-ImageBuilder run.
+OpenWrt 25.12.6's config plus `kernel-config`; OpenWrt 25.12.6 userspace;
+erofs; 128 MiB rootfs and overlay): see the test record below once the
+switch-over test is through.

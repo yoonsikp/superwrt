@@ -6,17 +6,16 @@
       (`kernel-config`), so no kernel keyboard handling and no Ctrl+Alt+Del
       reboot.
 - [x] Signed UKI booted directly by EFI, no GRUB; dm-verity root, overlay
-      by extroot; A/B slots with per-build IDs, BootNext/BootOrder
-      fallback, sysupgrade with duplicate checks (README "Disk
-      layout"). Tested in QEMU/OVMF.
+      by extroot; three partitions with per-build IDs, one boot entry,
+      sysupgrade with duplicate checks (README "Disk layout"). Tested in
+      QEMU/OVMF. (The A/B layout before it: dropped, too much.)
 - [ ] On the box: first full `build.sh` + `image.sh -k …`, first install
       of the new layout (whole disk), then two sysupgrades with kept
-      settings (into B, back into A); enroll own Secure Boot keys and switch
-      it on.
-- [ ] On the box: the firmware honours `BootNext` and falls through
-      `BootOrder` (e.g. a deliberately broken image: it must come back to
-      the old slot).
-- [ ] Test the full-image sysupgrade path (layout change), e.g. a new `-d`.
+      settings; enroll own Secure Boot keys and switch it on.
+- [ ] On the box: an A/B install moves to the three partitions (its A/B
+      sysupgrade into slot B, then one more upgrade); the first real
+      sysupgrade on the eMMC box stopped after the GUIDs once (stage 2,
+      cause unknown; by hand the same steps worked).
 - [ ] On the box: efivarfs mounted (`grep efivarfs /proc/mounts`;
       `kmod-fs-efivarfs` + `/etc/init.d/efivarfs`), LUKS (`cryptsetup
       open`), LVM (incl. a RAID LV) and `mdadm` with the modules (dm-crypt,
