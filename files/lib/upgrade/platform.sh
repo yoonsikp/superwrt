@@ -18,6 +18,53 @@ RAMFS_COPY_BIN='sfdisk efibootmgr'
 
 . /lib/upgrade/dm-verity-helper.sh
 
+# GPT GUIDs are stored mixed-endian: print 16 bytes (32 hex chars) as a GUID
+sw_guid_awk='function g(h) { return substr(h,7,2) substr(h,5,2) substr(h,3,2) substr(h,1,2) "-" substr(h,11,2) substr(h,9,2) "-" substr(h,15,2) substr(h,13,2) "-" substr(h,17,4) "-" substr(h,21,12) }'
+
+# Whole disks that can carry a GPT
+sw_disks() {
+	local d
+	for d in /sys/class/block/*; do
+		[ -e "$d/partition" ] && continue
+		case "${d##*/}" in loop*|ram*|dm-*|zram*|mtdblock*|sr*|nbd*) continue ;; esac
+		echo "${d##*/}"
+	done
+}
+
+# sw_gpt_ids DEV: "part <n> <guid>" lines (nothing without GPT); DEV can
+# also be a file holding the start of a disk image (sfdisk can't read that)
+sw_gpt_ids() {
+	local dev="$1"
+	[ "$(dd if="$dev" bs=1 skip=512 count=8 2>/dev/null)" = "EFI PART" ] || return 0
+	# partition entries: LBA 2.., 128 bytes each, unique GUID at +16
+	dd if="$dev" bs=512 skip=2 count=32 2>/dev/null | hexdump -v -e '16/1 "%02x" "\n"' |
+		awk "$sw_guid_awk"' (NR - 1) % 8 == 1 && $0 !~ /^0+$/ { print "part", (NR - 2) / 8 + 1, tolower(g($0)) }'
+}
+
+# sw_check_unique: each of the running build's IDs exactly once on all
+# disks: its three partition GUIDs and its overlay's filesystem UUID. A
+# second disk with the same IDs (a clone, a stick with the same image) could
+# otherwise be taken at boot, by sysupgrade or by extroot.
+sw_check_unique() {
+	local d ids all="" id n bad=0
+	for d in $(sw_disks); do
+		ids="$(sw_gpt_ids "/dev/$d")"
+		[ -n "$ids" ] && all="$all$(echo "$ids" | sed "s|\$| /dev/$d|")
+"
+	done
+	for id in "$SW_KERNEL_GUID" "$SW_ROOTFS_GUID" "$SW_DATA_GUID"; do
+		n="$(printf '%s' "$all" | grep -c -- "$id")"
+		[ "$n" = 1 ] && continue
+		echo "superwrt: $id found $n times:"; printf '%s' "$all" | grep -- "$id" | sed 's/^/  /'
+		bad=1
+	done
+	if command -v block >/dev/null; then
+		n="$(block info 2>/dev/null | grep -ci "UUID=\"$SW_DATA_FSUUID\"")"
+		[ "$n" = 1 ] || { echo "superwrt: overlay filesystem UUID $SW_DATA_FSUUID found $n times:"; block info | grep -i "$SW_DATA_FSUUID" | sed 's/^/  /'; bad=1; }
+	fi
+	return $bad
+}
+
 # sw_read_image IMAGE: the image's GPT and partition table into
 # /tmp/image.bs and /tmp/partmap.image ("N start size", sectors)
 sw_read_image() {
@@ -94,7 +141,7 @@ platform_do_upgrade() {
 		# Only the GPT changes; the kernel needn't know.
 		v "Setting the new build's partition GUIDs"
 		for n in 1 2 3; do
-			guid="$(sw_part_guid /tmp/image.bs $n)"
+			guid="$(sw_gpt_ids /tmp/image.bs | awk -v n=$n '$2 == n { print $3 }')"
 			[ -n "$guid" ] || { v "No GUID for p$n in the image"; return 1; }
 			sfdisk -q --no-reread --no-tell-kernel --part-uuid "/dev/$SW_DISK" $n "$guid" || return 1
 		done

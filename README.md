@@ -52,7 +52,7 @@ sysupgrade keeps listed files)
 - **Boot entry** (UEFI variable, `efibootmgr`): `superwrt`, pointing at p1
   by its GUID, first in `BootOrder`. sysupgrade remakes it for the new p1;
   `/etc/init.d/superwrt-boot` checks it at the end of every boot (new disk,
-  cleared NVRAM) and removes the older A/B layout's `superwrt-a`/`-b`. It
+  cleared NVRAM). It
   passes no command line: with Secure Boot off, the UKI's stub uses a
   command line the firmware passes instead of its own, and some firmwares
   pass one with their own disk or stick entries (seen on an HP; there,
@@ -396,8 +396,8 @@ with its `sfdisk` and `efibootmgr`; erofs; 128 MiB rootfs and overlay):
   entry remade for the new p1, settings kept, fresh overlay, p4 and its
   contents untouched; `sysupgrade -T` of the running build passes;
 - from the A/B layout: the A/B code writes N2 into slot B (p4-p6), N2
-  boots from p5 and its `superwrt-boot` replaces `superwrt-a` with
-  `superwrt` (on p4); the next sysupgrade writes the whole disk, three
+  boots from p5 and its `superwrt-boot` makes `superwrt` (on p4; the
+  old `superwrt-a`/`-b` entries stay, unused); the next sysupgrade writes the whole disk, three
   partitions, entry on p1, settings kept through both steps.
 
 Not tested yet: the box itself, a real OpenWrt-built kernel and

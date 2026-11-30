@@ -2,8 +2,7 @@
 # superwrt (README "Disk layout"): at the end of boot, make sure the UEFI
 # boot entry "superwrt" points at this build's ESP and comes first in
 # BootOrder (sysupgrade remakes it too; this catches a new disk, cleared
-# NVRAM, or an entry the upgrade couldn't write). Removes the entries of
-# the older A/B layout (superwrt-a/-b).
+# NVRAM, or an entry the upgrade couldn't write).
 
 START=99
 
