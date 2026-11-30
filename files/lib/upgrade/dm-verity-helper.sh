@@ -23,14 +23,18 @@ efi_ensure_bootentry() {
 	guid=$(sfdisk --part-uuid "/dev/$BOOTDEV" "$1" 2>/dev/null | awk '{ print tolower($0) }')
 	[ -n "$guid" ] || return 1
 	bootnum=$(efi_bootnum)
-	[ -n "$bootnum" ] && efibootmgr | grep "^Boot$bootnum" | grep -qi "HD($1,GPT,$guid," && return 0
+	if [ -n "$bootnum" ] && efibootmgr | grep "^Boot$bootnum" | grep -qi "HD($1,GPT,$guid,"; then
+		return 0                                          # there and current
+	fi
 	order=$(efibootmgr | sed -n 's/^BootOrder: //p')    # efibootmgr -B changes BootOrder
 	if [ -n "$bootnum" ]; then
 		efibootmgr -q -b "$bootnum" -B || return 1
 	fi
 	efibootmgr -q -C ${bootnum:+-b "$bootnum"} -d "/dev/$BOOTDEV" -p "$1" -L openwrt-uki -l '\EFI\BOOT\BOOTX64.EFI' || return 1
 	if [ -n "$bootnum" ]; then                                      # the same number, back in its place
-		[ -z "$order" ] || efibootmgr -q -o "$order"
+		if [ -n "$order" ]; then
+			efibootmgr -q -o "$order"
+		fi
 	else
 		efibootmgr -q -o "${order:+$order,}$(efi_bootnum)"
 	fi
