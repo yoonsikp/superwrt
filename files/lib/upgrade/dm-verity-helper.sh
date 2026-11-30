@@ -25,7 +25,9 @@ efi_ensure_bootentry() {
 	bootnum=$(efi_bootnum)
 	[ -n "$bootnum" ] && efibootmgr | grep "^Boot$bootnum" | grep -qi "HD($1,GPT,$guid," && return 0
 	order=$(efibootmgr | sed -n 's/^BootOrder: //p')    # efibootmgr -B changes BootOrder
-	[ -z "$bootnum" ] || efibootmgr -q -b "$bootnum" -B || return 1
+	if [ -n "$bootnum" ]; then
+		efibootmgr -q -b "$bootnum" -B || return 1
+	fi
 	efibootmgr -q -C ${bootnum:+-b "$bootnum"} -d "/dev/$BOOTDEV" -p "$1" -L openwrt-uki -l '\EFI\BOOT\BOOTX64.EFI' || return 1
 	if [ -n "$bootnum" ]; then                                      # the same number, back in its place
 		[ -z "$order" ] || efibootmgr -q -o "$order"
