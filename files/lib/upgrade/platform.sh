@@ -164,6 +164,6 @@ platform_do_upgrade() {
 	# The boot entry for the new p1 (its GUID is new); without it the
 	# firmware falls back to its own entries (/etc/init.d/superwrt-boot
 	# makes it again at the end of the next boot that gets there)
-	sw_ensure_entry 1 || v "Can't set the boot entry (efibootmgr): the firmware will use its own"
+	efi_ensure_bootentry 1 || v "Can't set the boot entry (efibootmgr): the firmware will use its own"
 	return 0
 }
