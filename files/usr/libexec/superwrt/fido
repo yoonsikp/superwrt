@@ -1,0 +1,52 @@
+#!/bin/sh
+# superwrt: FIDO security keys (USB HID) for the desktops listed in
+# /etc/config/superwrt (fido.desktops); README "FIDO keys".
+#   fido sync [NAME...]   put a node for every FIDO key into each desktop's
+#                         folder, /run/lxc-slots/NAME/fido (default: all
+#                         listed); called by /etc/hotplug.d/hidraw/50-fido
+#                         and /etc/init.d/desktop
+#   fido autodev          lxc.hook.autodev (set by /etc/init.d/desktop):
+#                         /dev/hidraw0..63 in the desktop link into its folder
+#                         (mounted at /mnt/fido), whichever number a key gets
+# Only FIDO keys get a node (HID report descriptor starting with usage page
+# 0xF1D0), never a keyboard or mouse: the desktop's browser finds every hidraw
+# device under /sys/class/hidraw, but can only open the ones in its folder.
+
+SYS=${SW_SYS:-/sys}
+RUN=${SW_RUN:-/run/lxc-slots}
+
+listed() { uci -q get superwrt.fido.desktops; }
+
+is_fido() {  # is_fido hidrawN
+	[ "$(head -c 3 "$SYS/class/hidraw/$1/device/report_descriptor" 2>/dev/null |
+		hexdump -v -e '3/1 "%02x"')" = 06d0f1 ]
+}
+
+sync() {
+	local c d h
+	for c in ${*:-$(listed)}; do
+		d=$RUN/$c/fido
+		[ -d "$d" ] || continue                # desktop not started
+		rm -f "$d"/hidraw*
+		for h in "$SYS"/class/hidraw/hidraw*; do
+			h=${h##*/}
+			[ -e "$SYS/class/hidraw/$h/dev" ] && is_fido "$h" || continue
+			mknod -m 666 "$d/$h" c $(sed 's/:/ /' "$SYS/class/hidraw/$h/dev")
+		done
+	done
+}
+
+# lxc.hook.autodev: in the container's mount namespace, its /dev just made
+autodev() {
+	local i=0
+	while [ $i -lt 64 ]; do
+		ln -sf "/mnt/fido/hidraw$i" "$LXC_ROOTFS_MOUNT/dev/hidraw$i"
+		i=$((i + 1))
+	done
+}
+
+case "$1" in
+	sync) shift; sync "$@" ;;
+	autodev) autodev ;;
+	*) echo "usage: $0 sync [NAME...] | autodev" >&2; exit 1 ;;
+esac

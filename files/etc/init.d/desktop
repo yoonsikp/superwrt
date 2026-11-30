@@ -51,9 +51,26 @@ entry_point_up() {
 }
 entry_point_down() {
 	[ -d "/run/lxc-slots/$1" ] || return 0
+	rm -rf "/run/lxc-slots/$1/fido"
 	slot_mounted "$1" && umount "/run/lxc-slots/$1/slot"
 	rmdir "/run/lxc-slots/$1/slot" "/run/lxc-slots/$1" 2>/dev/null
 	return 0
+}
+
+# FIDO security keys (README "FIDO keys") for the desktops listed in
+# /etc/config/superwrt (fido.desktops): the host puts a node for each key into
+# /run/lxc-slots/desktopN/fido (/usr/libexec/superwrt/fido, on every plug and
+# unplug); the desktop's config mounts that folder:
+#   lxc.mount.entry = /run/lxc-slots/desktopN/fido mnt/fido none bind,create=dir 0 0
+# and gets, at start, hidraw allowed in its device filter and /dev/hidraw0..63
+# linked into it.
+fido_listed() { case " $(uci -q get superwrt.fido.desktops) " in *" $1 "*) return 0 ;; esac; return 1; }
+hidraw_major() { sed -n 's/^ *\([0-9]*\) hidraw$/\1/p' /proc/devices; }
+fido_up() {
+	mkdir -p "/run/lxc-slots/$1/fido"
+	chmod 755 /run/lxc-slots "/run/lxc-slots/$1/fido"
+	[ -n "$(idmap_root "$1" u)" ] || chmod 700 "/run/lxc-slots/$1"
+	/usr/libexec/superwrt/fido sync "$1"
 }
 
 start() {
@@ -107,7 +124,13 @@ start() {
 		exists "$c" || continue
 		running "$c" && continue
 		entry_point_up "$c"
-		lxc-start -n "$c" || logger -t desktop "$c failed to start"
+		set --
+		if fido_listed "$c" && [ -n "$(hidraw_major)" ]; then
+			fido_up "$c"
+			set -- -s "lxc.cgroup2.devices.allow=c $(hidraw_major):* rwm" \
+				-s "lxc.hook.autodev=/usr/libexec/superwrt/fido autodev"
+		fi
+		lxc-start -n "$c" "$@" || logger -t desktop "$c failed to start"
 	done
 }
 
