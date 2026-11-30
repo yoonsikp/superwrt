@@ -22,20 +22,21 @@ efi_ensure_bootentry() {
 	local guid bootnum order
 	guid=$(sfdisk --part-uuid "/dev/$BOOTDEV" "$1" 2>/dev/null | awk '{ print tolower($0) }')
 	[ -n "$guid" ] || return 1
+	order=$(efibootmgr | sed -n 's/^BootOrder: //p')
 	bootnum=$(efi_bootnum)
-	if [ -n "$bootnum" ] && efibootmgr | grep "^Boot$bootnum" | grep -qi "HD($1,GPT,$guid,"; then
-		return 0                                          # there and current
-	fi
-	order=$(efibootmgr | sed -n 's/^BootOrder: //p')    # efibootmgr -B changes BootOrder
-	if [ -n "$bootnum" ]; then
-		efibootmgr -q -b "$bootnum" -B || return 1
-	fi
-	efibootmgr -q -C ${bootnum:+-b "$bootnum"} -d "/dev/$BOOTDEV" -p "$1" -L openwrt-uki -l '\EFI\BOOT\BOOTX64.EFI' || return 1
-	if [ -n "$bootnum" ]; then                                      # the same number, back in its place
-		if [ -n "$order" ]; then
-			efibootmgr -q -o "$order"
-		fi
-	else
+	if [ -z "$bootnum" ]; then                                # missing: add it, last in BootOrder
+		efibootmgr -q -C -d "/dev/$BOOTDEV" -p "$1" -L openwrt-uki -l '\EFI\BOOT\BOOTX64.EFI' || return 1
 		efibootmgr -q -o "${order:+$order,}$(efi_bootnum)"
+		return
+	fi
+	if efibootmgr | grep "^Boot$bootnum" | grep -qi "HD($1,GPT,$guid,"; then
+		return 0                                              # there and current
+	fi
+	# stale (a new build, a new GUID): remade under the same number. efibootmgr -B
+	# also takes it out of BootOrder, so BootOrder is written back as it was
+	efibootmgr -q -b "$bootnum" -B || return 1
+	efibootmgr -q -C -b "$bootnum" -d "/dev/$BOOTDEV" -p "$1" -L openwrt-uki -l '\EFI\BOOT\BOOTX64.EFI' || return 1
+	if [ -n "$order" ]; then
+		efibootmgr -q -o "$order"
 	fi
 }
