@@ -21,8 +21,8 @@ efi_ensure_bootentry() {
 	[ -n "$guid" ] || return 1
 	bootslot=$(efi_bootnum)
 	if [ -z "$bootslot" ]; then                               # missing: add it (-c: first in BootOrder)
-		efibootmgr -q -c -d "/dev/$BOOTDEV" -p "$1" -L openwrt-uki -l '\EFI\BOOT\BOOTX64.EFI'
-		return
+		efibootmgr -q -c -d "/dev/$BOOTDEV" -p "$1" -L openwrt-uki -l '\EFI\BOOT\BOOTX64.EFI' || return 1
+		return 0
 	fi
 	if efibootmgr | grep "^Boot$bootslot" | grep -qi "HD($1,GPT,$guid,"; then
 		return 0                                              # there and current
