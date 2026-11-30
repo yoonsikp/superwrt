@@ -42,7 +42,7 @@ CONFIG_LOCK_DOWN_KERNEL_FORCE_CONFIDENTIALITY=y
 # CONFIG_SECURITY_IPE is not set
 
 # Verified root (README "Disk layout"): the kernel sets up dm-verity over the
-# squashfs itself, from the command line in the UKI (dm-mod.create, no
+# erofs itself, from the command line in the UKI (dm-mod.create, no
 # initramfs), so device-mapper, verity, dm-init and verity's hash (sha256)
 # must be built in. kmod-dm, kmod-dax and kmod-crypto-sha256 may be selected
 # (CONFIG_ALL_KMODS): OpenWrt merges a kmod's options without lowering a =y,

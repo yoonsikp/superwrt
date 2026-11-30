@@ -33,7 +33,7 @@ disk (GPT)
 │                  command line (verity table with the root hash), signed
 │                  for Secure Boot with image.sh -k; the settings backup on
 │                  the way through an upgrade
-├── p2  rootfs_a   image.sh -r (default 256 MiB): the squashfs, verified by
+├── p2  rootfs_a   image.sh -r (default 256 MiB): the erofs (lz4hc), verified by
 │                  dm-verity (/ is /dev/dm-0, read-only), its hash tree
 │                  right after it
 ├── p3  data_a     image.sh -d (64-128 MiB, default 128): f2fs, /overlay,
@@ -87,7 +87,7 @@ listed files)
   marked good gives read errors, not a fallback.
 
 Other disks (e.g. one mounted on `/srv` for LXC containers) are yours.
-desktop0's root filesystem is part of the squashfs
+desktop0's root filesystem is part of the erofs
 (`/usr/share/superwrt/desktop0`) and is used from `/rom`.
 
 Files: `mkdisk.sh` (the image), `files/lib/upgrade/platform.sh`
@@ -238,8 +238,9 @@ options in `diffconfig` doesn't affect images: ship your own package in
 `build.sh` (the ImageBuilder carries that host's tools).
 
 Output: `*-superwrt-efi.img.gz` (README "Disk layout"). The
-ImageBuilder only makes what `mkdisk.sh` needs, the kernel and the squashfs
-rootfs: `image.sh` (and `diffconfig`, for future ImageBuilders) turn off
+ImageBuilder only makes what `mkdisk.sh` needs, the kernel and the erofs
+rootfs (lz4hc: about 1.5× the size of xz squashfs, about 4× less CPU to
+read): `image.sh` (and `diffconfig`, for future ImageBuilders) turn off
 OpenWrt's x86 extras, the ext4 rootfs (uncompressed: it doesn't fit the
 rootfs partition) and the GRUB `*-combined*` images (old layout; an older
 ImageBuilder's are moved to `grub-layout/`).

@@ -4,7 +4,7 @@
 #   p1 kernel_a  p2 rootfs_a  p3 data_a     slot A (the image's own p1-p3)
 #   p4 kernel_b  p5 rootfs_b  p6 data_b     slot B (empty until the first upgrade)
 #   kernel_*  ESP (FAT): \EFI\BOOT\BOOTX64.EFI (UKI); the settings backup
-#   rootfs_*  squashfs, verified (dm-verity: / is /dev/dm-0), hash tree after it
+#   rootfs_*  erofs, verified (dm-verity: / is /dev/dm-0), hash tree after it
 #   data_*    f2fs overlay, mounted by extroot (/etc/config/fstab)
 # The running build's IDs (new on every image.sh run) are in
 # superwrt-disk-ids.sh: SW_KERNEL_GUID, SW_ROOTFS_GUID, SW_DATA_GUID (the

@@ -1,7 +1,7 @@
 # desktop0: the trusted compositor (sway + seatd, see lxc/compositor.md).
 # /etc/init.d/desktop links this file to <lxcpath>/desktop0/config.
 # The root filesystem is part of the OpenWrt image and used straight from
-# /rom (the read-only squashfs): nothing can change it, not even root here.
+# /rom (the read-only erofs): nothing can change it, not even root here.
 
 lxc.uts.name = desktop0
 lxc.rootfs.path = dir:/rom/usr/share/superwrt/desktop0
@@ -30,7 +30,7 @@ lxc.mount.auto = proc:mixed sys:ro cgroup:mixed
 #                 cgroup it is refused (silently) and sway runs normally.
 #                 On the box today sway runs at normal priority anyway:
 #                 the image loses sway's file capability (extended
-#                 attributes are dropped on the way into the squashfs), and
+#                 attributes are dropped on the way into the erofs), and
 #                 RT group scheduling refuses it too (TODO.md). sys_nice
 #                 stays in the list so an image that does keep the file
 #                 capability can't stop sway from starting.

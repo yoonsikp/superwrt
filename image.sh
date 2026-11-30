@@ -142,7 +142,7 @@ fi
 IB_DIR=$(find "$EXTRACT" -mindepth 1 -maxdepth 1 -type d | head -n1)
 [[ -f $IB_DIR/Makefile ]] || die "no ImageBuilder found in $EXTRACT"
 mkdir -p "$IB_DIR/tmp"   # silences make's "TMPDIR ... No such file" warnings
-# Image types: only the squashfs rootfs and the kernel are used (mkdisk.sh).
+# Image types: only the erofs rootfs and the kernel are used (mkdisk.sh).
 # OpenWrt's x86 defaults also build an ext4 rootfs (uncompressed, so it
 # doesn't fit the rootfs partition) and the GRUB combined images (old
 # layout): off in the ImageBuilder's config (diffconfig turns them off for
@@ -248,12 +248,12 @@ args+=(ROOTFS_PARTSIZE="$ROOTFS_MB")
 log "building variant '$NAME' (profile $PROFILE)"
 make -C "$IB_DIR" image "${args[@]}"
 
-# 7. The disk image (mkdisk.sh): slot A with the UKI on p1, the squashfs on
+# 7. The disk image (mkdisk.sh): slot A with the UKI on p1, the erofs on
 #    p2, the overlay on p3; slot B empty
 kernel=$(ls "$OUT"/*-kernel.bin 2>/dev/null | head -n1 || true)
-rootfs=$(ls "$OUT"/*-squashfs-rootfs.img* 2>/dev/null | head -n1 || true)
-[[ -n $kernel && -n $rootfs ]] || die "no *-kernel.bin / *-squashfs-rootfs.img in $OUT"
-disk=${rootfs%-squashfs-rootfs.img*}-superwrt-efi.img.gz
+rootfs=$(ls "$OUT"/*-erofs-rootfs.img* 2>/dev/null | head -n1 || true)
+[[ -n $kernel && -n $rootfs ]] || die "no *-kernel.bin / *-erofs-rootfs.img in $OUT (an ImageBuilder from before the erofs switch: rerun build.sh)"
+disk=${rootfs%-erofs-rootfs.img*}-superwrt-efi.img.gz
 "$HERE/mkdisk.sh" -K "$kernel" -R "$rootfs" -i "$IDS" -o "$disk" -d "$P3_MB" ${KEYDIR:+-s "$KEYDIR"} ${SPLASH:+-l "$SPLASH"}
 # Combined images (GRUB, old layout) from an ImageBuilder that still makes them
 old=$(ls "$OUT"/*combined* 2>/dev/null || true)

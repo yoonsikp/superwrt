@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Build the superwrt disk image (README "Disk layout") from the ImageBuilder's
-# kernel and squashfs rootfs. Called by image.sh; runs on the build host.
+# kernel and erofs rootfs. Called by image.sh; runs on the build host.
 #
 # Usage: ./mkdisk.sh -K KERNEL -R ROOTFS -i IDS -o OUT.img.gz [-s KEYDIR] [-l BMP] [-d MB] [-c CMDLINE]
 #   -K FILE    kernel (ImageBuilder's *-kernel.bin, a bzImage with EFI stub)
-#   -R FILE    rootfs partition image (*-squashfs-rootfs.img[.gz]: squashfs,
-#              padded to the rootfs partition size; p2 gets this size, and
-#              the padding must hold the hash tree, ~1/128 of the squashfs)
+#   -R FILE    rootfs partition image (*-erofs-rootfs.img[.gz]: erofs, or
+#              squashfs, padded to the rootfs partition size; p2 gets this
+#              size, and the padding must hold the hash tree, ~1/128 of it)
 #   -i FILE    the build's IDs (image.sh makes new ones every run):
 #              SW_KERNEL_GUID, SW_ROOTFS_GUID, SW_DATA_GUID (partition GUIDs)
 #              and SW_DATA_FSUUID (the overlay's filesystem UUID)
@@ -23,7 +23,7 @@
 # into whichever slot isn't running
 #   p1 kernel_a     64 MiB ESP (FAT): \EFI\BOOT\BOOTX64.EFI, the UKI (kernel +
 #                   command line, signed with -s); sysupgrade's settings backup
-#   p2 rootfs_a     the squashfs, verified by dm-verity (/ is /dev/dm-0), and
+#   p2 rootfs_a     the erofs, verified by dm-verity (/ is /dev/dm-0), and
 #                   right after it the hash tree; the root hash is in the
 #                   UKI's command line. (Not in p1: dm-verity holds its
 #                   devices exclusively, and p1 must stay mountable.)
@@ -82,16 +82,23 @@ MiB=$((1024 * 1024))
 P1=$((64 * MiB)) P3=$((P3_MB * MiB))
 
 # p2: the rootfs partition as the ImageBuilder made it; verity covers the
-# squashfs itself (its length from the superblock, rounded up to 4 KiB)
+# filesystem itself (its length from the superblock, rounded up to 4 KiB):
+# erofs (superblock at 1 KiB: blocks at +36, log2 of the block size at +12),
+# or squashfs (bytes used at 40)
 case $ROOTFS in
 	*.gz) gzip -dc "$ROOTFS" > "$W/p2.img" ;;
 	*) cp "$ROOTFS" "$W/p2.img" ;;
 esac
-[[ $(head -c 4 "$W/p2.img") == hsqs ]] || die "$ROOTFS: not a squashfs"
-used=$(od -An -t u8 -j 40 -N 8 "$W/p2.img" | tr -d ' ')
+if [[ $(od -An -t x4 -j 1024 -N 4 "$W/p2.img" | tr -d ' ') == e0f5e1e2 ]]; then
+	used=$(( $(od -An -t u4 -j 1060 -N 4 "$W/p2.img") << $(od -An -t u1 -j 1036 -N 1 "$W/p2.img") ))
+elif [[ $(head -c 4 "$W/p2.img") == hsqs ]]; then
+	used=$(od -An -t u8 -j 40 -N 8 "$W/p2.img" | tr -d ' ')
+else
+	die "$ROOTFS: neither erofs nor squashfs"
+fi
 data=$(( (used + 4095) / 4096 * 4096 ))
 P2=$(stat -c %s "$W/p2.img")
-(( P2 % MiB == 0 && data <= P2 )) || die "$ROOTFS: unexpected size ($P2 bytes, squashfs $used)"
+(( P2 % MiB == 0 && data <= P2 )) || die "$ROOTFS: unexpected size ($P2 bytes, filesystem $used)"
 head -c "$data" "$W/p2.img" > "$W/data.img"
 veritysetup format "$W/data.img" "$W/hash.img" --no-superblock \
 	--data-block-size=4096 --hash-block-size=4096 \
@@ -100,8 +107,8 @@ ROOTHASH=$(sed -n 's/^Root hash:[[:space:]]*//p' "$W/verity.txt")
 SALT=$(sed -n 's/^Salt:[[:space:]]*//p' "$W/verity.txt")
 [[ -n $ROOTHASH && -n $SALT ]] || die "veritysetup gave no root hash"
 hsz=$(stat -c %s "$W/hash.img")
-(( data + hsz <= P2 )) || die "hash tree ($hsz bytes) doesn't fit after the squashfs in p2 ($P2 bytes): use a bigger image.sh -r"
-# The hash tree goes right after the squashfs, in p2's padding
+(( data + hsz <= P2 )) || die "hash tree ($hsz bytes) doesn't fit after the filesystem in p2 ($P2 bytes): use a bigger image.sh -r"
+# The hash tree goes right after the filesystem, in p2's padding
 dd if="$W/hash.img" of="$W/p2.img" bs=4096 seek=$((data / 4096)) conv=notrunc status=none
 
 # The command line: the kernel sets up the verified root itself (dm-init, no
@@ -141,4 +148,4 @@ for n in 1 2 3; do
 	dd if="$W/p$n.img" of="$DISK" bs=512 seek="$start" conv=notrunc status=none
 done
 gzip -9 -c "$DISK" > "$OUT"
-log "$(basename "$OUT"): slot B empty; slot A: p1 64 MiB (UKI $( [[ -n $KEYDIR ]] && echo signed || echo unsigned)), p2 $((P2 / MiB)) MiB (squashfs $((data / 1024)) KiB + hash tree $((hsz / 1024)) KiB), p3 $P3_MB MiB; root hash $ROOTHASH"
+log "$(basename "$OUT"): slot B empty; slot A: p1 64 MiB (UKI $( [[ -n $KEYDIR ]] && echo signed || echo unsigned)), p2 $((P2 / MiB)) MiB (rootfs $((data / 1024)) KiB + hash tree $((hsz / 1024)) KiB), p3 $P3_MB MiB; root hash $ROOTHASH"
