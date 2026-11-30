@@ -17,6 +17,7 @@
 RAMFS_COPY_BIN='sfdisk efibootmgr'
 
 . /lib/upgrade/dm-verity-helper.sh
+. /lib/upgrade/superwrt-disk-ids.sh
 
 # GPT GUIDs are stored mixed-endian: print 16 bytes (32 hex chars) as a GUID
 sw_guid_awk='function g(h) { return substr(h,7,2) substr(h,5,2) substr(h,3,2) substr(h,1,2) "-" substr(h,11,2) substr(h,9,2) "-" substr(h,15,2) substr(h,13,2) "-" substr(h,17,4) "-" substr(h,21,12) }'

@@ -1,14 +1,11 @@
 # dm-verity (README "Disk layout") helpers for the running build's disk and UEFI boot entry
-. /lib/upgrade/superwrt-disk-ids.sh
 
 # export_verity_bootdevice: the disk under the verified root /dev/dm-0
 export_verity_bootdevice() {
 	local p; BOOTDEV=
-	for p in /sys/block/*/*/holders/dm-0; do
-		[ -e "$p" ] || continue
-		BOOTDEV=$(basename "${p%/*/holders/dm-0}")
-	done
-	[ -n "$BOOTDEV" ] || return 1
+	p=$(ls -d /sys/block/*/*/holders/dm-0 2>/dev/null)       # the partition holding dm-0
+	[ -n "$p" ] || return 1
+	BOOTDEV=$(basename "${p%/*/holders/dm-0}")
 	export BOOTDEV_DISKSEQ="$(sed -n 's/^DISKSEQ=//p' "/sys/block/$BOOTDEV/uevent")"
 }
 
@@ -17,7 +14,7 @@ efi_bootnum() { efibootmgr 2>/dev/null | sed -n 's/^Boot\([0-9A-F]\{4\}\)\*\{0,1
 
 efi_ensure_bootentry() {
 	local guid bootslot order
-	guid=$(sfdisk --part-uuid "/dev/$BOOTDEV" "$1" 2>/dev/null | awk '{ print tolower($0) }')
+	guid=$(sfdisk --part-uuid "/dev/$BOOTDEV" "$1" 2>/dev/null)     # compared with grep -i
 	[ -n "$guid" ] || return 1
 	bootslot=$(efi_bootnum)
 	if [ -z "$bootslot" ]; then                               # missing: add it (-c: first in BootOrder)
