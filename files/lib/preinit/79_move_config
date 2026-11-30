@@ -13,9 +13,8 @@ move_config() {
 	if export_verity_bootdevice && export_partdevice partdev 1; then
 		mkdir -p /boot
 		mount -t vfat -o rw,noatime "/dev/$partdev" /boot
-		# copy, then keep the ESP's copy as .old: a power cut can't lose the backup
 		if [ -f "/boot/$BACKUP_FILE" ]; then
-			cp -f "/boot/$BACKUP_FILE" / && mv -f "/boot/$BACKUP_FILE" "/boot/$BACKUP_FILE.old"
+			mv -f "/boot/$BACKUP_FILE" /
 		fi
 		[ -d /boot/boot ] && mount --bind /boot/boot /boot
 	fi
