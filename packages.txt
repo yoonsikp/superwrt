@@ -82,17 +82,17 @@ rtl8188fu-firmware
 rtl8192cu-firmware
 rtl8192eu-firmware
 rtl8723bu-firmware
-# Ralink, Broadcom (older laptops: brcmsmac; BCM43602/4366 PCIe cards and
-# USB: brcmfmac), Marvell
+# Ralink, Marvell
 kmod-rt2800-pci
 kmod-rt2800-usb
-kmod-brcmsmac
-brcmsmac-firmware
-kmod-brcmfmac
-brcmfmac-firmware-43602a1-pcie
-brcmfmac-firmware-4366b1-pcie
-brcmfmac-firmware-4366c0-pcie
-brcmfmac-firmware-usb
+# Broadcom: off (poor drivers). brcmsmac (older laptops) already brings its
+# firmware: with it, leave out brcmsmac-firmware (both install the files)
+# kmod-brcmsmac
+# kmod-brcmfmac
+# brcmfmac-firmware-43602a1-pcie
+# brcmfmac-firmware-4366b1-pcie
+# brcmfmac-firmware-4366c0-pcie
+# brcmfmac-firmware-usb
 kmod-mwifiex-pcie
 mwifiex-pcie-firmware
 # Intel (laptops, e.g. ThinkPad T490: AC 9560 / AX201): every generation
