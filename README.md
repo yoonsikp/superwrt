@@ -50,10 +50,10 @@ sysupgrade keeps listed files)
   (`sfdisk`), so a disk cloned from an older build doesn't collide with the
   running one.
 - **Boot entry** (UEFI variable, `efibootmgr`): `openwrt-uki`, pointing at p1
-  by its GUID (new with every build), first in `BootOrder`. sysupgrade
-  remakes it for the new p1; `/etc/init.d/superwrt-boot` checks it at the
-  end of every boot and makes it if it's missing (new disk, cleared NVRAM).
-  It
+  by its GUID (new with every build). sysupgrade remakes it for the new p1
+  in the same place in `BootOrder`; `/etc/init.d/superwrt-boot` checks it at
+  the end of every boot and, if it's missing (new disk, cleared NVRAM), makes
+  it first in `BootOrder`. It
   passes no command line: with Secure Boot off, the UKI's stub uses a
   command line the firmware passes instead of its own, and some firmwares
   pass one with their own disk or stick entries (seen on an HP; there,

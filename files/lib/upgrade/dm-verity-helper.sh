@@ -16,7 +16,7 @@ export_verity_bootdevice() {
 efi_bootnum() { efibootmgr 2>/dev/null | sed -n 's/^Boot\([0-9A-F]\{4\}\)\*\{0,1\} openwrt-uki[[:space:]].*/\1/p'; }
 
 efi_ensure_bootentry() {
-	local guid bootslot
+	local guid bootslot order
 	guid=$(sfdisk --part-uuid "/dev/$BOOTDEV" "$1" 2>/dev/null | awk '{ print tolower($0) }')
 	[ -n "$guid" ] || return 1
 	bootslot=$(efi_bootnum)
@@ -27,7 +27,12 @@ efi_ensure_bootentry() {
 	if efibootmgr | grep "^Boot$bootslot" | grep -qi "HD($1,GPT,$guid,"; then
 		return 0                                              # there and current
 	fi
-	# stale (a new build, a new GUID): remade under the same number, first in BootOrder
+	# stale (a new build, a new GUID): remade under the same number, in its place.
+	# efibootmgr -B also takes it out of BootOrder, so BootOrder is written back as it was
+	order=$(efibootmgr | sed -n 's/^BootOrder: //p')
 	efibootmgr -q -b "$bootslot" -B || return 1
-	efibootmgr -q -c -b "$bootslot" -d "/dev/$BOOTDEV" -p "$1" -L openwrt-uki -l '\EFI\BOOT\BOOTX64.EFI'
+	efibootmgr -q -C -b "$bootslot" -d "/dev/$BOOTDEV" -p "$1" -L openwrt-uki -l '\EFI\BOOT\BOOTX64.EFI' || return 1
+	if [ -n "$order" ]; then
+		efibootmgr -q -o "$order"
+	fi
 }
