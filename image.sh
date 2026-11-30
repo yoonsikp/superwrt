@@ -146,8 +146,7 @@ mkdir -p "$IB_DIR/tmp"   # silences make's "TMPDIR ... No such file" warnings
 # OpenWrt's x86 defaults also build an ext4 rootfs (uncompressed, so it
 # doesn't fit the rootfs partition), the GRUB combined images (old layout)
 # and the rootfs tarballs: off in the ImageBuilder's config (diffconfig
-# turns them off for future ImageBuilders too). The kernel and the erofs are
-# removed once they are in the disk image.
+# turns them off for future ImageBuilders too).
 for s in CONFIG_TARGET_ROOTFS_EXT4FS CONFIG_TARGET_ROOTFS_SQUASHFS CONFIG_TARGET_ROOTFS_TARGZ \
 	CONFIG_GRUB_IMAGES CONFIG_GRUB_EFI_IMAGES; do
 	if grep -q "^$s=y\$" "$IB_DIR/.config"; then
@@ -257,7 +256,6 @@ rootfs=$(ls "$OUT"/*-erofs-rootfs.img* 2>/dev/null | head -n1 || true)
 [[ -n $kernel && -n $rootfs ]] || die "no *-kernel.bin / *-erofs-rootfs.img in $OUT (an ImageBuilder from before the erofs switch: rerun build.sh)"
 disk=${rootfs%-erofs-rootfs.img*}-superwrt-efi.img.gz
 "$HERE/mkdisk.sh" -K "$kernel" -R "$rootfs" -i "$IDS" -o "$disk" -d "$P3_MB" ${KEYDIR:+-s "$KEYDIR"} ${SPLASH:+-l "$SPLASH"}
-rm -f "$kernel" "$rootfs"
 # Combined images (GRUB, old layout) from an ImageBuilder that still makes them
 old=$(ls "$OUT"/*combined* 2>/dev/null || true)
 if [[ -n $old ]]; then

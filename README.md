@@ -243,8 +243,7 @@ rootfs (lz4hc: about 1.5× the size of xz squashfs, about 4× less CPU to
 read): `image.sh` (and `diffconfig`, for future ImageBuilders) turn off
 OpenWrt's x86 extras, the ext4 rootfs (uncompressed: it doesn't fit the
 rootfs partition), the rootfs tarballs and the GRUB `*-combined*` images
-(old layout; an older ImageBuilder's are moved to `grub-layout/`). The
-kernel and the erofs are removed once they're in the disk image.
+(old layout; an older ImageBuilder's are moved to `grub-layout/`).
 
 ## Console and boot (`files/`, `diffconfig`)
 
