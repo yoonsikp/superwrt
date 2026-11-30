@@ -68,6 +68,9 @@
         keeps file capabilities can't stop sway from starting).
   - [ ] Check: `lxc-attach -n desktop0 -- sh -c 'awk "{print \$41}"
         /proc/$(pidof sway)/stat'` prints 2 (RR).
+- [ ] `firstboot/ec25.sh`'s rc.local: `chmod 666 /dev/net/tun` and
+      `/dev/dri/renderD128` open both to every host user; the desktops get
+      them through LXC. Drop them unless something on the host needs them.
 
 ## Audio
 
