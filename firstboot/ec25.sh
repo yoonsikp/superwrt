@@ -35,6 +35,10 @@ if [ -n "${ROOT_PASS}" ]; then
   (echo "${ROOT_PASS}"; sleep 1; echo "${ROOT_PASS}") | passwd > /dev/null
 fi
 
+# Create the radios now: the hotplug events of the Wi-Fi drivers (loaded
+# by kmodloader just before) may not have added them to the config yet
+wifi config
+
 for RADIO in 'radio0' 'radio1'
 do
     # Radio doesn't exist.
