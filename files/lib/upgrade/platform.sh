@@ -75,7 +75,7 @@ sw_read_image() {
 # sw_same_layout: the disk's p1-p3 are the image's (after sw_read_image and
 # export_verity_bootdevice)
 sw_same_layout() {
-	get_partitions "/dev/$SW_DISK" bootdisk
+	get_partitions "/dev/$BOOTDEV" bootdisk
 	[ -z "$(grep -F -x -v -f /tmp/partmap.bootdisk /tmp/partmap.image)" ]
 }
 
@@ -94,7 +94,7 @@ platform_check_image() {
 	# twice (built once, installed twice). Build a new image instead.
 	for id in $(sw_gpt_ids /tmp/image.bs | awk '{ print $3 }'); do
 		for d in $(sw_disks); do
-			[ "$d" = "$SW_DISK" ] && continue
+			[ "$d" = "$BOOTDEV" ] && continue
 			where="$(sw_gpt_ids "/dev/$d" | awk -v id="$id" '$3 == id { print "p" $2 }')"
 			[ -n "$where" ] || continue
 			v "This image's build is already on /dev/$d ($where): build a new image (image.sh makes new IDs every run)"
@@ -109,7 +109,7 @@ platform_check_image() {
 	}
 
 	if sw_same_layout; then
-		v "Writing p1-p3 of /dev/$SW_DISK"
+		v "Writing p1-p3 of /dev/$BOOTDEV"
 	else
 		v "Partition layout has changed. Full image will be written: the whole disk is replaced (the settings backup still comes back)."
 		ask_bool 0 "Abort" && exit 1
@@ -142,7 +142,7 @@ platform_do_upgrade() {
 		for n in 1 2 3; do
 			guid="$(sw_gpt_ids /tmp/image.bs | awk -v n=$n '$2 == n { print $3 }')"
 			[ -n "$guid" ] || { v "No GUID for p$n in the image"; return 1; }
-			sfdisk -q --no-reread --no-tell-kernel --part-uuid "/dev/$SW_DISK" $n "$guid" || return 1
+			sfdisk -q --no-reread --no-tell-kernel --part-uuid "/dev/$BOOTDEV" $n "$guid" || return 1
 		done
 		while read part start size; do
 			[ "$part" -le 3 ] || continue
@@ -151,12 +151,12 @@ platform_do_upgrade() {
 			get_image_dd "$1" of="/dev/$partdev" ibs=512 obs=1M skip="$start" count="$size" conv=fsync
 		done < /tmp/partmap.image
 	else
-		v "Writing the whole image to /dev/$SW_DISK..."
-		get_image_dd "$1" of="/dev/$SW_DISK" bs=4096 conv=fsync
+		v "Writing the whole image to /dev/$BOOTDEV..."
+		get_image_dd "$1" of="/dev/$BOOTDEV" bs=4096 conv=fsync
 		# Separate removal and addition is necessary; otherwise, partition 1
 		# will be missing if it overlaps with the old partition 2
-		partx -d - "/dev/$SW_DISK"
-		partx -a - "/dev/$SW_DISK"
+		partx -d - "/dev/$BOOTDEV"
+		partx -a - "/dev/$BOOTDEV"
 	fi
 	rm -f /tmp/image.bs /tmp/partmap.*
 	sync

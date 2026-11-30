@@ -11,6 +11,6 @@ boot() {
 	. /lib/upgrade/dm-verity-helper.sh
 
 	export_verity_bootdevice >/dev/null || { logger -t superwrt-boot "boot disk not found: boot entry not checked"; return 0; }
-	sw_ensure_entry 1 && logger -t superwrt-boot "boot entry for /dev/$SW_DISK p1 OK" ||
+	sw_ensure_entry 1 && logger -t superwrt-boot "boot entry for /dev/$BOOTDEV p1 OK" ||
 		logger -t superwrt-boot "can't write the boot entry (efivarfs mounted?)"
 }

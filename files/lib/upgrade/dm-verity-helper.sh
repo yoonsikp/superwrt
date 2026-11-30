@@ -3,15 +3,15 @@
 . /lib/upgrade/superwrt-disk-ids.sh
 
 # export_verity_bootdevice: the disk under the verified root /dev/dm-0 (OpenWrt's
-# export_bootdevice goes by root=): SW_DISK and BOOTDEV_DISKSEQ (export_partdevice)
+# export_bootdevice goes by root=): BOOTDEV and BOOTDEV_DISKSEQ (export_partdevice)
 export_verity_bootdevice() {
-	local p; SW_DISK=
+	local p; BOOTDEV=
 	for p in /sys/block/*/*/holders/dm-0; do
 		[ -e "$p" ] || continue
-		SW_DISK=$(basename "${p%/*/holders/dm-0}")
+		BOOTDEV=$(basename "${p%/*/holders/dm-0}")
 	done
-	[ -n "$SW_DISK" ] || return 1
-	export BOOTDEV_DISKSEQ="$(sed -n 's/^DISKSEQ=//p' "/sys/block/$SW_DISK/uevent")"
+	[ -n "$BOOTDEV" ] || return 1
+	export BOOTDEV_DISKSEQ="$(sed -n 's/^DISKSEQ=//p' "/sys/block/$BOOTDEV/uevent")"
 }
 
 # The boot entry "superwrt" (efibootmgr; BootOrder kept as raw efivarfs bytes)
@@ -21,12 +21,12 @@ sw_entry() { efibootmgr 2>/dev/null | sed -n 's/^Boot\([0-9A-F]\{4\}\)\*\{0,1\} 
 # every build); remade in its BootOrder place if stale, added last if missing
 sw_ensure_entry() {
 	local guid e
-	guid=$(sfdisk --part-uuid "/dev/$SW_DISK" "$1" 2>/dev/null | awk '{ print tolower($0) }'); e=$(sw_entry)
+	guid=$(sfdisk --part-uuid "/dev/$BOOTDEV" "$1" 2>/dev/null | awk '{ print tolower($0) }'); e=$(sw_entry)
 	[ -n "$guid" ] || return 1
 	[ -n "$e" ] && efibootmgr | grep "^Boot$e" | grep -qi "HD($1,GPT,$guid," && return 0
 	cp "$SW_BOOTORDER" /tmp/sw.order 2>/dev/null                    # efibootmgr -B changes BootOrder
 	[ -z "$e" ] || efibootmgr -q -b "$e" -B || return 1
-	efibootmgr -q -C ${e:+-b "$e"} -d "/dev/$SW_DISK" -p "$1" -L superwrt -l '\EFI\BOOT\BOOTX64.EFI' || return 1
+	efibootmgr -q -C ${e:+-b "$e"} -d "/dev/$BOOTDEV" -p "$1" -L superwrt -l '\EFI\BOOT\BOOTX64.EFI' || return 1
 	if [ -n "$e" ] && [ -s /tmp/sw.order ]; then           # the same number, back in its place
 		dd if=/tmp/sw.order of="$SW_BOOTORDER" bs="$(wc -c < /tmp/sw.order)" conv=notrunc 2>/dev/null
 	else
