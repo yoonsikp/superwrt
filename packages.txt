@@ -6,16 +6,124 @@
 # Custom module (local feed)
 kmod-hid-multitouch-custom
 
-# Wi-Fi
+# Wi-Fi. Good access points: Qualcomm ath9k/ath10k, MediaTek. Laptop
+# (client) cards make poor ones: Intel only on 2.4 GHz, Qualcomm ath11k/12k
+# laptop chips, Realtek rtw88/rtw89 and rtl8xxxu with no or basic AP mode;
+# no 6 GHz AP on client cards. Set the radio's country.
+# Qualcomm / Atheros: ath10k with Candela's driver and firmware (as on
+# OpenWrt routers); QCA6174/9377 (laptops) only have Qualcomm's firmware
+kmod-ath5k
 kmod-ath9k
 kmod-ath9k-htc
+kmod-carl9170
+carl9170-firmware
+kmod-ath10k-ct
+ath10k-firmware-qca988x-ct
+ath10k-firmware-qca9887-ct
+ath10k-firmware-qca9888-ct
+ath10k-firmware-qca99x0-ct
+ath10k-firmware-qca9984-ct
+ath10k-firmware-qca6174
+ath10k-firmware-qca9377
+kmod-ath11k-pci
+ath11k-firmware-qca2066
+ath11k-firmware-qca6390
+ath11k-firmware-qcn9074
+ath11k-firmware-wcn6855
+kmod-ath12k
+ath12k-firmware-qcn9274
+ath12k-firmware-wcn7850
+# MediaTek (MT7922 and the MT7992/7990 Wi-Fi 7 chips need their firmware
+# named; the others come with their driver)
+kmod-mt7601u
+kmod-mt7603
+kmod-mt7615e
+kmod-mt7663u
+kmod-mt76x0e
+kmod-mt76x0u
+kmod-mt76x2
+kmod-mt76x2u
+kmod-mt7915e
+kmod-mt7916-firmware
+kmod-mt7921e
 kmod-mt7921u
+kmod-mt7922-firmware
+kmod-mt7925e
+kmod-mt7925u
+kmod-mt7996e
+kmod-mt7992-firmware
+kmod-mt7990-firmware
+# Realtek: rtw88/rtw89, older PCIe (rtlwifi), older USB (rtl8xxxu)
+kmod-rtw88-8723de
 kmod-rtw88-8723du
-# Intel (laptops, e.g. ThinkPad T490): AC 9560 / AX201. Access point on
-# 2.4 GHz only (Intel's firmware allows no AP on 5 GHz)
+kmod-rtw88-8812au
+kmod-rtw88-8814ae
+kmod-rtw88-8814au
+kmod-rtw88-8821au
+kmod-rtw88-8821ce
+kmod-rtw88-8821cu
+kmod-rtw88-8822be
+kmod-rtw88-8822bu
+kmod-rtw88-8822ce
+kmod-rtw88-8822cu
+kmod-rtw89-8851be
+kmod-rtw89-8852ae
+kmod-rtw89-8852be
+kmod-rtw89-8852ce
+kmod-rtw89-8922ae
+kmod-rtl8192ce
+kmod-rtl8192se
+kmod-rtl8192de
+kmod-rtl8723be
+kmod-rtl8821ae
+kmod-rtl8xxxu
+rtl8188eu-firmware
+rtl8188fu-firmware
+rtl8192cu-firmware
+rtl8192eu-firmware
+rtl8723bu-firmware
+# Ralink, Broadcom (older laptops: brcmsmac; BCM43602/4366 PCIe cards and
+# USB: brcmfmac), Marvell
+kmod-rt2800-pci
+kmod-rt2800-usb
+kmod-brcmsmac
+brcmsmac-firmware
+kmod-brcmfmac
+brcmfmac-firmware-43602a1-pcie
+brcmfmac-firmware-4366b1-pcie
+brcmfmac-firmware-4366c0-pcie
+brcmfmac-firmware-usb
+kmod-mwifiex-pcie
+mwifiex-pcie-firmware
+# Intel (laptops, e.g. ThinkPad T490: AC 9560 / AX201): every generation
 kmod-iwlwifi
-iwlwifi-firmware-iwl9000
+iwlwifi-firmware-ax101
+iwlwifi-firmware-ax200
 iwlwifi-firmware-ax201
+iwlwifi-firmware-ax210
+iwlwifi-firmware-ax411
+iwlwifi-firmware-be200
+iwlwifi-firmware-iwl100
+iwlwifi-firmware-iwl1000
+iwlwifi-firmware-iwl105
+iwlwifi-firmware-iwl135
+iwlwifi-firmware-iwl2000
+iwlwifi-firmware-iwl2030
+iwlwifi-firmware-iwl3160
+iwlwifi-firmware-iwl3168
+iwlwifi-firmware-iwl5000
+iwlwifi-firmware-iwl5150
+iwlwifi-firmware-iwl6000g2
+iwlwifi-firmware-iwl6000g2a
+iwlwifi-firmware-iwl6000g2b
+iwlwifi-firmware-iwl6050
+iwlwifi-firmware-iwl7260
+iwlwifi-firmware-iwl7265
+iwlwifi-firmware-iwl7265d
+iwlwifi-firmware-iwl8260c
+iwlwifi-firmware-iwl8265
+iwlwifi-firmware-iwl9000
+iwlwifi-firmware-iwl9260
 wpad-mesh-wolfssl
 
 # Mobile modem (LTE/5G)
