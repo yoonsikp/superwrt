@@ -9,8 +9,8 @@ export_verity_bootdevice() {
 }
 
 # efibootmgr: "Boot0006* openwrt-uki<TAB>HD(...)"; the tab ends the name (which may have spaces)
-TAB=$(printf '\t')
-efi_bootnum() { efibootmgr 2>/dev/null | sed -n "s/^Boot\([0-9A-F]\{4\}\)\*\{0,1\} openwrt-uki$TAB.*/\1/p" | sed -n 1p; }
+EFI_TAB=$(printf '\t')
+efi_bootnum() { efibootmgr 2>/dev/null | sed -n "s/^Boot\([0-9A-F]\{4\}\)\*\{0,1\} openwrt-uki$EFI_TAB.*/\1/p" | sed -n 1p; }
 
 efi_ensure_bootentry() {
 	local guid bootslot order
@@ -20,7 +20,7 @@ efi_ensure_bootentry() {
 		efibootmgr -q -c -d "/dev/$BOOTDEV" -p "$1" -L openwrt-uki -l '\EFI\BOOT\BOOTX64.EFI' || return 1
 		return 0
 	fi
-	efibootmgr 2>/dev/null | grep -qi "^Boot$bootslot\*\{0,1\} openwrt-uki${TAB}HD($1,GPT,$guid," && return 0   # current so return
+	efibootmgr 2>/dev/null | grep -qi "^Boot$bootslot\*\{0,1\} openwrt-uki${EFI_TAB}HD($1,GPT,$guid," && return 0   # current so return
 	# efibootmgr -B takes the entry out of BootOrder, so restore BootOrder at the end
 	order=$(efibootmgr 2>/dev/null | sed -n 's/^BootOrder: //p')
 	efibootmgr -q -b "$bootslot" -B || return 1 # stale entry (a new build, a new GUID)
