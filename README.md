@@ -222,7 +222,7 @@ much larger `build_dir/`. Switch it back on to save disk.
 | `-n NAME` | variant name: output in `<openwrt-dir>/ib-work/images/NAME/`, name in file names |
 | `-r MB` | rootfs partition size (default 256: room for desktop0 and the AMD GPU firmware; keep it the same across upgrades, it is the slot size); also holds the hash tree (~1/128 of the squashfs) |
 | `-k DIR` | sign the UKI for Secure Boot with `DIR/db.key` + `DIR/db.crt` (your db key, enrolled in the box's firmware) |
-| `-s FILE` | boot logo shown by the UKI, centered on black (uncompressed BMP; `splash.bmp`: the OpenWrt logo, 200 × 240 on a 200 × 288 canvas: black at the bottom puts it 24 px above center) |
+| `-s FILE` | boot logo shown by the UKI, centered on black (uncompressed BMP; `splash.bmp`: the OpenWrt logo, 160 × 192 on a 160 × 288 canvas, 24 px black above and 72 below: 24 px above center) |
 | `-d MB` | overlay partition size, 64-128 (default 128; keep it the same across upgrades). f2fs keeps about a third for itself: 86 MiB usable at 128 |
 | `-P NAME` | profile (default `generic`) |
 | `-a FILE` | use a specific ImageBuilder archive |
