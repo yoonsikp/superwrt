@@ -9,4 +9,4 @@ config display 'display'
 	#      desktop given /dev/uinput could then type into desktop0, the
 	#      Ctrl+Alt+0 root login included.
 	# Read when desktop0 starts; devices plugged in later need a restart.
-	option all_input '0'
+	option all_input '1'
