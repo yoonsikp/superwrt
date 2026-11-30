@@ -5,14 +5,13 @@
 # export_verity_bootdevice: the disk under the verified root /dev/dm-0 (OpenWrt's
 # export_bootdevice goes by root=): SW_DISK and BOOTDEV_DISKSEQ (export_partdevice)
 export_verity_bootdevice() {
-	local p line DISKSEQ; SW_DISK=
+	local p; SW_DISK=
 	for p in /sys/block/*/*/holders/dm-0; do
 		[ -e "$p" ] || continue
 		SW_DISK=$(basename "${p%/*/holders/dm-0}")
 	done
 	[ -n "$SW_DISK" ] || return 1
-	while read line; do case "$line" in DISKSEQ=*) export -n "$line" ;; esac; done < "/sys/block/$SW_DISK/uevent"
-	export BOOTDEV_DISKSEQ="$DISKSEQ"
+	export BOOTDEV_DISKSEQ="$(sed -n 's/^DISKSEQ=//p' "/sys/block/$SW_DISK/uevent")"
 }
 
 sw_entry() { efibootmgr 2>/dev/null | sed -n 's/^Boot\([0-9A-F]\{4\}\)\*\{0,1\} superwrt[[:space:]].*/\1/p'; }
