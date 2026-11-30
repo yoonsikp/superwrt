@@ -44,8 +44,8 @@ sysupgrade keeps listed files)
 
 - **IDs per build**: every `image.sh` run makes new GUIDs for the three
   partitions and a new filesystem UUID for the overlay. The UKI finds its
-  rootfs by GUID (`dm-mod.create`), extroot its overlay by UUID, and
-  sysupgrade and preinit the running disk as the one under `/dev/dm-0`.
+  rootfs by GUID (`dm-mod.create`); preinit, extroot and sysupgrade use the
+  disk under `/dev/dm-0` (p1 and p3 by number, so a clone's can't be taken).
   sysupgrade puts the new build's GUIDs on p1-p3 before writing them
   (`sfdisk`), so a disk cloned from an older build doesn't collide with the
   running one.
@@ -70,8 +70,6 @@ sysupgrade keeps listed files)
   compiled into the kernel. `ukify` combines systemd's EFI stub, the kernel
   and the command line; with Secure Boot on, the stub ignores a command line
   passed by the firmware.
-- **Duplicate IDs**: sysupgrade refuses to run while one of the running
-  build's IDs is on more than one disk (a clone, a stick: unplug it).
 - **No fallback**: a build that doesn't boot (or a power cut while
   sysupgrade writes) needs the image written again from another system.
 
@@ -357,8 +355,7 @@ everything in `packages.txt`.
   `-r` + `-d`, 448 MiB with the defaults; the rest of the disk stays free
   (partitions you add after p3 survive upgrades).
 - **Upgrade** (`sysupgrade IMAGE`, a new build each time):
-  1. checks: the running build's IDs are on one disk only, and the
-     partition sizes match;
+  1. checks: the partition sizes match;
   2. stage 2 (RAM root): sets the new build's GUIDs on p1-p3 (`sfdisk`;
      the first time this also moves the backup GPT to the disk's end, where
      a `dd` install left it at the image's end), writes the image's p1-p3,
@@ -369,15 +366,14 @@ everything in `packages.txt`.
   comes back.
 - **`/etc/config/fstab`** in the overlay comes from the settings backup,
   so after an upgrade its overlay UUID is the previous build's. That's
-  harmless: extroot reads the image's own fstab (`/rom`) at boot, and
+  harmless: extroot reads the image's own fstab (`/rom`) at boot, with
+  p3 of the boot disk for its UUID (`78_overlay_device`), and
   normal mounts skip the `/overlay` entry. Edit mounts for other disks
   there as usual.
 - **Secure Boot**: create a PK, KEK and db key once (e.g. `sbctl`, or
   `openssl` + efitools), enroll them in the box's firmware (setup mode),
   build with `-k` pointing at the db key, then switch Secure Boot on and
   set a firmware password. Keep the private keys off the box.
-- **sysupgrade refuses**: a running build's ID on more than one disk
-  ("found N times": unplug the clone or stick).
 
 Tested in QEMU (OVMF, Secure Boot with own keys; kernel 6.12.112 from
 OpenWrt 25.12.6's config plus `kernel-config`; OpenWrt 25.12.6 userspace

@@ -196,7 +196,7 @@ for d in ${FILES_DIRS[@]+"${FILES_DIRS[@]}"}; do
 	cp -R "$d"/. "$STAGE"/
 	log "files: $d"
 done
-# This build's IDs, new on every run (sysupgrade, preinit, the UKI's
+# This build's IDs, new on every run (mkdisk.sh, the UKI's
 # command line) and the extroot fstab (the overlay by its filesystem UUID);
 # after the -F dirs, so they win
 newid() { if command -v uuidgen >/dev/null; then uuidgen | tr 'A-Z' 'a-z'; else cat /proc/sys/kernel/random/uuid; fi; }
@@ -208,8 +208,7 @@ IDS=$WORK/ids-$NAME.sh
 	echo "SW_DATA_GUID=$(newid)"
 	echo "SW_DATA_FSUUID=$(newid)"
 } > "$IDS"
-mkdir -p "$STAGE/lib/upgrade" "$STAGE/etc/config"
-cp "$IDS" "$STAGE/lib/upgrade/superwrt-disk-ids.sh"
+mkdir -p "$STAGE/etc/config"
 . "$IDS"
 cat > "$STAGE/etc/config/fstab" <<EOF
 config global

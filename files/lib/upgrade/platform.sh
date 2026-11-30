@@ -1,23 +1,12 @@
 # superwrt sysupgrade (README "Disk layout"): same layout writes p1-p3 (p4+ kept), else the whole disk (asks first)
-# Stops if the running build's IDs are on another disk; no GRUB, no fallback
+# No GRUB (the firmware starts the UKI on p1), no fallback
 
 RAMFS_COPY_BIN='sfdisk efibootmgr'
 
 . /lib/upgrade/dm-verity-helper.sh
-. /lib/upgrade/superwrt-disk-ids.sh
 
 # GPT GUIDs are mixed-endian: 32 hex chars -> GUID
 sw_guid_awk='function g(h) { return substr(h,7,2) substr(h,5,2) substr(h,3,2) substr(h,1,2) "-" substr(h,11,2) substr(h,9,2) "-" substr(h,15,2) substr(h,13,2) "-" substr(h,17,4) "-" substr(h,21,12) }'
-
-# Whole disks that can carry a GPT
-sw_disks() {
-	local d
-	for d in /sys/class/block/*; do
-		[ -e "$d/partition" ] && continue
-		case "${d##*/}" in loop*|ram*|dm-*|zram*|mtdblock*|sr*|nbd*) continue ;; esac
-		echo "${d##*/}"
-	done
-}
 
 # sw_gpt_ids DEV: "part <n> <guid>" lines; DEV may be the image's first sectors (sfdisk can't read those)
 sw_gpt_ids() {
@@ -26,28 +15,6 @@ sw_gpt_ids() {
 	# entries from LBA 2, 128 bytes each, unique GUID at +16
 	dd if="$dev" bs=512 skip=2 count=32 2>/dev/null | hexdump -v -e '16/1 "%02x" "\n"' |
 		awk "$sw_guid_awk"' (NR - 1) % 8 == 1 && $0 !~ /^0+$/ { print "part", (NR - 2) / 8 + 1, tolower(g($0)) }'
-}
-
-# sw_check_unique: the running build's 3 partition GUIDs and overlay UUID exactly once on all disks
-# (a clone or a stick with the same IDs could be taken at boot, by sysupgrade or by extroot)
-sw_check_unique() {
-	local d ids all="" id n bad=0
-	for d in $(sw_disks); do
-		ids="$(sw_gpt_ids "/dev/$d")"
-		[ -n "$ids" ] && all="$all$(echo "$ids" | sed "s|\$| /dev/$d|")
-"
-	done
-	for id in "$SW_KERNEL_GUID" "$SW_ROOTFS_GUID" "$SW_DATA_GUID"; do
-		n="$(printf '%s' "$all" | grep -c -- "$id")"
-		[ "$n" = 1 ] && continue
-		echo "superwrt: $id found $n times:"; printf '%s' "$all" | grep -- "$id" | sed 's/^/  /'
-		bad=1
-	done
-	if command -v block >/dev/null; then
-		n="$(block info 2>/dev/null | grep -ci "UUID=\"$SW_DATA_FSUUID\"")"
-		[ "$n" = 1 ] || { echo "superwrt: overlay filesystem UUID $SW_DATA_FSUUID found $n times:"; block info | grep -i "$SW_DATA_FSUUID" | sed 's/^/  /'; bad=1; }
-	fi
-	return $bad
 }
 
 # sw_read_image IMAGE: GPT into /tmp/image.bs, table into /tmp/partmap.image ("N start size", sectors)
@@ -71,12 +38,6 @@ platform_check_image() {
 	}
 	export_verity_bootdevice || return 1
 	sw_read_image "$1"
-
-	sw_check_unique || {
-		v "Duplicate IDs: remove the other disk(s) before upgrading"
-		rm -f /tmp/image.bs /tmp/partmap.*
-		return 1
-	}
 
 	if sw_same_layout; then
 		v "Writing p1-p3 of /dev/$BOOTDEV"
