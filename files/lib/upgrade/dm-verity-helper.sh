@@ -15,7 +15,7 @@ export_verity_bootdevice() {
 }
 
 # The boot entry "superwrt" (efibootmgr; BootOrder kept as raw efivarfs bytes)
-SW_BOOTORDER=/sys/firmware/efi/efivars/BootOrder-8be4df61-93ca-11d2-aa0d-00e098032c8c
+SW_BOOTORDER=/sys/firmware/efi/efivars/BootOrder-8be4df61-93ca-11d2-aa0d-00e098032b8c
 sw_entry() { efibootmgr 2>/dev/null | sed -n 's/^Boot\([0-9A-F]\{4\}\)\*\{0,1\} superwrt[[:space:]].*/\1/p'; }
 # sw_ensure_entry N: "superwrt" starts the UKI on partition N by its GUID (new with
 # every build); remade in its BootOrder place if stale, added last if missing
