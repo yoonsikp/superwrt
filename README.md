@@ -49,7 +49,7 @@ sysupgrade keeps listed files)
   sysupgrade puts the new build's GUIDs on p1-p3 before writing them
   (`sfdisk`), so a disk cloned from an older build doesn't collide with the
   running one.
-- **Boot entry** (UEFI variable, `efibootmgr`): `superwrt`, pointing at p1
+- **Boot entry** (UEFI variable, `efibootmgr`): `openwrt-uki`, pointing at p1
   by its GUID (new with every build). sysupgrade remakes it for the new p1
   in the same place in `BootOrder`; `/etc/init.d/superwrt-boot` checks it at
   the end of every boot and adds it last if it's missing (new disk, cleared

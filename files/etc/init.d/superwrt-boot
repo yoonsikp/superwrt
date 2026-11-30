@@ -1,6 +1,6 @@
 #!/bin/sh /etc/rc.common
 # superwrt (README "Disk layout"): at the end of boot, make sure the UEFI
-# boot entry "superwrt" exists and points at this build's ESP; added last in
+# boot entry "openwrt-uki" exists and points at this build's ESP; added last in
 # BootOrder if missing (sysupgrade remakes it too; this catches a new disk,
 # cleared NVRAM, or an entry the upgrade couldn't write).
 

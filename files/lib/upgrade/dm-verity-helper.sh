@@ -14,10 +14,10 @@ export_verity_bootdevice() {
 	export BOOTDEV_DISKSEQ="$(sed -n 's/^DISKSEQ=//p' "/sys/block/$BOOTDEV/uevent")"
 }
 
-# The boot entry "superwrt" (efibootmgr; BootOrder kept as raw efivarfs bytes)
+# The boot entry "openwrt-uki" (efibootmgr; BootOrder kept as raw efivarfs bytes)
 SW_BOOTORDER=/sys/firmware/efi/efivars/BootOrder-8be4df61-93ca-11d2-aa0d-00e098032b8c
-sw_entry() { efibootmgr 2>/dev/null | sed -n 's/^Boot\([0-9A-F]\{4\}\)\*\{0,1\} superwrt[[:space:]].*/\1/p'; }
-# sw_ensure_entry N: "superwrt" starts the UKI on partition N by its GUID (new with
+sw_entry() { efibootmgr 2>/dev/null | sed -n 's/^Boot\([0-9A-F]\{4\}\)\*\{0,1\} openwrt-uki[[:space:]].*/\1/p'; }
+# sw_ensure_entry N: "openwrt-uki" starts the UKI on partition N by its GUID (new with
 # every build); remade in its BootOrder place if stale, added last if missing
 sw_ensure_entry() {
 	local guid e
@@ -26,7 +26,7 @@ sw_ensure_entry() {
 	[ -n "$e" ] && efibootmgr | grep "^Boot$e" | grep -qi "HD($1,GPT,$guid," && return 0
 	cp "$SW_BOOTORDER" /tmp/sw.order 2>/dev/null                    # efibootmgr -B changes BootOrder
 	[ -z "$e" ] || efibootmgr -q -b "$e" -B || return 1
-	efibootmgr -q -C ${e:+-b "$e"} -d "/dev/$BOOTDEV" -p "$1" -L superwrt -l '\EFI\BOOT\BOOTX64.EFI' || return 1
+	efibootmgr -q -C ${e:+-b "$e"} -d "/dev/$BOOTDEV" -p "$1" -L openwrt-uki -l '\EFI\BOOT\BOOTX64.EFI' || return 1
 	if [ -n "$e" ] && [ -s /tmp/sw.order ]; then           # the same number, back in its place
 		dd if=/tmp/sw.order of="$SW_BOOTORDER" bs="$(wc -c < /tmp/sw.order)" conv=notrunc 2>/dev/null
 	else
