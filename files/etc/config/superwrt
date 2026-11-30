@@ -10,3 +10,10 @@ config display 'display'
 	#      Ctrl+Alt+0 root login included.
 	# Read when desktop0 starts; devices plugged in later need a restart.
 	option all_input '1'
+
+config fido 'fido'
+	# FIDO security keys (USB HID, e.g. YubiKey) passed to these desktops
+	# (space-separated), README "FIDO keys". Each also needs in its LXC config:
+	#   lxc.mount.entry = /run/lxc-slots/NAME/fido mnt/fido none bind,create=dir 0 0
+	# Only FIDO keys are passed, never a keyboard or mouse.
+	option desktops ''

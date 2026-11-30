@@ -1,0 +1,3 @@
+# superwrt: a USB HID device came or went: refresh the FIDO key nodes of the
+# desktops in /etc/config/superwrt (fido.desktops); /usr/libexec/superwrt/fido
+case "$ACTION" in add|remove) /usr/libexec/superwrt/fido sync ;; esac

@@ -346,6 +346,30 @@ SSH, the serial console, Ctrl+Alt+0 in desktop0 (all ask for the root
 password; set one with `passwd`, an empty one lets anyone in). There's no
 boot menu or editable command line.
 
+## FIDO keys
+
+FIDO security keys (USB HID, e.g. YubiKey) for browsers in the desktops,
+privileged or unprivileged. Only FIDO keys are passed (HID report descriptor
+with usage page `0xF1D0`), never a keyboard or mouse.
+
+- List the desktops: `uci set superwrt.fido=fido; uci set
+  superwrt.fido.desktops='desktop1 desktop2'; uci commit superwrt`.
+- In each one's LXC config:
+  `lxc.mount.entry = /run/lxc-slots/desktopN/fido mnt/fido none bind,create=dir 0 0`
+- `/etc/init.d/desktop restart`.
+
+How: `/usr/libexec/superwrt/fido sync` (on every hidraw plug/unplug,
+`/etc/hotplug.d/hidraw/50-fido`, and when a desktop starts) puts a node for
+each key into the host folder `/run/lxc-slots/desktopN/fido`, mounted in the
+desktop at `/mnt/fido`. At start the desktop gets `/dev/hidraw0..63` linked
+there (a key's number is whatever the kernel hands out, 0-63) and, for a
+desktop with its own device list (`lxc.cgroup2.devices.deny = a`), hidraw
+allowed in it. The browser sees every hidraw device in `/sys/class/hidraw`
+but can only open the keys. Browsers learn about new devices through udev
+events, which a container doesn't get: plug the key in before starting the
+browser (or restart it). Tested with LXC 5.0.3 (privileged and
+unprivileged containers, a stand-in node); not yet with a real key.
+
 ## Install and upgrade
 
 Use `*-superwrt-efi.img.gz` for installs and `sysupgrade`. Keep `-r` and
