@@ -25,8 +25,29 @@ luci-proto-mbim
 luci-proto-qmi
 picocom
 
-# USB Ethernet
+# USB Ethernet: ASIX AX88772 / AX88179, Realtek RTL8152/8153/8156 (most
+# USB-C dongles and docks), the standard CDC classes (docks, many 2.5G
+# adapters), Android (RNDIS) and iPhone tethering, Aquantia 2.5/5G
 kmod-usb-net-asix
+kmod-usb-net-asix-ax88179
+kmod-usb-net-rtl8152
+r8152-firmware
+kmod-usb-net-cdc-ether
+kmod-usb-net-cdc-ncm
+kmod-usb-net-rndis
+kmod-usb-net-ipheth
+usbmuxd
+kmod-usb-net-aqc111
+
+# PCIe Ethernet, on top of the x86 profile's (Intel e1000e/igb/igc/ixgbe,
+# Realtek r8169, Broadcom tg3/bnx2, AMD xgbe): firmware for Realtek's
+# 2.5G/5G (RTL8125/8126, through r8169), Aquantia AQC107/113 10G, Intel
+# X710, Mellanox ConnectX
+r8169-firmware
+kmod-atlantic
+kmod-i40e
+kmod-mlx4-core
+kmod-mlx5-core
 
 # Sound
 kmod-ac97
