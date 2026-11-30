@@ -8,7 +8,7 @@ export_verity_bootdevice() {
 	local p line DISKSEQ; SW_DISK=
 	for p in /sys/block/*/*/holders/dm-0; do
 		[ -e "$p" ] || continue
-		p=${p%/holders/dm-0}; SW_DISK=${p%/*}; SW_DISK=${SW_DISK##*/}
+		p=${p%/holders/dm-0}; SW_DISK=$(basename "${p%/*}")
 		root_partnum=$(cat "$p/partition"); esp_partnum=$((root_partnum - 1))
 	done
 	[ -n "$SW_DISK" ] || return 1
