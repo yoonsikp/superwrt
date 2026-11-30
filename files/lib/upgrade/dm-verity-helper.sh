@@ -24,10 +24,9 @@ efi_ensure_bootentry() {
 	if efibootmgr | grep "^Boot$bootslot" | grep -qi "HD($1,GPT,$guid,"; then
 		return 0                                              # there and current
 	fi
-	# stale (a new build, a new GUID): remade under the same number, in its place.
-	# efibootmgr -B also takes it out of BootOrder, so BootOrder is written back as it was
+	# efibootmgr -B takes the entry out of BootOrder, so restore BootOrder at the end
 	order=$(efibootmgr | sed -n 's/^BootOrder: //p')
-	efibootmgr -q -b "$bootslot" -B || return 1
+	efibootmgr -q -b "$bootslot" -B || return 1 # stale entry (a new build, a new GUID)
 	efibootmgr -q -C -b "$bootslot" -d "/dev/$BOOTDEV" -p "$1" -L openwrt-uki -l '\EFI\BOOT\BOOTX64.EFI' || return 1
 	[ -z "$order" ] || efibootmgr -q -o "$order"
 }
