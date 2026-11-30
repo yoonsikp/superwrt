@@ -19,15 +19,15 @@ efi_bootnum() { efibootmgr 2>/dev/null | sed -n 's/^Boot\([0-9A-F]\{4\}\)\*\{0,1
 # efi_ensure_bootentry N: "openwrt-uki" starts the UKI on partition N by its GUID (new with
 # every build); remade in its BootOrder place if stale, added last if missing
 efi_ensure_bootentry() {
-	local guid e order
+	local guid bootnum order
 	guid=$(sfdisk --part-uuid "/dev/$BOOTDEV" "$1" 2>/dev/null | awk '{ print tolower($0) }')
 	[ -n "$guid" ] || return 1
-	e=$(efi_bootnum)
-	[ -n "$e" ] && efibootmgr | grep "^Boot$e" | grep -qi "HD($1,GPT,$guid," && return 0
+	bootnum=$(efi_bootnum)
+	[ -n "$bootnum" ] && efibootmgr | grep "^Boot$bootnum" | grep -qi "HD($1,GPT,$guid," && return 0
 	order=$(efibootmgr | sed -n 's/^BootOrder: //p')    # efibootmgr -B changes BootOrder
-	[ -z "$e" ] || efibootmgr -q -b "$e" -B || return 1
-	efibootmgr -q -C ${e:+-b "$e"} -d "/dev/$BOOTDEV" -p "$1" -L openwrt-uki -l '\EFI\BOOT\BOOTX64.EFI' || return 1
-	if [ -n "$e" ]; then                                      # the same number, back in its place
+	[ -z "$bootnum" ] || efibootmgr -q -b "$bootnum" -B || return 1
+	efibootmgr -q -C ${bootnum:+-b "$bootnum"} -d "/dev/$BOOTDEV" -p "$1" -L openwrt-uki -l '\EFI\BOOT\BOOTX64.EFI' || return 1
+	if [ -n "$bootnum" ]; then                                      # the same number, back in its place
 		[ -z "$order" ] || efibootmgr -q -o "$order"
 	else
 		efibootmgr -q -o "${order:+$order,}$(efi_bootnum)"
