@@ -181,8 +181,8 @@ fi
 PACKAGES=$(sed -e 's/#.*//' "$PKG_FILE" | tr -s ' \t\r\n' '   ' | sed -e 's/^ *//;s/ *$//')
 log "packages: $(wc -w <<<"$PACKAGES" | tr -d ' ') from $PKG_FILE"
 # The disk layout needs extroot (block-mount) and f2fs for the overlay,
-# sfdisk, efibootmgr and efivarfs for sysupgrade, and no GRUB
-for p in block-mount kmod-fs-f2fs kmod-fs-vfat sfdisk efibootmgr kmod-fs-efivarfs; do
+# sfdisk and efivarfs for sysupgrade, and no GRUB
+for p in block-mount kmod-fs-f2fs kmod-fs-vfat sfdisk kmod-fs-efivarfs; do
 	grep -qE -- "(^| )$p( |\$)" <<<"$PACKAGES" || die "$PKG_FILE: $p is required (README \"Disk layout\")"
 done
 

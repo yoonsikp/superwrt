@@ -1,6 +1,6 @@
 #!/bin/sh /etc/rc.common
 # superwrt: mount efivarfs (the UEFI variables, /sys/firmware/efi/efivars)
-# for efibootmgr: the boot entry (README "Disk layout"). efivarfs is a
+# for the boot entry (README "Disk layout"). efivarfs is a
 # module (kmod-fs-efivarfs), loaded with the others by /etc/init.d/boot
 # (START=10); procd's own early mount runs before that and finds nothing.
 # sysupgrade's RAM root keeps the mount (it moves /sys with what's under it).

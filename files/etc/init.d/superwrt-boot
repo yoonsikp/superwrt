@@ -10,8 +10,7 @@ boot() {
 	. /lib/upgrade/common.sh
 	. /lib/upgrade/dm-verity-helper.sh
 
-	[ -d /sys/firmware/efi/efivars ] || { logger -t superwrt-boot "no EFI variables (efivarfs): boot entry not checked"; return 0; }
 	export_verity_bootdevice >/dev/null || { logger -t superwrt-boot "boot disk not found: boot entry not checked"; return 0; }
-	sw_ensure_entry 1 || { logger -t superwrt-boot "can't write the boot entry"; return 0; }
-	logger -t superwrt-boot "boot entry $(sw_entry) for /dev/$SW_DISK p1: $(efibootmgr | sed -n 's/^BootOrder: /BootOrder /p')"
+	sw_ensure_entry 1 && logger -t superwrt-boot "boot entry for /dev/$SW_DISK p1 OK" ||
+		logger -t superwrt-boot "can't write the boot entry (efivarfs mounted?)"
 }

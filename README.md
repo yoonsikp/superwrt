@@ -49,7 +49,7 @@ sysupgrade keeps listed files)
   sysupgrade puts the new build's GUIDs on p1-p3 before writing them
   (`sfdisk`), so a disk cloned from an older build doesn't collide with the
   running one.
-- **Boot entry** (UEFI variable, `efibootmgr`): `superwrt`, pointing at p1
+- **Boot entry** (UEFI variable, written straight into efivarfs): `superwrt`, pointing at p1
   by its GUID (new with every build). sysupgrade remakes it for the new p1
   in the same place in `BootOrder`; `/etc/init.d/superwrt-boot` checks it at
   the end of every boot and adds it last if it's missing (new disk, cleared
@@ -85,7 +85,7 @@ Files: `mkdisk.sh` (the image), `files/lib/upgrade/platform.sh`
 (sysupgrade, replaces OpenWrt's x86 one), `files/lib/upgrade/dm-verity-helper.sh`
 (helpers), `files/lib/preinit/79_move_config` (settings backup from the
 ESP), `files/etc/init.d/superwrt-boot` (the boot entry).
-On the box: `sfdisk`, `efibootmgr`, and efivarfs (`kmod-fs-efivarfs`,
+On the box: `sfdisk` and efivarfs (`kmod-fs-efivarfs`,
 mounted by `files/etc/init.d/efivarfs` once the modules have loaded).
 Built into the kernel (`kernel-config`): device-mapper, dm-verity, dm-init,
 sha256 and DAX (device-mapper is only built in if DAX is). dm-crypt, LVM
@@ -384,7 +384,8 @@ everything in `packages.txt`.
 
 Tested in QEMU (OVMF, Secure Boot with own keys; kernel 6.12.112 from
 OpenWrt 25.12.6's config plus `kernel-config`; OpenWrt 25.12.6 userspace
-with its `sfdisk` and `efibootmgr`; erofs; 128 MiB rootfs and overlay):
+with its `sfdisk` and `efibootmgr`, before the boot entry went straight
+to efivarfs; erofs; 128 MiB rootfs and overlay):
 - install by `dd` onto a bigger disk with an extra partition p4 added
   after p3; first boot from the firmware's removable path,
   `superwrt-boot` makes the `superwrt` entry (then first in `BootOrder`;
