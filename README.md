@@ -387,6 +387,18 @@ everything in `packages.txt`.
   disk ("found N times": unplug the clone or stick).
 
 Tested in QEMU (OVMF, Secure Boot with own keys; kernel 6.12.112 from
-OpenWrt 25.12.6's config plus `kernel-config`; OpenWrt 25.12.6 userspace;
-erofs; 128 MiB rootfs and overlay): see the test record below once the
-switch-over test is through.
+OpenWrt 25.12.6's config plus `kernel-config`; OpenWrt 25.12.6 userspace
+with its `sfdisk` and `efibootmgr`; erofs; 128 MiB rootfs and overlay):
+- install by `dd` onto a bigger disk with an extra partition p4 added
+  after p3; first boot from the firmware's removable path,
+  `superwrt-boot` makes the `superwrt` entry, first in `BootOrder`;
+- two sysupgrades (N1 → N2 → N3): p1-p3 written with new GUIDs, the
+  entry remade for the new p1, settings kept, fresh overlay, p4 and its
+  contents untouched; `sysupgrade -T` of the running build passes;
+- from the A/B layout: the A/B code writes N2 into slot B (p4-p6), N2
+  boots from p5 and its `superwrt-boot` replaces `superwrt-a` with
+  `superwrt` (on p4); the next sysupgrade writes the whole disk, three
+  partitions, entry on p1, settings kept through both steps.
+
+Not tested yet: the box itself, a real OpenWrt-built kernel and
+ImageBuilder run of this layout.
