@@ -21,8 +21,9 @@ efi_bootnum() { efibootmgr 2>/dev/null | sed -n 's/^Boot\([0-9A-F]\{4\}\)\*\{0,1
 # every build); remade in its BootOrder place if stale, added last if missing
 efi_ensure_bootentry() {
 	local guid e
-	guid=$(sfdisk --part-uuid "/dev/$BOOTDEV" "$1" 2>/dev/null | awk '{ print tolower($0) }'); e=$(efi_bootnum)
+	guid=$(sfdisk --part-uuid "/dev/$BOOTDEV" "$1" 2>/dev/null | awk '{ print tolower($0) }')
 	[ -n "$guid" ] || return 1
+	e=$(efi_bootnum)
 	[ -n "$e" ] && efibootmgr | grep "^Boot$e" | grep -qi "HD($1,GPT,$guid," && return 0
 	cp "$EFI_BOOTORDER" /tmp/sw.order 2>/dev/null                    # efibootmgr -B changes BootOrder
 	[ -z "$e" ] || efibootmgr -q -b "$e" -B || return 1
