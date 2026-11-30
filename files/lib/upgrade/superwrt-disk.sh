@@ -4,8 +4,6 @@
 #   p1 kernel  ESP (FAT): \EFI\BOOT\BOOTX64.EFI (UKI); the settings backup
 #   p2 rootfs  erofs, verified (dm-verity: / is /dev/dm-0), hash tree after it
 #   p3 data    f2fs overlay, mounted by extroot (/etc/config/fstab)
-# (A disk from the older A/B layout may run a build from p5 until it is
-# upgraded: its ESP is then p4.)
 # The running build's IDs (new on every image.sh run) are in
 # superwrt-disk-ids.sh: SW_KERNEL_GUID, SW_ROOTFS_GUID, SW_DATA_GUID (its
 # partition GUIDs) and SW_DATA_FSUUID (its overlay filesystem).
