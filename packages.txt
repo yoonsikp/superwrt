@@ -202,6 +202,7 @@ amdgpu-firmware
 # Containers (LXC)
 luci-app-lxc
 lxc-attach
+lxc-device
 lxc-execute
 lxc-ls
 lxc-start
