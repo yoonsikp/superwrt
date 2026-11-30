@@ -10,7 +10,7 @@ making images from a package list.
 | `image.sh` | build images with the ImageBuilder from `build.sh` |
 | `diffconfig` | build selection, based on the official release `config.buildinfo` |
 | `packages.txt` | packages for `image.sh` (on top of the target defaults) |
-| `feed/` | local package feed: `hid-multitouch-custom`, `openzfs` (`vtguard`: source kept, no longer built) |
+| `feed/` | local package feed: `hid-multitouch-custom`, `openzfs` |
 | `firstboot/` | first-boot (uci-defaults) scripts for `image.sh -f` |
 | `files/` | host overlay for `image.sh -F files`: inittab (serial login only), desktop init, desktop0's LXC config |
 | `lxc/` | display: `desktop0` compositor ([`lxc/compositor.md`](lxc/compositor.md)), `udev-seat.sh`, unprivileged ideas; audio plan ([`lxc/audio.md`](lxc/audio.md)) |
@@ -245,8 +245,6 @@ tty1…tty63, no login or shell on the screen, no kernel keyboard handling
 (Ctrl+Alt+Fn, Ctrl+Alt+Del do nothing), and nothing typed in sway can reach
 a console. The screen stays dark until desktop0's sway starts, and stays
 dark if it stops; boot and kernel messages only go to the serial console.
-(This replaces `vtguard`, which held and locked tty1; its source stays in
-`feed/utils/vtguard`, it's no longer built or installed.)
 
 On OpenWrt 25.12 this also needs
 `patches/0001-kernel-cut-fbdev-out-of-the-DRM-kmod-chain.patch`, a backport

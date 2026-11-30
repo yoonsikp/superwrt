@@ -6,7 +6,6 @@
 # no kernel keyboard handling (Ctrl+Alt+Fn, Ctrl+Alt+Del), nothing typed in
 # sway can reach a console. The screen stays dark until desktop0's sway
 # starts; boot and kernel messages only on the serial console.
-# (Replaces vtguard, which locked tty1; its source stays in feed/utils.)
 # Needs patches/0001-kernel-cut-fbdev-out-of-the-DRM-kmod-chain.patch on
 # OpenWrt 25.12: there kmod-drm pulls in kmod-fb, whose KCONFIG forces
 # CONFIG_VT=y after this file. build.sh checks it.
