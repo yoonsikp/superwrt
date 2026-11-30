@@ -288,7 +288,9 @@ The desktops (`/etc/init.d/desktop`, desktop0, Ctrl+Alt+0…6):
   preinit offers "press [f] + enter" (a root shell without password) on
   every boot (and `failsafe=true` on the command line would do the same);
   with this set, preinit ignores both. Recovery is then by reflashing, not
-  failsafe.
+  failsafe. OpenWrt's preinit still waits 4 s for a debug-level key with
+  failsafe off; `files/lib/preinit/30_failsafe_wait` replaces it with no
+  wait (remove the file if failsafe is turned back on).
 - No GRUB, no editable command line: the firmware starts the UKI on the
   ESP,
   whose command line is part of the (signed) file. With Secure Boot (your

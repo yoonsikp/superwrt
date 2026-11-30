@@ -1,0 +1,13 @@
+# superwrt: replaces OpenWrt's 30_failsafe_wait. Failsafe is off
+# (diffconfig CONFIG_TARGET_PREINIT_DISABLE_FAILSAFE), but OpenWrt's script
+# still waits fs_failsafe_wait_timeout (4 s) for a key that would set the
+# debug level; this one doesn't wait. Turning failsafe back on needs
+# OpenWrt's script again: remove this file then.
+
+failsafe_wait() {
+	FAILSAFE=
+	[ "$pi_preinit_no_failsafe" = "y" ] ||
+		echo "superwrt: failsafe is enabled, but /lib/preinit/30_failsafe_wait doesn't offer it (remove the file)" > /dev/kmsg
+}
+
+boot_hook_add preinit_main failsafe_wait
