@@ -4,8 +4,7 @@
 
 export_verity_bootdevice() {
 	local p; BOOTDEV=
-	p=$(ls -d /sys/block/*/*/holders/dm-0 2>/dev/null)       # the partition holding dm-0
-	[ -n "$p" ] || return 1
+	p=$(ls -d /sys/block/*/*/holders/dm-0 2>/dev/null); [ -n "$p" ] || return 1
 	BOOTDEV=$(basename "${p%/*/holders/dm-0}")
 	export BOOTDEV_DISKSEQ="$(sed -n 's/^DISKSEQ=//p' "/sys/block/$BOOTDEV/uevent")"
 }
@@ -14,8 +13,7 @@ efi_bootnum() { efibootmgr 2>/dev/null | sed -n 's/^Boot\([0-9A-F]\{4\}\)\*\{0,1
 
 efi_ensure_bootentry() {
 	local guid bootslot order
-	guid=$(sfdisk --part-uuid "/dev/$BOOTDEV" "$1" 2>/dev/null)     # compared with grep -i
-	[ -n "$guid" ] || return 1
+	guid=$(sfdisk --part-uuid "/dev/$BOOTDEV" "$1" 2>/dev/null); [ -n "$guid" ] || return 1
 	bootslot=$(efi_bootnum)
 	if [ -z "$bootslot" ]; then                               # missing: add it (-c: first in BootOrder)
 		efibootmgr -q -c -d "/dev/$BOOTDEV" -p "$1" -L openwrt-uki -l '\EFI\BOOT\BOOTX64.EFI' || return 1
