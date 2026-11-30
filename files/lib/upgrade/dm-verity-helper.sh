@@ -1,6 +1,5 @@
 # dm-verity (README "Disk layout") helpers for the running build's disk and UEFI boot entry
-# The UEFI boot entry is "openwrt-uki"
-# The boot device is under the verified root (/dev/dm-0)
+# The boot device is under the verified root (/dev/dm-0), the UEFI boot entry is "openwrt-uki"
 
 export_verity_bootdevice() {
 	local p; BOOTDEV=
