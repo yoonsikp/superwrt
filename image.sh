@@ -14,6 +14,7 @@
 #   -r MB      rootfs partition size in MB (default 256); keep it the same
 #              across upgrades (it is the slot size)
 #   -k DIR     sign the UKI for Secure Boot with DIR/db.key + DIR/db.crt
+#   -s FILE    boot logo shown by the UKI (uncompressed BMP, e.g. splash.bmp)
 #   -d MB      overlay partition size in MB, 64-128 (default 128); keep it
 #              the same across upgrades
 #   -x         re-extract the ImageBuilder (done automatically when the
@@ -46,14 +47,15 @@ PROFILE=generic
 ROOTFS_MB=256
 REEXTRACT=0
 KEYDIR=""
+SPLASH=""
 P3_MB=128
 
 die() { echo "error: $*" >&2; exit 1; }
 log() { echo "==> $*"; }
-usage() { sed -n '2,34s/^# \{0,1\}//p' "$0"; exit "${1:-0}"; }
+usage() { sed -n '2,35s/^# \{0,1\}//p' "$0"; exit "${1:-0}"; }
 abspath() { (cd "$(dirname "$1")" && echo "$(pwd)/$(basename "$1")"); }
 
-while getopts "p:f:F:n:o:a:P:r:b:k:d:xh" opt; do
+while getopts "p:f:F:n:o:a:P:r:b:k:s:d:xh" opt; do
 	case $opt in
 		p) PKG_FILE=$OPTARG ;;
 		f) FIRSTBOOT=$OPTARG ;;
@@ -65,6 +67,7 @@ while getopts "p:f:F:n:o:a:P:r:b:k:d:xh" opt; do
 		r) ROOTFS_MB=$OPTARG ;;
 		b) die "-b is gone: every build makes its own IDs now (README \"Disk layout\")" ;;
 		k) KEYDIR=$OPTARG ;;
+		s) SPLASH=$OPTARG ;;
 		d) P3_MB=$OPTARG ;;
 		x) REEXTRACT=1 ;;
 		h) usage 0 ;;
@@ -90,6 +93,7 @@ fi
 for d in ${FILES_DIRS[@]+"${FILES_DIRS[@]}"}; do [[ -d $d ]] || die "files dir not found: $d"; done
 [[ $P3_MB =~ ^[0-9]+$ && $P3_MB -ge 64 && $P3_MB -le 128 ]] || die "-d: size in MB, 64 to 128"
 [[ -z $KEYDIR || ( -f $KEYDIR/db.key && -f $KEYDIR/db.crt ) ]] || die "-k: $KEYDIR/db.key and db.crt not found"
+[[ -z $SPLASH ]] || { [[ -f $SPLASH ]] || die "-s: $SPLASH not found"; SPLASH=$(abspath "$SPLASH"); }
 
 # 1. Find the ImageBuilder archive
 if [[ -z $ARCHIVE ]]; then
@@ -250,7 +254,7 @@ kernel=$(ls "$OUT"/*-kernel.bin 2>/dev/null | head -n1 || true)
 rootfs=$(ls "$OUT"/*-squashfs-rootfs.img* 2>/dev/null | head -n1 || true)
 [[ -n $kernel && -n $rootfs ]] || die "no *-kernel.bin / *-squashfs-rootfs.img in $OUT"
 disk=${rootfs%-squashfs-rootfs.img*}-superwrt-efi.img.gz
-"$HERE/mkdisk.sh" -K "$kernel" -R "$rootfs" -i "$IDS" -o "$disk" -d "$P3_MB" ${KEYDIR:+-s "$KEYDIR"}
+"$HERE/mkdisk.sh" -K "$kernel" -R "$rootfs" -i "$IDS" -o "$disk" -d "$P3_MB" ${KEYDIR:+-s "$KEYDIR"} ${SPLASH:+-l "$SPLASH"}
 # Combined images (GRUB, old layout) from an ImageBuilder that still makes them
 old=$(ls "$OUT"/*combined* 2>/dev/null || true)
 if [[ -n $old ]]; then

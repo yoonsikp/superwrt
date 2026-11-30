@@ -2,7 +2,7 @@
 # Build the superwrt disk image (README "Disk layout") from the ImageBuilder's
 # kernel and squashfs rootfs. Called by image.sh; runs on the build host.
 #
-# Usage: ./mkdisk.sh -K KERNEL -R ROOTFS -i IDS -o OUT.img.gz [-s KEYDIR] [-d MB] [-c CMDLINE]
+# Usage: ./mkdisk.sh -K KERNEL -R ROOTFS -i IDS -o OUT.img.gz [-s KEYDIR] [-l BMP] [-d MB] [-c CMDLINE]
 #   -K FILE    kernel (ImageBuilder's *-kernel.bin, a bzImage with EFI stub)
 #   -R FILE    rootfs partition image (*-squashfs-rootfs.img[.gz]: squashfs,
 #              padded to the rootfs partition size; p2 gets this size, and
@@ -13,6 +13,7 @@
 #   -o FILE    output, gzip-compressed disk image
 #   -s DIR     sign the UKI for Secure Boot with DIR/db.key + DIR/db.crt
 #              (without: unsigned, boots with Secure Boot off)
+#   -l FILE    boot logo (uncompressed BMP), shown centered by the stub
 #   -d MB      overlay partition (p3) size, 64-128, default 128; keep it the
 #              same across upgrades (a different size changes the slot size)
 #   -c STRING  extra kernel command line options
@@ -40,17 +41,18 @@ PATH=$PATH:/usr/sbin:/sbin
 die() { echo "mkdisk: error: $*" >&2; exit 1; }
 log() { echo "==> mkdisk: $*"; }
 
-KERNEL="" ROOTFS="" IDS="" OUT="" KEYDIR="" P3_MB=128 EXTRA=""
-while getopts "K:R:i:o:s:d:c:h" opt; do
+KERNEL="" ROOTFS="" IDS="" OUT="" KEYDIR="" SPLASH="" P3_MB=128 EXTRA=""
+while getopts "K:R:i:o:s:l:d:c:h" opt; do
 	case $opt in
 		K) KERNEL=$OPTARG ;;
 		R) ROOTFS=$OPTARG ;;
 		i) IDS=$OPTARG ;;
 		o) OUT=$OPTARG ;;
 		s) KEYDIR=$OPTARG ;;
+		l) SPLASH=$OPTARG ;;
 		d) P3_MB=$OPTARG ;;
 		c) EXTRA=$OPTARG ;;
-		h) sed -n '2,32s/^# \{0,1\}//p' "$0"; exit 0 ;;
+		h) sed -n '2,33s/^# \{0,1\}//p' "$0"; exit 0 ;;
 		*) exit 1 ;;
 	esac
 done
@@ -109,7 +111,7 @@ table="vroot,,,ro,0 $((data / 512)) verity 1 PARTUUID=$SW_ROOTFS_GUID PARTUUID=$
 CMDLINE="root=/dev/dm-0 rootwait noinitrd console=ttyS0,115200n8 dm-mod.waitfor=PARTUUID=$SW_ROOTFS_GUID dm-mod.create=\"$table\"${EXTRA:+ $EXTRA}"
 
 # p1: the UKI in a FAT filesystem
-ukify build --linux "$KERNEL" --cmdline "$CMDLINE" --stub "$STUB" \
+ukify build --linux "$KERNEL" --cmdline "$CMDLINE" --stub "$STUB" ${SPLASH:+--splash "$SPLASH"} \
 	${KEYDIR:+--secureboot-private-key "$KEYDIR/db.key" --secureboot-certificate "$KEYDIR/db.crt"} \
 	--output "$W/BOOTX64.EFI" >/dev/null
 truncate -s "$P1" "$W/p1.img"
