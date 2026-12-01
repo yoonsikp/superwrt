@@ -12,8 +12,9 @@ happens when the kernel config has no CONFIG_MODULE_SIG=y.
 
 The signing tool is the kernel's scripts/sign-file.c, compiled on first use
 as scripts/sign-file-openssl (build.sh deletes it after the build) against
-the build host's system OpenSSL, in a clean environment: the kernel build's own scripts/sign-file is linked against
-OpenWrt's host LibreSSL (staging_dir/host), which only signs with SHA-1.
+the build host's system OpenSSL, in a clean environment: the kernel
+build's own scripts/sign-file is linked against OpenWrt's host LibreSSL
+(staging_dir/host), which only signs with SHA-1.
 In this repository, we use SHA-512 to sign the modules. 
 
 diff --git a/include/package-pack.mk b/include/package-pack.mk
