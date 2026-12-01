@@ -53,7 +53,7 @@ mkdir -p "$IB/tmp"
 # 2. Local packages: there is no online kmods repository for our kernel, nor for the custom feed,
 #    so this build's kmods and feed packages go into the ImageBuilder's local repository
 if [[ -z $ARCHIVE_GIVEN ]]; then   # with -a the archive may not come from <openwrt-dir>
-	find "$TREE/bin" -type f \( -name 'kmod-*.apk' -o -path '*/packages/*/custom/*.apk' \) -exec cp -p {} "$IB/packages/" +
+	find "$TREE/bin" -type f \( -name 'kmod-*.apk' -o -path '*/packages/*/custom/*.apk' \) -exec cp -p {} "$IB/packages/" \;
 	ls "$IB"/packages/kmod-*.apk >/dev/null 2>&1 || die "no kmod-*.apk under $TREE/bin: did build.sh finish?"
 fi
 [[ ! -f $IB/repositories ]] || sed -i.bak '/\/custom\/packages.adb/d' "$IB/repositories"   # it has no online repository
