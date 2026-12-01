@@ -13,7 +13,7 @@ image.sh      - create bootable images with the ImageBuilder from build.sh
 packages.txt  - packages for image.sh (on top of the target defaults)
 
 feed/         - local package feed (backport hid-multitouch-custom, openzfs)
-files/        - files added to every image (inittab, verified boot, sysupgrade)
+files-boot/   - files added to every image (inittab, verified boot, sysupgrade)
 files-desktop/ - files for the optional compositor (desktop0, desktops, PulseAudio, backlight)
 firstboot/    - sample first-boot (uci-defaults) scripts
 patches/      - kernel patches (backport disable `kmod-fb`, kernel module signing)
@@ -26,7 +26,7 @@ sudo apt install build-essential clang flex bison g++ gawk gcc-multilib g++-mult
 git clone https://github.com/yoonsikp/superwrt/ && cd superwrt
 ./build.sh  ./openwrt/
 sudo lxc/display/build-rootfs.sh ./desktop0-out
-./image.sh -F ./files -F ./files-desktop -F ./desktop0-out -f ./firstboot/ec25.sh ./openwrt
+./image.sh -F ./files-boot -F ./files-desktop -F ./desktop0-out -f ./firstboot/ec25.sh ./openwrt
 ```
 
 ## Disk Layout
@@ -129,7 +129,7 @@ PULSE_SERVER=unix:/mnt/pulse/native
 ```sh
 ./image.sh [options] <openwrt-dir>
 ./image.sh -n lab -f firstboot/example.sh ~/openwrt
-./image.sh -k ~/sb-keys -F files -F ~/desktop0-out ~/openwrt   # with desktop0
+./image.sh -k ~/sb-keys -F files-boot -F ~/desktop0-out ~/openwrt   # with desktop0
 ```
 Output: `*-superwrt-efi.img.gz` (README "Disk layout"). 
 
@@ -154,5 +154,5 @@ Usage: ./image.sh [options] <openwrt-dir>
 Example
 ```
 SW_EFI_STUB=$(find ~/x86-stub -name linuxx64.efi.stub) ./image.sh -n test7  \
--F ./files -F ./files-desktop -F ~/desktop0-out  -f ./firstboot/ec25.sh -p ./packages.txt -s splash.bmp  ~/openwrt
+-F ./files-boot -F ./files-desktop -F ~/desktop0-out  -f ./firstboot/ec25.sh -p ./packages.txt -s splash.bmp  ~/openwrt
 ```

@@ -252,7 +252,7 @@ parted
 # directly (mkdisk.sh); the x86 target's default grub2-bios-setup only
 # served GRUB
 -grub2-bios-setup
-# Upgrade (README "Disk layout", files/lib/upgrade/platform.sh): sfdisk sets
+# Upgrade (README "Disk layout", files-boot/lib/upgrade/platform.sh): sfdisk sets
 # the new build's partition GUIDs; efibootmgr keeps the boot entry through
 # efivarfs, mounted by /etc/init.d/efivarfs once kmod-fs-efivarfs has loaded
 sfdisk

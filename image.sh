@@ -66,6 +66,7 @@ PACKAGES="$(sed 's/#.*//' "$PKG_FILE" | xargs) block-mount kmod-fs-f2fs kmod-fs-
 STAGE=$WORK/files/$NAME IDS=$WORK/ids-$NAME.sh
 rm -rf "$STAGE"; mkdir -p "$STAGE/etc/config"
 for d in ${FILES_DIRS[@]+"${FILES_DIRS[@]}"}; do cp -R "$d"/. "$STAGE"/; done
+rm -f "$STAGE/README.md"   # the -F dirs' notes stay out of the image
 printf 'SW_%s=%s\n' KERNEL_GUID "$(newid)" ROOTFS_GUID "$(newid)" DATA_GUID "$(newid)" DATA_FSUUID "$(newid)" > "$IDS"
 . "$IDS"
 cat > "$STAGE/etc/config/fstab" <<EOF

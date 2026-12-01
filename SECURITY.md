@@ -1,7 +1,7 @@
 # Security
 
 
-## Console and boot (`files/`, `diffconfig`)
+## Console and boot (`files-boot/`, `diffconfig`)
 
 ### No console on the screen
 
@@ -28,7 +28,7 @@ v25.12.6 tree: the backport applies, `kmod-drm`, `kmod-drm-kms-helper`,
 is, and the merged kernel config has the three symbols off (the kernel
 itself not built there).
 
-`files/etc/inittab` (shipped in the image; procd reads it before any boot
+`files-boot/etc/inittab` (shipped in the image; procd reads it before any boot
 script runs) has only `/bin/login` (always asks for the password) on
 `ttyS0`/`hvc0`. sysupgrade keeps `/etc/inittab`: a box first installed
 from an older image keeps its old lines. A leftover `tty1` line is harmless
@@ -53,7 +53,7 @@ The desktops (`/etc/init.d/desktop`, desktop0, Ctrl+Alt+0…6):
   every boot (and `failsafe=true` on the command line would do the same);
   with this set, preinit ignores both. Recovery is then by reflashing, not
   failsafe. OpenWrt's preinit still waits 4 s for a debug-level key with
-  failsafe off; `files/lib/preinit/30_failsafe_wait` replaces it with no
+  failsafe off; `files-boot/lib/preinit/30_failsafe_wait` replaces it with no
   wait (remove the file if failsafe is turned back on).
 - No GRUB, no editable command line: the firmware starts the UKI on the
   ESP,

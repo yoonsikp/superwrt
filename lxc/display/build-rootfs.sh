@@ -5,7 +5,7 @@
 #   sudo lxc/display/build-rootfs.sh OUTDIR
 #
 # Result: OUTDIR/usr/share/lxc-system/desktop0/rootfs/, an overlay for image.sh:
-#   image.sh -F files -F files-desktop -F OUTDIR ... ~/openwrt
+#   image.sh -F files-boot -F files-desktop -F OUTDIR ... ~/openwrt
 # The container runs it read-only from /rom/usr/share/lxc-system/desktop0/rootfs.
 #
 # Needs root (it runs Alpine's apk in a chroot) and an x86_64 build host,
@@ -233,4 +233,4 @@ if [ -n "${SUDO_UID:-}" ]; then
 fi
 
 log "done: $ROOT ($(du -sh "$ROOT" | cut -f1))"
-echo "    image.sh -F <repo>/files -F <repo>/files-desktop -F $OUT -r 1024 ... <openwrt-dir>"
+echo "    image.sh -F <repo>/files-boot -F <repo>/files-desktop -F $OUT ... <openwrt-dir>"
