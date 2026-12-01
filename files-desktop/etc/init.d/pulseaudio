@@ -12,6 +12,9 @@ USE_PROCD=1
 #   plugged in later are added with pactl (/etc/hotplug.d/sound/50-pulseaudio)
 # - /run/pulse-share (pulse, 0755): the one socket's folder, shared with
 #   desktop1 (/etc/pulse/system.pa)
+# - /etc/machine-id, made once (kept across sysupgrade, keep.d/desktop):
+#   PulseAudio names its state files after it, else after the hostname (a
+#   new hostname would start with default volumes)
 # An 'apk upgrade' of pulseaudio-daemon keeps this file (it differs from the
 # package's, and apk protects changed files under /etc) and writes the
 # package's version as pulseaudio.apk-new; same for /etc/pulse/system.pa.
@@ -19,6 +22,7 @@ USE_PROCD=1
 PROG=/usr/bin/pulseaudio
 
 start_service() {
+	[ -s /etc/machine-id ] || tr -d - < /proc/sys/kernel/random/uuid > /etc/machine-id
 	[ -d /var/run/pulse ] || {
 		mkdir -m 0755 -p /var/run/pulse
 		chmod 0750 /var/run/pulse
