@@ -27,8 +27,14 @@ git libncurses-dev libssl-dev python3-setuptools rsync swig unzip zlib1g-dev fil
 gdisk dosfstools mtools f2fs-tools cryptsetup-bin systemd-ukify systemd-boot-efi
 
 git clone https://github.com/yoonsikp/superwrt/ && cd superwrt
+
+# Download OpenWrt and compile
 ./build.sh  ./openwrt/
+
+# Generate trusted compositor rootfs (desktop0)
 sudo lxc/display/build-rootfs.sh ./desktop0-out
+
+# Create final image with specified packages
 ./image.sh -F ./files-boot -F ./files-desktop -F ./desktop0-out -f ./firstboot/ec25.sh ./openwrt
 ```
 
