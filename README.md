@@ -1,7 +1,7 @@
 # superwrt
 
 Custom OpenWrt x86/64 build: Secure Boot, UKI, Lockdown Kernel, Verified Root with dm-verity, 
-Wayland compositor with shared security-tagged sockets, Intel/AMD GPU support, ZFS support, hotplug PulseAudio
+Wayland compositor with shared security-tagged sockets, Intel/AMD GPU support, ZFS support, PulseAudio hotplug
 
 ```
 build.sh      - prepare an OpenWrt tree and build it
