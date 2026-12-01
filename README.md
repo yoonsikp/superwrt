@@ -15,7 +15,7 @@ feed/         - local package feed (hid-multitouch-custom, openzfs)
 files/        - files added/overwritten after build (e.g. inittab, pulseaudio, LXC configs)
 firstboot/    - sample first-boot (uci-defaults) scripts
 patches/      - kernel patches (backport disable `kmod-fb`, kernel module signing)
-lxc/           - secure compositor and desktop patches
+lxc/          - secure compositor and desktop patches
 ```
 
 ## Disk layout
