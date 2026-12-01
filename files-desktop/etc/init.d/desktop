@@ -83,9 +83,7 @@ start() {
 		chown 65000:65000 "/run/desktop/$n/wayland"
 		chown 65001:65001 "/run/desktop/$n/pulse"
 	done
-	mkdir -p /run/desktop/login
-	chmod 755 /run/desktop/login
-	/etc/init.d/login_sock start
+	/etc/init.d/login_sock start            # makes /run/desktop/login
 
 	mkdir -p "$LXCPATH/desktop0"
 	# from /rom: the image's verified copy, which the overlay can't hide
