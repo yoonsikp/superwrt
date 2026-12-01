@@ -82,7 +82,7 @@ TAG=v25.12.7 ./build.sh ...              # use a different tag or branch
    error is the last thing on screen.
 
 ## Sway Compositor (Alpine 3.23)
-Runs the Sway compositor, with security-tagged Wayland sockets, displayed on their respective desktop\[1-6\] workspaces. desktop0 (SYSTEM) is the trusted workspace. Disable insecure inputs (USB mouse, keyboard, etc.) with `/etc/config/desktop --> all_inputs=0`.
+Runs the Sway compositor, with security-tagged Wayland sockets, displayed on their respective desktop\[1-6\] workspaces. desktop0 (SYSTEM) is the trusted workspace. Disable insecure inputs (USB mouse, keyboard, etc.) with `/etc/config/desktop --> all_input 0`.
 ```
 lxc/display/build-rootfs.sh ~/desktop0-out
 ```
