@@ -79,6 +79,6 @@ platform_do_upgrade() {
 	sync
 
 	# boot entry for the new p1 GUID (or by hand once booted: README "Boot entry")
-	efi_ensure_bootentry 1 || v "Can't set the boot entry (efibootmgr): the firmware will use its own"
+	efi_ensure_bootentry 1 || v "Can't set the boot entry (efibootmgr)"
 	return 0
 }
