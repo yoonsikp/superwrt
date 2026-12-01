@@ -114,7 +114,7 @@ device is ignored, so nothing plugged in or injected can type into the
 compositor. To use all input devices, on the host:
 
 ```sh
-uci set desktop.display.all_input=1
+uci set desktop.desktop0.all_input=1
 uci commit desktop
 /etc/init.d/desktop restart
 ```
