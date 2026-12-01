@@ -19,7 +19,7 @@ patches/      - kernel patches (backport disable `kmod-fb`, kernel module signin
 lxc/          - secure compositor, desktop patches, and container builder
 ```
 
-## Disk layout
+## Disk Layout
 
 ```
 disk (GPT)
