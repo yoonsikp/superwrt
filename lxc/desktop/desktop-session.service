@@ -17,7 +17,7 @@
 #   lxc.mount.entry = /run/display/desktopN mnt/wayland none bind,create=dir 0 0
 # (an unprivileged desktop: /run/lxc-slots/desktopN/slot, lxc/compositor.md)
 # and the host's PulseAudio socket folder (lxc/audio.md):
-#   lxc.mount.entry = /var/run/pulse-share mnt/pulse none bind,create=dir 0 0
+#   lxc.mount.entry = /run/pulse-share mnt/pulse none bind,create=dir 0 0
 # with the desktop's own sound server masked, as USER:
 #   systemctl --user mask pulseaudio.service pulseaudio.socket pipewire.service pipewire.socket pipewire-pulse.service pipewire-pulse.socket wireplumber.service
 

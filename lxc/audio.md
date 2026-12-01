@@ -8,9 +8,9 @@ directly, through its one socket.
 | File | What |
 |---|---|
 | `packages.txt` | `pulseaudio-daemon`, `pulseaudio-profiles` (mixer paths: hardware volume), `pulseaudio-tools` (`pactl`) |
-| `files/etc/init.d/pulseaudio` | the package's script with `START=90` (before `desktop`, S99, so the socket's folder exists when desktop1 mounts it), module loading allowed (for hotplug), creates `/var/run/pulse-share` (pulse, 0755) |
-| `files/etc/pulse/system.pa` | replaces the package's: cards 0-31 with `module-alsa-card` (hardware volume, missing numbers skipped) instead of `module-detect` (software volume only); its one socket `/var/run/pulse-share/native` with `auth-anonymous=1` (not in `/var/run/pulse`: PulseAudio manages that folder and makes it root-only, so desktop1's users can't get through); switch-on-port-available, switch-on-connect |
-| `files/etc/pulse/client.conf` | host tools (`pactl`, ...) use that socket: `default-server = unix:/var/run/pulse-share/native` |
+| `files/etc/init.d/pulseaudio` | the package's script with `START=90` (before `desktop`, S99, so the socket's folder exists when desktop1 mounts it), module loading allowed (for hotplug), creates `/run/pulse-share` (pulse, 0755) |
+| `files/etc/pulse/system.pa` | replaces the package's: cards 0-31 with `module-alsa-card` (hardware volume, missing numbers skipped) instead of `module-detect` (software volume only); its one socket `/run/pulse-share/native` with `auth-anonymous=1` (not in `/var/run/pulse`: PulseAudio manages that folder and makes it root-only, so desktop1's users can't get through); switch-on-port-available, switch-on-connect |
+| `files/etc/pulse/client.conf` | host tools (`pactl`, ...) use that socket: `default-server = unix:/run/pulse-share/native` |
 | `files/etc/hotplug.d/sound/50-pulseaudio` | a card's control device `snd/controlC<N>` added: its nodes to root:pulse, then `pactl load-module module-alsa-card device_id=N`; removed: `pactl unload-module` of that card's module |
 
 **`apk upgrade` of `pulseaudio-daemon`** keeps our `/etc/init.d/pulseaudio`,
@@ -30,7 +30,7 @@ so it never runs.
 desktop1 (`/srv/lxc/desktop1/config`): remove its `/dev/snd` lines, add
 
 ```
-lxc.mount.entry = /var/run/pulse-share mnt/pulse none bind,create=dir 0 0
+lxc.mount.entry = /run/pulse-share mnt/pulse none bind,create=dir 0 0
 ```
 
 Inside desktop1: `PULSE_SERVER=unix:/mnt/pulse/native` for the session
@@ -39,7 +39,7 @@ Inside desktop1: `PULSE_SERVER=unix:/mnt/pulse/native` for the session
 `systemctl --user mask pulseaudio.service pulseaudio.socket`.
 
 Tested in an OpenWrt 25.12.6 chroot (no card, no procd): `start_service`
-gives the command without `--disallow-module-loading`; `/var/run/pulse-share`
+gives the command without `--disallow-module-loading`; `/run/pulse-share`
 0755 and the socket 0777 after PulseAudio started; uid 1000 through a bind mount of the folder connects and plays; root
 `pactl load-module` works; the hotplug script sends
 `load-module module-alsa-card device_id=N` for `add snd/controlC<N>`.

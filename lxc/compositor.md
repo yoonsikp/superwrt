@@ -285,7 +285,7 @@ lxc.cgroup2.devices.allow = c 136:* rwm
 lxc.cgroup2.devices.allow = c 226:128 rwm
 lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0
 # Sound: the host's PulseAudio socket folder (lxc/audio.md)
-lxc.mount.entry = /var/run/pulse-share mnt/pulse none bind,create=dir 0 0
+lxc.mount.entry = /run/pulse-share mnt/pulse none bind,create=dir 0 0
 ```
 
 and start it (`lxc-start -n desktop2`, the first time: `lxc-attach`
