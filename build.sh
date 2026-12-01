@@ -1,6 +1,6 @@
 #!/bin/sh
 # superwrt OpenWrt build (README "Build"): the pinned release + patches/ + feed/ + kernel-config + diffconfig
-# Usage: ./build2.sh [-u] [openwrt-dir]; -u updates the official feeds; another release: TAG=v25.12.7 ./build2.sh
+# Usage: ./build.sh [-u] [openwrt-dir]; -u updates the official feeds; another release: TAG=v25.12.7 ./build.sh
 set -eu
 trap 'exit 130' INT TERM   # Ctrl+C stops the script, not just the current make
 UPDATE=0; [ "${1:-}" = -u ] && { UPDATE=1; shift; }
@@ -22,5 +22,6 @@ done
 mkdir -p env   # extra kernel symbols, merged after OpenWrt's; copied only when changed (no kernel reconfigure)
 cmp -s "$HERE/kernel-config" env/kernel-config || cp "$HERE/kernel-config" env/kernel-config
 cp "$HERE/diffconfig" .config && make defconfig
-make download -j"$(getconf _NPROCESSORS_ONLN)" && make -j"$(getconf _NPROCESSORS_ONLN)" IGNORE_ERRORS=m
+make download -j"$(getconf _NPROCESSORS_ONLN)"
+make -j"$(getconf _NPROCESSORS_ONLN)" IGNORE_ERRORS=m || make -j1 V=s IGNORE_ERRORS=m   # failed: again, one job, to show the error
 echo "images: $TREE/bin/targets/x86/64/"

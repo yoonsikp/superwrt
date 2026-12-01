@@ -75,4 +75,6 @@ TAG=v25.12.7 ./build.sh ...              # use a different tag or branch
 4. **Kernel config** `kernel-config` → `env/kernel-config` (to override OpenWrt kernel config options).
 5. **Config** `diffconfig` → `.config` → `make defconfig` (creates the full build config).
 6. **Build.** make download (fast when everything is there), then `make -j<cores> IGNORE_ERRORS=m`,
-   a failing =m package is skipped, like the official builders.
+   a failing =m package is skipped, like the official builders. If the build
+   still fails, it runs again as `make -j1 V=s` (one job, full output), so the
+   error is the last thing on screen.
