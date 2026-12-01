@@ -12,7 +12,6 @@ sw_read_image() {
 	get_image_dd "$1" of=/tmp/image.bs count=63 bs=512b
 	backup_lba_addr="$(hexdump -s 544 -n 4 -e '1/4 "%u"' /tmp/image.bs)"
 	[ -n "$backup_lba_addr" ] || { v "No Backup GPT Header in the image"; return 1; }
-	[ -n "$guid" ] || { v "No GUID for p$n in the image"; return 1; }
 	dd if=/dev/null of=/tmp/image.bs bs=512 seek=$(($backup_lba_addr + 1)) 2>/dev/null
 	get_partitions /tmp/image.bs image
 }
