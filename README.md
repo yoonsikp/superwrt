@@ -33,13 +33,6 @@ disk (GPT)
 / = overlayfs: /rom (verified) + /overlay 
 ```
 
-- **IDs per build**: every `image.sh` run makes new GUIDs for the three
-  partitions and a new filesystem UUID for the overlay. The UKI finds its
-  rootfs by GUID (`dm-mod.create`); preinit, extroot and sysupgrade use the
-  disk under `/dev/dm-0` (p1 and p3 by number, so a clone's can't be taken).
-  sysupgrade puts the new build's GUIDs on p1-p3 before writing them
-  (`sfdisk`), so a disk cloned from an older build doesn't collide with the
-  running one.
 - **UEFI Boot entry**: `openwrt-uki`, pointing at p1 by its GUID.
   Some firmwares pass their own command line to the kernel, causing initial boot to hang.
   This can be bypassed with "Boot from EFI file". Install the UEFI boot entry after a `dd` install with:
@@ -58,6 +51,12 @@ disk (GPT)
 - **UKI**: with Secure Boot, the firmware checks the signature of the
   file, but not the command line it passes. The command line carries
   the root hash, which must be inside the signed file, thus a UKI is used
+- **IDs per build**: every `image.sh` run makes new GUIDs for the three
+  partitions and a new filesystem UUID for the overlay. The UKI finds its
+  rootfs by GUID (`dm-mod.create`); preinit, extroot and sysupgrade then use
+  the relative disk under `/dev/dm-0` (prevents issues with cloned GUIDs).
+  sysupgrade puts the new build's GUIDs on p1-p3 before writing them
+  (`sfdisk`), which further prevents collisions.
 
 Other disks (e.g. one mounted on `/srv` for LXC containers) are yours.
 desktop0's root filesystem is part of the erofs
