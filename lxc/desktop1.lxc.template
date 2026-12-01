@@ -12,7 +12,7 @@ lxc.net.0.flags = up
 
 # Its slot, through the entry point /etc/init.d/desktop makes: wayland/wayland-0
 # (desktop0's tagged socket) and pulse/native (sound, no recording)
-lxc.mount.entry = /run/lxc-slots/desktop1/slot mnt/slot none bind,create=dir 0 0
+lxc.mount.entry = /run/desktop-lxc/1/share mnt/slot none bind,create=dir 0 0
 
 # Devices: once there's a cgroup2 rule, everything not listed is refused (the download
 # template's common.conf only has cgroup v1 keys): null, zero, full, random, urandom,
