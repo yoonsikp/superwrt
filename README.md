@@ -123,6 +123,16 @@ lxc.mount.entry = /run/pulse-open mnt/pulse none bind,create=dir 0 0
 PULSE_SERVER=unix:/mnt/pulse/native
 ```
 ## Bootable Image
+
+## image.sh
+
+```sh
+./image.sh [options] <openwrt-dir>
+./image.sh -n lab -f firstboot/example.sh ~/openwrt
+./image.sh -k ~/sb-keys -F files -F ~/desktop0-out ~/openwrt   # with desktop0
+```
+Output: `*-superwrt-efi.img.gz` (README "Disk layout"). 
+
 ```
 Usage: ./image.sh [options] <openwrt-dir>
   -p FILE    package list (default: packages.txt next to this script)
@@ -141,7 +151,7 @@ Usage: ./image.sh [options] <openwrt-dir>
              archive is newer than the extracted copy, e.g. after a rebuild)
 
 ```
-
+Example
 ```
 PATH=$PATH:/usr/sbin:/sbin SW_EFI_STUB=$(find ~/x86-stub -name linuxx64.efi.stub) ./image.sh -n test7  \
 -F ./files -F ./files-desktop -F ~/desktop0-out  -f ./firstboot/ec25.sh -p ./packages.txt -s splash.bmp  ~/openwrt
