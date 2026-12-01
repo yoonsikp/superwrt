@@ -22,8 +22,8 @@ lxc/          - secure compositor and desktop patches
 ```
 disk (GPT)
 ├── p1  kernel   64 MiB ESP (FAT): \EFI\BOOT\BOOTX64.EFI = UKI: kernel +
-│                command line (verity table with the root hash), settings
-                 backup during a sysupgrade
+│                command line (verity table with the root hash), stores
+                 sysupgrade.tar.gz during an upgrade
 ├── p2  rootfs   image.sh -r (default 192 MiB): the erofs (lz4hc), verified
 │                by dm-verity (/ is /dev/dm-0), its hash tree right after it
 └── p3  data     image.sh -d (default 128 MiB): f2fs, /overlay,
