@@ -22,9 +22,10 @@ lxc/          - secure compositor, desktop patches, and container builder
 
 ## Quick Build
 ```
+sudo apt install build-essential clang flex bison g++ gawk gcc-multilib g++-multilib gettext git libncurses-dev libssl-dev python3-setuptools rsync swig unzip zlib1g-dev file wget zstd gdisk dosfstools mtools f2fs-tools cryptsetup-bin systemd-ukify systemd-boot-efi
 git clone https://github.com/yoonsikp/superwrt/ && cd superwrt
 ./build.sh  ./openwrt/
-lxc/display/build-rootfs.sh ./desktop0-out
+sudo lxc/display/build-rootfs.sh ./desktop0-out
 ./image.sh -F ./files -F ./files-desktop -F ./desktop0-out -f ./firstboot/ec25.sh ./openwrt
 ```
 
