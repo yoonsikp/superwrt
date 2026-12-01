@@ -96,7 +96,7 @@ lxc/display/build-rootfs.sh ~/desktop0-out
 ```
 Inside the untrusted container, mount:
 ```
-# LXC Bind Mount
+# LXC Bind Mount, replace 2 with the desired slot
 lxc.mount.entry = /run/desktop-lxc/2/share mnt/slot none bind,create=dir 0 0
 
 # Environment
