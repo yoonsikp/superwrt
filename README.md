@@ -64,6 +64,7 @@ disk (GPT)
 ## Build OpenWrt
 
 ```
+./build.sh                               # defaults to v25.12.6 and ./openwrt/
 ./build.sh [-u] [openwrt-dir]            # set up the tree, then build everything (default)
 TAG=v25.12.7 ./build.sh ...              # use a different tag or branch
 ```
