@@ -51,8 +51,10 @@ OpenWrt's `/etc/inittab` (read by procd) starts the whole init sequence:
 | S45   | `zfs`             | `zpool import -a -N`, then `zfs mount -a`          |
 | S95   | `done`            | boot finished                                      |
 
-Shutdown goes the other way: `K85zfs` runs `zfs unmount -a` and
-`zpool export -a`, before `umount` (`K90`) unmounts everything else.
+Shutdown goes the other way: `K85zfs` runs `zfs unmount -a`, before
+`umount` (`K90`) unmounts everything else. Pools aren't exported: the next
+import recognizes them by `/etc/hostid`; to move a pool to another machine,
+`zpool export` it by hand first.
 
 You don't edit `inittab` for ZFS; the init script is enabled with:
 

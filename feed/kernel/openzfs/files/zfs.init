@@ -17,5 +17,4 @@ start() {
 
 stop() {
 	zfs unmount -a 2>&1 | logger -t zfs
-	zpool export -a 2>&1 | logger -t zfs
 }
