@@ -79,7 +79,7 @@ platform_do_upgrade() {
 	rm -f /tmp/image.bs /tmp/partmap.*
 	sync
 
-	# boot entry for the new p1 GUID (superwrt-boot retries at the next boot)
+	# boot entry for the new p1 GUID (or by hand once booted: README "Boot entry")
 	efi_ensure_bootentry 1 || v "Can't set the boot entry (efibootmgr): the firmware will use its own"
 	return 0
 }

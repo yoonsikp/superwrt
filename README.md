@@ -51,9 +51,12 @@ sysupgrade keeps listed files)
   running one.
 - **Boot entry** (UEFI variable, `efibootmgr`): `openwrt-uki`, pointing at p1
   by its GUID (new with every build). sysupgrade remakes it for the new p1
-  in the same place in `BootOrder`; `/etc/init.d/superwrt-boot` checks it at
-  the end of every boot and, if it's missing (new disk, cleared NVRAM), makes
-  it first in `BootOrder`. It
+  in the same place in `BootOrder`, or makes it first if it's missing. After
+  a `dd` install there's none yet: the firmware starts the UKI from its
+  removable path (`\EFI\BOOT\BOOTX64.EFI`). To add it right away (or after
+  cleared NVRAM), run once on the box:
+  `. /lib/upgrade/dm-verity-helper.sh && export_verity_bootdevice && efi_ensure_bootentry 1 && efibootmgr`.
+  It
   passes no command line: with Secure Boot off, the UKI's stub uses a
   command line the firmware passes instead of its own, and some firmwares
   pass one with their own disk or stick entries (seen on an HP; there,
@@ -79,8 +82,8 @@ desktop0's root filesystem is part of the erofs
 
 Files: `mkdisk.sh` (the image), `files/lib/upgrade/platform.sh`
 (sysupgrade, replaces OpenWrt's x86 one), `files/lib/upgrade/dm-verity-helper.sh`
-(helpers), `files/lib/preinit/79_move_config` (settings backup from the
-ESP), `files/etc/init.d/superwrt-boot` (the boot entry).
+(helpers, the boot entry), `files/lib/preinit/79_move_config` (settings
+backup from the ESP).
 On the box: `sfdisk`, `efibootmgr`, and efivarfs (`kmod-fs-efivarfs`,
 mounted by `files/etc/init.d/efivarfs` once the modules have loaded).
 Built into the kernel (`kernel-config`): device-mapper, dm-verity, dm-init,
