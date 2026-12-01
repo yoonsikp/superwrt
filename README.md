@@ -180,6 +180,12 @@ release as the host's `ukify`, and point `SW_EFI_STUB` at it:
 dpkg --add-architecture amd64 && apt update    # once, so apt knows amd64 packages
 apt download systemd-boot-efi:amd64            # or fetch the .deb from packages.debian.org
 dpkg-deb -x systemd-boot-efi_*_amd64.deb ~/x86-stub
-SW_EFI_STUB=$(find ~/x86-stub -name linuxx64.efi.stub) ./image.sh -k ~/sb-keys -F files -F ~/desktop0-out ~/openwrt
+SW_EFI_STUB=$(find ~/x86-stub -name linuxx64.efi.stub) ./image.sh -k ~/sb-keys -F files-boot -F ~/desktop0-out ~/openwrt
 ```
 
+
+`lxc/display/build-rootfs.sh` runs x86-64 Alpine in a chroot, so it also needs qemu-user with binfmt:
+
+```sh
+sudo apt install qemu-user-static binfmt-support
+```
