@@ -40,14 +40,16 @@ disk (GPT)
   sysupgrade puts the new build's GUIDs on p1-p3 before writing them
   (`sfdisk`), so a disk cloned from an older build doesn't collide with the
   running one.
-- **UEFI Boot entry**: `openwrt-uki`, pointing at p1 by its GUID (new with every build).
-  sysupgrade updates it or creates one if it's not present. For a fresh `dd` install, run:
+- **UEFI Boot entry**: `openwrt-uki`, pointing at p1 by its GUID.
+  Some firmwares pass their own command line to the kernel, causing initial boot to hang.
+  This can be bypassed with "Boot from EFI file". Install the UEFI boot entry after a `dd` install with:
   ```
   . /lib/upgrade/dm-verity-helper.sh
   export_verity_bootdevice
   efi_ensure_bootentry 1
   ```
-  Some firmwares pass their own, which requires the first boot to "Boot from EFI file".
+  You only have to do this once, sysupgrade will update it or create one if it's not present.
+  
 - **dm-verity**: the kernel sets up the verified root itself (`dm-init`, no
   initramfs). Every read of `/rom` is checked against the root hash in the
   UKI's command line; a changed block gives a read error. The hash tree is
