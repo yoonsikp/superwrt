@@ -1,12 +1,13 @@
 # desktop0: the trusted compositor (sway + seatd, see lxc/compositor.md).
-# /etc/init.d/desktop starts it with this file, as /rom/usr/share/desktop0/config
-# (lxc-start -f; no copy or link in the LXC directory). Like the root
-# filesystem it's part of the image and used straight from /rom (the
-# read-only, verified erofs): neither the overlay nor root can change it. Settings meant to be changed live in
+# Its own LXC directory is /rom/usr/share/lxc-system (lxc-start -P, from
+# /etc/init.d/desktop), apart from the desktops'. Like the root filesystem
+# next to it, this file is part of the image and used straight from /rom
+# (the read-only, verified erofs): neither the overlay nor root can change it.
+# By hand: lxc-attach -P /rom/usr/share/lxc-system -n desktop0 Settings meant to be changed live in
 # /etc/sway/config and /etc/config/desktop.
 
 lxc.uts.name = desktop0
-lxc.rootfs.path = dir:/rom/usr/share/desktop0/rootfs
+lxc.rootfs.path = dir:/rom/usr/share/lxc-system/desktop0/rootfs
 lxc.rootfs.options = ro
 lxc.init.cmd = /sbin/tini -s -- /usr/local/sbin/display-init
 
@@ -34,7 +35,7 @@ lxc.cap.keep = chown kill setuid setgid
 # cgroup has no real-time budget and the kernel refuses it (silently). The
 # kernel keeps 5% of CPU time for everything else (sched_rt_runtime_us).
 # Check (on the host; desktops may run a sway too):
-#   lxc-attach -n desktop0 -- sh -c 'awk "{print \$41}" /proc/$(pidof sway)/stat'   (2 = RR)
+#   lxc-attach -P /rom/usr/share/lxc-system -n desktop0 -- sh -c 'awk "{print \$41}" /proc/$(pidof sway)/stat'   (2 = RR)
 lxc.prlimit.rtprio = 1
 
 # Block system calls that are unsafe in privileged containers (loading

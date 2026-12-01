@@ -13,7 +13,7 @@ Video/Wayland only (audio is separate).
 | Ctrl+Alt+1 … 6 | `desktop1` … `desktop6`, fullscreen |
 
 ```
-OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  rootfs /rom/usr/share/desktop0/rootfs (read-only)
+OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  /rom/usr/share/lxc-system/desktop0 (read-only)
   no VTs (no console on the screen)   │    seatd + sway + secctx; card0, renderD128, /dev/input
   login_sock: /bin/login on           │    slots' wayland/ + pulse/, login/ (each mounted)
   /run/desktop/login/login.sock       │
@@ -44,7 +44,7 @@ OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  rootfs /rom/usr/s
    ./image.sh -F files -F files-desktop -F ~/desktop0-out -p packages.txt ~/openwrt
    ```
 
-   It ends up in the main squashfs at `/usr/share/desktop0/rootfs`;
+   It ends up in the main squashfs at `/usr/share/lxc-system/desktop0/rootfs`;
    desktop0 runs it from `/rom/...`, which nothing can write to. A
    sysupgrade updates it with the rest of the system.
 
@@ -58,9 +58,10 @@ OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  rootfs /rom/usr/s
 
 `/etc/init.d/desktop start`: creates `/run/desktop` (root only, 0700) with
 the slots `1…6` (each with `wayland/` and `pulse/`) and `login/` in it, starts the login bridge,
-starts desktop0 with its config straight from the image (`lxc-start -f
-/rom/usr/share/desktop0/config`, the verified copy; nothing in the LXC
-directory, so `lxc-ls` only lists desktop0 while it runs), waits for its
+starts desktop0 from its own LXC directory in the image (`lxc-start -P
+/rom/usr/share/lxc-system -n desktop0`: config and rootfs read-only and
+verified, independent of `lxc.conf`; by hand too, e.g. `lxc-attach -P
+/rom/usr/share/lxc-system -n desktop0`), waits for its
 sockets, then starts every `desktop1`…`desktop6` that exists in the LXC
 directory (lxcpath from `/etc/lxc/lxc.conf`, default `/srv/lxc`; a separate
 disk on `/srv` is fine). `stop`
@@ -80,7 +81,7 @@ does the reverse.
 | `lxc/display/secctx.c` | creates a tagged socket (see below) |
 | `lxc/udev-seat.sh` | fake udev database (built-in devices only, or all with `-a`), copied into desktop0 |
 | `files-desktop/etc/config/desktop` | host settings: `all_input` (below) |
-| `files-desktop/usr/share/desktop0/config` | desktop0's LXC config, used from `/rom` (read-only, verified) |
+| `files-desktop/usr/share/lxc-system/desktop0/config` | desktop0's LXC config, used from `/rom` (read-only, verified) |
 | `lxc/desktop/desktop-session.service` | for desktop1…6: their session (nested sway) as a systemd user service |
 | `lxc/desktop/sunshine/` | Sunshine in a desktop: libvirtualhid patch for Wayland keyboard/mouse input, build instructions |
 | `files-desktop/etc/sway/config` | **local sway settings** (outputs, keyboard layout), edited on the host |

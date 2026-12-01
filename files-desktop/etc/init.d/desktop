@@ -8,10 +8,9 @@ STOP=10                               # stop early on shutdown
 # fstab mounts such as /srv, and the network are up):
 #   1. /run/desktop/1..6 (the slots) and the Ctrl+Alt+0 login
 #      bridge (/etc/init.d/login_sock)
-#   2. desktop0, the trusted compositor, started with its config straight
-#      from the image (lxc-start -f /rom/usr/share/desktop0/config: the
-#      verified copy, which the overlay can't hide; nothing in the LXC
-#      directory)
+#   2. desktop0, the trusted compositor, from its own read-only LXC
+#      directory in the image ($SYSPATH below), not the LXC directory of
+#      the desktops
 #   3. kernel module loading switched off (until reboot), then every
 #      desktop1..desktop6 that exists, once desktop0's sockets are up
 #      (each gets its slot through /run/desktop-lxc, see below)
@@ -24,8 +23,11 @@ SLOTS="1 2 3 4 5 6"
 LXCPATH=$(sed -n 's/^[[:space:]]*lxc\.lxcpath[[:space:]]*=[[:space:]]*//p' \
 	/etc/lxc/lxc.conf 2>/dev/null)
 LXCPATH=${LXCPATH:-/srv/lxc}
+# desktop0's own LXC directory, read-only in the image (verified; the overlay
+# can't hide it): /rom/usr/share/lxc-system/desktop0/{config,rootfs}
+SYSPATH=/rom/usr/share/lxc-system
 
-running() { lxc-ls --running -1 | grep -qx "$1"; }
+running() { lxc-ls -P "${2:-$LXCPATH}" --running -1 | grep -qx "$1"; }  # running NAME [LXCPATH]
 exists() { [ -f "$LXCPATH/$1/config" ]; }
 
 # Every desktop gets a private entry point: /run/desktop-lxc/N, owned
@@ -92,9 +94,8 @@ start() {
 	# display-init, which runs udev-seat.sh with -a then
 	all_input=$(uci -q get desktop.desktop0.all_input)
 	[ "$all_input" = 1 ] || all_input=0
-	if ! running desktop0 &&
-	   ! lxc-start -n desktop0 -f /rom/usr/share/desktop0/config \
-		-s "lxc.environment=UDEV_SEAT_ALL=$all_input"; then
+	if ! running desktop0 "$SYSPATH" &&
+	   ! lxc-start -P "$SYSPATH" -n desktop0 -s "lxc.environment=UDEV_SEAT_ALL=$all_input"; then
 		logger -t desktop "desktop0 (compositor) failed to start"
 		return 1
 	fi
@@ -128,6 +129,6 @@ stop() {
 	done
 	wait
 	for n in $SLOTS; do entry_point_down "$n"; done
-	running desktop0 && lxc-stop -n desktop0 -t 2
+	running desktop0 "$SYSPATH" && lxc-stop -P "$SYSPATH" -n desktop0 -t 2
 	/etc/init.d/login_sock stop
 }

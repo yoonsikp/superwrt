@@ -27,8 +27,9 @@
 ## Display (`lxc/compositor.md`)
 
 - [x] desktop0's LXC config read-only and verified:
-      `/usr/share/desktop0/config`, started from `/rom` (`lxc-start -f`;
-      the overlay can't hide it there). Still in the overlay and so
+      `/usr/share/lxc-system/desktop0/config`, started from `/rom`
+      (`lxc-start -P /rom/usr/share/lxc-system`; the overlay can't hide it
+      there). Still in the overlay and so
       replaceable: `/etc/init.d/desktop`, which starts it.
 - [ ] First boot with desktop0 on real hardware: read-only rootfs from
       `/rom`, mounts, device rules, seatd/sway on the GPU, input via
@@ -44,10 +45,10 @@
       under load): done in the repo, not yet checked on the box. Kernel
       without RT group scheduling (`diffconfig`; OpenWrt's default gave
       every container cgroup a real-time budget of 0), and
-      `lxc.prlimit.rtprio = 1` in desktop0's config (`/usr/share/desktop0/config`) instead of `sys_nice` and
+      `lxc.prlimit.rtprio = 1` in desktop0's config (`/usr/share/lxc-system/desktop0/config`) instead of `sys_nice` and
       sway's file capability. Check after a full `build.sh` rebuild with the
       command in desktop0's config (2 = SCHED_RR).
-  - [ ] Check: `lxc-attach -n desktop0 -- sh -c 'awk "{print \$41}"
+  - [ ] Check: `lxc-attach -P /rom/usr/share/lxc-system -n desktop0 -- sh -c 'awk "{print \$41}"
         /proc/$(pidof sway)/stat'` prints 2 (RR).
 - [ ] `firstboot/ec25.sh`'s rc.local: `chmod 666 /dev/net/tun` and
       `/dev/dri/renderD128` open both to every host user; the desktops get

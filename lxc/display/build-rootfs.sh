@@ -4,9 +4,9 @@
 #
 #   sudo lxc/display/build-rootfs.sh OUTDIR
 #
-# Result: OUTDIR/usr/share/desktop0/rootfs/, an overlay for image.sh:
+# Result: OUTDIR/usr/share/lxc-system/desktop0/rootfs/, an overlay for image.sh:
 #   image.sh -F files -F files-desktop -F OUTDIR -r 1024 ... ~/openwrt
-# The container runs it read-only from /rom/usr/share/desktop0/rootfs.
+# The container runs it read-only from /rom/usr/share/lxc-system/desktop0/rootfs.
 #
 # Needs root (it runs Alpine's apk in a chroot) and an x86_64 build host,
 # or qemu-user with binfmt for x86_64 on other hosts (e.g. aarch64:
@@ -52,7 +52,7 @@ log() { echo "==> $*"; }
 [ $# -eq 1 ] || die "usage: $0 OUTDIR"
 [ "$(id -u)" = 0 ] || die "must run as root (chroot)"
 OUT=$(mkdir -p "$1" && cd "$1" && pwd)
-ROOT=$OUT/usr/share/desktop0/rootfs
+ROOT=$OUT/usr/share/lxc-system/desktop0/rootfs
 [ ! -e "$ROOT" ] || die "$ROOT exists; remove it first"
 
 if [ "$(uname -m)" != "$ARCH" ] && [ ! -e /proc/sys/fs/binfmt_misc/qemu-x86_64 ]; then
