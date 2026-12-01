@@ -38,7 +38,7 @@ OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  rootfs /rom/usr/s
    `/etc/superwrt-desktop0.packages` inside lists every package version.
 
 2. **Put it in the image** together with the host overlay. The default
-   rootfs size (image.sh `-r`, 256 MiB) has room for it:
+   rootfs size (image.sh `-r`, 192 MiB) has room for it:
 
    ```sh
    ./image.sh -F files -F ~/desktop0-out -p packages.txt ~/openwrt

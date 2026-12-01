@@ -32,7 +32,7 @@ disk (GPT)
 │                command line (verity table with the root hash), signed for
 │                Secure Boot with image.sh -k; the settings backup on the
 │                way through an upgrade
-├── p2  rootfs   image.sh -r (default 256 MiB): the erofs (lz4hc), verified
+├── p2  rootfs   image.sh -r (default 192 MiB): the erofs (lz4hc), verified
 │                by dm-verity (/ is /dev/dm-0, read-only), its hash tree
 │                right after it
 └── p3  data     image.sh -d (64-128 MiB, default 128): f2fs, /overlay,
@@ -207,7 +207,7 @@ much larger `build_dir/`. Switch it back on to save disk.
 | `-f FILE` | first-boot script → `/etc/uci-defaults/99-<name>`; runs again after every sysupgrade, so make it safe to repeat or once-only with a marker (see `firstboot/example.sh`) |
 | `-F DIR` | extra files to put in the image; repeatable, applied in order (later ones win) |
 | `-n NAME` | variant name: output in `<openwrt-dir>/ib-work/images/NAME/`, name in file names |
-| `-r MB` | rootfs partition size (default 256: room for desktop0 and the AMD GPU firmware; keep it the same across upgrades); also holds the hash tree (~1/128 of the erofs) |
+| `-r MB` | rootfs partition size (default 192: room for desktop0 and the AMD GPU firmware; keep it the same across upgrades); also holds the hash tree (~1/128 of the erofs) |
 | `-k DIR` | sign the UKI for Secure Boot with `DIR/db.key` + `DIR/db.crt` (your db key, enrolled in the box's firmware) |
 | `-s FILE` | boot logo shown by the UKI, centered on black (uncompressed BMP; `splash.bmp`: the OpenWrt logo, 160 × 192 on a 160 × 240 canvas, 48 px black below: 24 px above center) |
 | `-d MB` | overlay partition size, 64-128 (default 128; keep it the same across upgrades). f2fs keeps about a third for itself: 86 MiB usable at 128 |
@@ -352,7 +352,7 @@ everything in `packages.txt`.
 - **Install**: write the image to the disk (`dd`, from another system), or
   `sysupgrade` a box with another layout (the old GRUB one): it
   writes the whole image (asks first). The three partitions take 64 MiB +
-  `-r` + `-d`, 448 MiB with the defaults; the rest of the disk stays free
+  `-r` + `-d`, 384 MiB with the defaults; the rest of the disk stays free
   (partitions you add after p3 survive upgrades).
 - **Upgrade** (`sysupgrade IMAGE`, a new build each time):
   1. checks: the partition sizes match;
