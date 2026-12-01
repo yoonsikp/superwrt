@@ -8,7 +8,11 @@ desktop0's `sec_pulse` (`lxc/display/sec_pulse.c`), one per slot, as user
 answers the lists of other programs (clients, streams, modules) empty, and
 refuses everything else, recording (mic and output monitors) and modules
 included. Its socket is in the slot folder, so a desktop needs no extra
-mount: `/mnt/wayland/pulse/native`. The host's `/run/pulse-share` is
+mount: `/mnt/wayland/pulse/native`. The host makes each slot's `pulse/`
+(65001, 0755); desktop0 mounts it a second time at `/run/audio/desktopN`,
+where `sec_pulse` works, and closes `/run/display` to `audio`
+(`root:display` 0750), so `audio` can't reach the Wayland sockets or the
+login. The host's `/run/pulse-share` is
 `pulse:65001` 0750: desktop0's `audio`, and root, only.
 
 | File | What |

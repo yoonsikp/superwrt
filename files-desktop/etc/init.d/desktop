@@ -76,6 +76,11 @@ start() {
 	for n in $SLOTS; do
 		mkdir -p "/run/display/desktop$n"
 		chmod 755 "/run/display/desktop$n"
+		# sound: desktop0's sec_pulse (user audio, 65001) puts its socket
+		# here; desktop0 also mounts this folder at /run/audio/desktopN
+		mkdir -p "/run/display/desktop$n/pulse"
+		chmod 755 "/run/display/desktop$n/pulse"
+		chown 65001:65001 "/run/display/desktop$n/pulse"
 	done
 	mkdir -p /run/display/login
 	chmod 755 /run/display/login

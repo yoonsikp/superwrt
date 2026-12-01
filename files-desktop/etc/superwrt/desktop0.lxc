@@ -67,6 +67,14 @@ lxc.mount.entry = /run/display/login run/display/login none bind,create=dir 0 0
 # relays it into each slot without recording; optional: no PulseAudio, no
 # mount (the folder is the host's pulse:audio(65001) 0750)
 lxc.mount.entry = /run/pulse-share run/pulse-share none bind,create=dir,optional 0 0
+# Each slot's pulse/ folder a second time, outside /run/display: sec_pulse
+# (user audio) works there, and /run/display is closed to it (display-init)
+lxc.mount.entry = /run/display/desktop1/pulse run/audio/desktop1 none bind,create=dir,optional 0 0
+lxc.mount.entry = /run/display/desktop2/pulse run/audio/desktop2 none bind,create=dir,optional 0 0
+lxc.mount.entry = /run/display/desktop3/pulse run/audio/desktop3 none bind,create=dir,optional 0 0
+lxc.mount.entry = /run/display/desktop4/pulse run/audio/desktop4 none bind,create=dir,optional 0 0
+lxc.mount.entry = /run/display/desktop5/pulse run/audio/desktop5 none bind,create=dir,optional 0 0
+lxc.mount.entry = /run/display/desktop6/pulse run/audio/desktop6 none bind,create=dir,optional 0 0
 
 # Local sway settings, editable on the host, read-only here
 lxc.mount.entry = /etc/superwrt/sway.conf etc/sway/local.conf none bind,ro,optional 0 0
