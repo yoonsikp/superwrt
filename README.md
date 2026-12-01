@@ -82,7 +82,7 @@ TAG=v25.12.7 ./build.sh ...              # use a different tag or branch
    still fails, it runs again as `make -j1 V=s` (one job, full output), so the
    error is the last thing on screen.
 
-## Secure Desktop Slots (Wayland/PulseAudio)
+## Secure Desktop Terminals (1 - 6) (Wayland/PulseAudio)
 Runs the Sway compositor in a read-only Alpine Container, with security-tagged Wayland sockets shared to individual containers.
 The windows are strictly displayed on their respective `desktop[1-6]` workspaces, which are fullscreen by default (no borders).
 Press `Ctrl+Alt+n` to access the respective `desktop[n]` workspace. Boots to `desktop1` by default.
