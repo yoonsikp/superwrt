@@ -116,7 +116,10 @@ start() {
 		c=desktop$n
 		exists "$c" || continue
 		running "$c" && continue
+		# the entry point also for one not started here (autostart 0 in
+		# /etc/config/desktop): it can still be started by hand
 		entry_point_up "$c"
+		[ "$(uci -q get "desktop.$c.autostart")" = 0 ] && continue
 		lxc-start -n "$c" || logger -t desktop "$c failed to start"
 	done
 }

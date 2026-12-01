@@ -7,3 +7,8 @@ config desktop 'desktop0'
 	#   1  all: also USB, Bluetooth and virtual devices (uinput/uhid)
 	# Read when desktop0 starts; devices plugged in later need a restart.
 	option all_input '1'
+
+# Desktops (desktop1 ... desktop6) start at boot if they exist; to keep one
+# from starting (its slot is still made: lxc-start -n desktopN by hand):
+# config desktop 'desktop2'
+#	option autostart '0'
