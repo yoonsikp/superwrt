@@ -57,8 +57,8 @@ disk (GPT)
   in the rootfs partition, not the ESP: dm-verity holds its devices
   exclusively, and the ESP must stay mountable (preinit, sysupgrade).
 - **Why a UKI**: with Secure Boot, the firmware checks the signature of the
-  file it starts, not a command line it passes. The command line carries
-  the root hash, so it has to be inside the signed file, thus the UKI
+  file, but not the command line it passes. The command line carries
+  the root hash, which must be inside the signed file, thus a UKI is used
 
 Other disks (e.g. one mounted on `/srv` for LXC containers) are yours.
 desktop0's root filesystem is part of the erofs
