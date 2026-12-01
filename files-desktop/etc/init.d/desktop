@@ -34,27 +34,26 @@ exists() { [ -f "$LXCPATH/$1/config" ]; }
 # every desktop's config mounts its slot the same way:
 #   lxc.mount.entry = /run/desktop-lxc/N/share mnt/slot none bind,create=dir 0 0
 # Non-root host users get through neither /run/desktop nor this folder.
-idmap_root() {  # idmap_root NAME u|g -> host id of the container's root
+# The functions below take the slot number N (container desktopN)
+idmap_root() {  # idmap_root N u|g -> host id of desktopN's root
 	sed -n "s/^[[:space:]]*lxc\.idmap[[:space:]]*=[[:space:]]*$2[[:space:]]\{1,\}0[[:space:]]\{1,\}\([0-9]\{1,\}\)[[:space:]].*/\1/p" \
-		"$LXCPATH/$1/config" | head -n1
+		"$LXCPATH/desktop$1/config" | head -n1
 }
-# For container desktopN: entry point /run/desktop-lxc/N, its slot /run/desktop/N
-slot_mounted() { grep -q " /run/desktop-lxc/${1#desktop}/share " /proc/mounts; }
-entry_point_up() {
-	local e="/run/desktop-lxc/${1#desktop}" uid gid
+slot_mounted() { grep -q " /run/desktop-lxc/$1/share " /proc/mounts; }
+entry_point_up() {  # /run/desktop-lxc/N, with the slot /run/desktop/N at share
+	local uid gid
 	uid=$(idmap_root "$1" u); uid=${uid:-0}   # privileged: root
 	gid=$(idmap_root "$1" g)
-	mkdir -p "$e/share"
+	mkdir -p "/run/desktop-lxc/$1/share"
 	chmod 755 /run/desktop-lxc
-	chmod 700 "$e"
-	chown "$uid:${gid:-$uid}" "$e"
-	slot_mounted "$1" || mount --bind "/run/desktop/${1#desktop}" "$e/share"
+	chmod 700 "/run/desktop-lxc/$1"
+	chown "$uid:${gid:-$uid}" "/run/desktop-lxc/$1"
+	slot_mounted "$1" || mount --bind "/run/desktop/$1" "/run/desktop-lxc/$1/share"
 }
 entry_point_down() {
-	local e="/run/desktop-lxc/${1#desktop}"
-	[ -d "$e" ] || return 0
-	slot_mounted "$1" && umount "$e/share"
-	rmdir "$e/share" "$e" 2>/dev/null
+	[ -d "/run/desktop-lxc/$1" ] || return 0
+	slot_mounted "$1" && umount "/run/desktop-lxc/$1/share"
+	rmdir "/run/desktop-lxc/$1/share" "/run/desktop-lxc/$1" 2>/dev/null
 	return 0
 }
 
@@ -115,7 +114,7 @@ start() {
 		running "$c" && continue
 		# the entry point also for one not started here (autostart 0 in
 		# /etc/config/desktop): it can still be started by hand
-		entry_point_up "$c"
+		entry_point_up "$n"
 		[ "$(uci -q get "desktop.$c.autostart")" = 0 ] && continue
 		lxc-start -n "$c" || logger -t desktop "$c failed to start"
 	done
@@ -130,7 +129,7 @@ stop() {
 		running "desktop$n" && lxc-stop -n "desktop$n" -t 22 &
 	done
 	wait
-	for n in $SLOTS; do entry_point_down "desktop$n"; done
+	for n in $SLOTS; do entry_point_down "$n"; done
 	running desktop0 && lxc-stop -n desktop0 -t 2
 	/etc/init.d/login_sock stop
 }
