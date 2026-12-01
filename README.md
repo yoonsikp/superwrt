@@ -40,18 +40,14 @@ disk (GPT)
   sysupgrade puts the new build's GUIDs on p1-p3 before writing them
   (`sfdisk`), so a disk cloned from an older build doesn't collide with the
   running one.
-- **Boot entry** (UEFI variable, `efibootmgr`): `openwrt-uki`, pointing at p1
-  by its GUID (new with every build). sysupgrade remakes it for the new p1
-  in the same place in `BootOrder`, or makes it first if it's missing. After
-  a `dd` install there's none yet: the firmware starts the UKI from its
-  removable path (`\EFI\BOOT\BOOTX64.EFI`). To add it right away (or after
-  cleared NVRAM), run once on the box:
-  `. /lib/upgrade/dm-verity-helper.sh && export_verity_bootdevice && efi_ensure_bootentry 1 && efibootmgr`.
-  It
-  passes no command line: with Secure Boot off, the UKI's stub uses a
-  command line the firmware passes instead of its own, and some firmwares
-  pass one with their own disk or stick entries (seen on an HP; there,
-  start the first boot with the firmware's "Boot from EFI file").
+- **UEFI Boot entry**: `openwrt-uki`, pointing at p1 by its GUID (new with every build).
+  sysupgrade updates it or creates one if it's not present. For a fresh `dd` install, run:
+  ```
+  . /lib/upgrade/dm-verity-helper.sh
+  export_verity_bootdevice
+  efi_ensure_bootentry 1
+  ```
+  Some firmwares pass their own, which requires the first boot to "Boot from EFI file".
 - **dm-verity**: the kernel sets up the verified root itself (`dm-init`, no
   initramfs). Every read of `/rom` is checked against the root hash in the
   UKI's command line; a changed block gives a read error. The hash tree is
