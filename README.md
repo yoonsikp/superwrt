@@ -77,5 +77,4 @@ TAG=v25.12.7 ./build.sh ...              # use a different tag or branch
 5. **Config** `diffconfig` → `.config` → `make defconfig` (creates the full build config).
 6. **Build.** The full `make download` pass runs once per feed update
    (stamp `.superwrt-downloaded`); after that `make` fetches anything new
-   itself. Then `make -j<cores> IGNORE_ERRORS=m`: like the official builders,
-   a failing `=m` package is skipped instead of stopping the build.
+   itself. Then `make -j<cores> IGNORE_ERRORS=m`: ignores failed modules, like the official builders .
