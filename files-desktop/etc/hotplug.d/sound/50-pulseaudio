@@ -19,7 +19,7 @@ card=${DEVNAME#snd/controlC}
 		# The card's pcm nodes come after its control device
 		sleep 1
 		chown root:pulse /dev/snd/*C${card}D* /dev/snd/controlC${card} 2>/dev/null
-		chmod 664 /dev/snd/*C${card}D* /dev/snd/controlC${card} 2>/dev/null
+		chmod 660 /dev/snd/*C${card}D* /dev/snd/controlC${card} 2>/dev/null
 		if $PA load-module module-alsa-card device_id=$card >/dev/null; then
 			logger -t pulseaudio "sound card $card added"
 		else

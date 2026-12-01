@@ -39,7 +39,7 @@ start_service() {
 	chown -R pulse:pulse /etc/pulse-state   # also files restored by sysupgrade
 
 	chown root:pulse /dev/snd/* /dev/mixer /dev/dsp 2>/dev/null
-	chmod 664 /dev/snd/* /dev/mixer /dev/dsp 2>/dev/null
+	chmod 660 /dev/snd/* /dev/mixer /dev/dsp 2>/dev/null
 
 	procd_open_instance
 	procd_set_param command $PROG --system --disallow-exit --disable-shm --exit-idle-time=-1 --realtime=false
