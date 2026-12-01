@@ -28,7 +28,7 @@ disk (GPT)
 |                the hash tree is appended after the EROFS 
 └── p3  data     /overlay/ (128 MiB): F2FS overlay, mounted by extroot
 
-/ = overlayfs: /rom + /overlay 
+/ = overlayfs:   /rom + /overlay 
 ```
 
 - **UEFI Boot entry**: `openwrt-uki`, pointing at p1's GUID.
