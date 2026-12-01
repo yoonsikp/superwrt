@@ -135,7 +135,7 @@ tar -xzf "$WORK/sway.tar.gz" -C "$ROOT/tmp/sway" --strip-components=1
 cp "$HERE/sway-sandboxed-placement.patch" "$ROOT/tmp/sway/"
 # Like Alpine's build: /usr, /etc, sd-bus via basu; only the sway binary is
 # replaced (swaybar, swaynag stay Alpine's). No file capability (Alpine's
-# cap_sys_nice): real-time comes from desktop0.lxc's lxc.prlimit.rtprio.
+# cap_sys_nice): real-time comes from desktop0.config's lxc.prlimit.rtprio.
 run "apk add -q --no-cache --virtual .sway-build $SWAY_BUILD_DEPS &&
 	cd /tmp/sway && patch -s -p1 < sway-sandboxed-placement.patch &&
 	{ meson setup build --prefix=/usr --sysconfdir=/etc -Dbuildtype=release \

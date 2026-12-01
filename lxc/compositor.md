@@ -57,7 +57,7 @@ OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  rootfs /rom/usr/s
    sysupgrade doesn't keep their removal.
 
 `/etc/init.d/desktop start`: creates `/run/desktop` (root only, 0700) with
-the slots `1…6` (each with `wayland/` and `pulse/`) and `login/` in it, starts the login bridge, links `/rom/usr/share/superwrt/desktop0.lxc` (the image's verified copy) to
+the slots `1…6` (each with `wayland/` and `pulse/`) and `login/` in it, starts the login bridge, links `/rom/usr/share/lxc/desktop0.config` (the image's verified copy) to
 `<lxcpath>/desktop0/config` (lxcpath from `/etc/lxc/lxc.conf`, default
 `/srv/lxc`; a separate disk on `/srv` is fine), starts desktop0, waits for
 its sockets, then starts every `desktop1`…`desktop6` that exists. `stop`
@@ -77,7 +77,7 @@ does the reverse.
 | `lxc/display/secctx.c` | creates a tagged socket (see below) |
 | `lxc/udev-seat.sh` | fake udev database (built-in devices only, or all with `-a`), copied into desktop0 |
 | `files-desktop/etc/config/desktop` | host settings: `all_input` (below) |
-| `files-desktop/usr/share/superwrt/desktop0.lxc` | desktop0's LXC config, used from `/rom` (read-only, verified) |
+| `files-desktop/usr/share/lxc/desktop0.config` | desktop0's LXC config, used from `/rom` (read-only, verified) |
 | `lxc/desktop/desktop-session.service` | for desktop1…6: their session (nested sway) as a systemd user service |
 | `lxc/desktop/sunshine/` | Sunshine in a desktop: libvirtualhid patch for Wayland keyboard/mouse input, build instructions |
 | `files-desktop/etc/superwrt/sway.conf` | **local sway settings** (outputs, keyboard layout), edited on the host |
