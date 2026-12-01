@@ -17,7 +17,9 @@ USE_PROCD=1
 #   new hostname would start with default volumes)
 # - its state (volumes, card profiles, default output) in /etc/pulse-state
 #   on the overlay, not in /var/lib/pulse (RAM): kept across reboots, and
-#   across sysupgrade (keep.d/desktop)
+#   across sysupgrade (keep.d/desktop). Per-app volumes and outputs
+#   (module-stream-restore) are forgotten at every start: kept, they'd come
+#   back for apps of any desktop with the same name
 # An 'apk upgrade' of pulseaudio-daemon keeps this file (it differs from the
 # package's, and apk protects changed files under /etc) and writes the
 # package's version as pulseaudio.apk-new; same for /etc/pulse/system.pa.
@@ -37,6 +39,7 @@ start_service() {
 	mkdir -p /etc/pulse-state
 	chmod 0700 /etc/pulse-state
 	chown -R pulse:pulse /etc/pulse-state   # also files restored by sysupgrade
+	rm -f /etc/pulse-state/*-stream-volumes.*
 
 	chown root:pulse /dev/snd/* /dev/mixer /dev/dsp 2>/dev/null
 	chmod 660 /dev/snd/* /dev/mixer /dev/dsp 2>/dev/null
