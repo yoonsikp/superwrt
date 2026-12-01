@@ -42,24 +42,8 @@
       `/dev/dri/renderD128` open both to every host user; the desktops get
       them through LXC. Drop them unless something on the host needs them.
 
-## Audio
-
-- [ ] Host PulseAudio shared with desktop1 (`lxc/audio.md`): test on the box.
-- [ ] One sound server per desktop, master owning the cards: plan and test
-      results in `lxc/audio.md`. Next: the box tests listed there (hotplug
-      events, merged hardware volume, procd jail), then choose where the
-      master runs (host or `audio0`).
 
 ## Build
 
-- [ ] Kernel lockdown with signed kmods (`kernel-config`, `KERNEL_SECURITY`,
-      `patches/0002-*`): tested with kernel 6.12.112 from OpenWrt's config
-      in QEMU (signed module loads, unsigned refused). Still: the first full
-      `build.sh` with it, then on the box: `dmesg | grep -i 'locked down'`,
-      every kmod loaded (`lsmod`, no "unsigned module loading is restricted"
-      in `dmesg`), desktops (veth, bridge) and
-      ZFS still start.
-
 - [ ] Test the OpenZFS packages in an image (`zfs` in `packages.txt`).
-- [ ] Decide on `CONFIG_AUTOREMOVE` (off = faster package rebuilds, more
-      disk).
+
