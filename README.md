@@ -46,8 +46,7 @@ disk (GPT)
 - **dm-verity**: the kernel sets up the verified root itself (`dm-init`, no
   initramfs). Every read of `/rom` is checked against the root hash in the
   UKI's command line; a changed block gives a read error. The hash tree is
-  in the rootfs partition, not the ESP: dm-verity holds its devices
-  exclusively, and the ESP must stay mountable (preinit, sysupgrade).
+  within the rootfs partition, since dm-verity holds its devices exclusively
 - **UKI**: with Secure Boot, the firmware checks the signature of the
   file, but not the command line it passes. The command line carries
   the root hash, which must be inside the signed file, thus a UKI is used
