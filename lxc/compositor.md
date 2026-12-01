@@ -245,7 +245,8 @@ echo root:200000:65536 >> /etc/subuid
 echo root:200000:65536 >> /etc/subgid
 
 # 4. Initial config (lxc-create copies it into the container's config;
-#    the file itself can go afterwards)
+#    the file itself can go afterwards). lxc/desktop1.lxc.template has all
+#    of it in one file (this one plus the lines below), for desktop1
 cat > /tmp/desktop2.conf <<'EOF'
 lxc.include = /usr/share/lxc/config/userns.conf
 lxc.idmap = u 0 200000 65536
