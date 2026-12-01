@@ -92,13 +92,13 @@ limited to the basics plus `226:*` (DRM) and `13:*` (input),
 `/etc/superwrt/sway.conf` mounted read-only at `/etc/sway/local.conf`, and
 the screen backlight's `brightness` (writable for the display group) and
 `max_brightness` at `/run/backlight/` (see below).
-Capabilities: only `chown kill setuid setgid sys_nice` (`lxc.cap.keep`):
-what `display-init` and `su` need (`display` empties its own runtime
-folder, so root needs no `dac_override`), plus `sys_nice` for sway, which
-Alpine gives a file capability to run its main thread real-time (without
-`sys_nice` in the list the kernel refuses to start it). Root inside can't
-mount, change the network, trace processes etc.; real-time use is capped by
-the kernel (5% of CPU kept for everything else).
+Capabilities: only `chown kill setuid setgid` (`lxc.cap.keep`): what
+`display-init` and `su` need (`display` empties its own runtime folder, so
+root needs no `dac_override`). Root inside can't mount, change the network,
+trace processes etc. sway's main thread runs real-time (`SCHED_RR` 1) through
+`lxc.prlimit.rtprio = 1`, no capability needed; that needs the kernel
+without RT group scheduling (`diffconfig`), and the kernel keeps 5% of CPU
+for everything else.
 Not kept: `sys_admin` (seatd is first to open the display device, so it
 becomes DRM master without it; if sway can't get the display on a box, add
 it first). The compositor user `display` is uid/gid 65000, not 1000: in

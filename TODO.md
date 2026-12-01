@@ -42,22 +42,12 @@
       there, then decide on desktop0 (`lxc/ideas.md`).
 - [ ] Run everything in the desktops as non-root users.
 - [ ] Real-time priority for desktop0's sway (smoother cursor and frames
-      under load). Today sway runs at normal priority on the box; it needs
-      both parts:
-  - [ ] Kernel: `# CONFIG_KERNEL_RT_GROUP_SCHED is not set` in `diffconfig`,
-        then a full `build.sh` rebuild. OpenWrt's default is `y`; with
-        cgroup v2 and the CPU controller on (box: `cpu` in
-        `/sys/fs/cgroup/cgroup.subtree_control`) every container cgroup has
-        a real-time budget of 0, so real-time is refused inside containers
-        (also for audio via RTKit in the desktops). Kernel threads (IRQ,
-        NAPI, Wi-Fi) are in the root cgroup and unaffected either way.
-        Before: list real-time processes outside the root cgroup (expected:
-        none).
-  - [ ] desktop0: `lxc.prlimit.rtprio = 1` in `desktop0.lxc` (sway asks
-        for the lowest SCHED_RR priority, allowed by the limit without any
-        capability). Then drop `sys_nice` from `lxc.cap.keep` and strip
-        sway's file capability in `build-rootfs.sh` again (so an image that
-        keeps file capabilities can't stop sway from starting).
+      under load): done in the repo, not yet checked on the box. Kernel
+      without RT group scheduling (`diffconfig`; OpenWrt's default gave
+      every container cgroup a real-time budget of 0), and
+      `lxc.prlimit.rtprio = 1` in `desktop0.lxc` instead of `sys_nice` and
+      sway's file capability. Check after a full `build.sh` rebuild with the
+      command in `desktop0.lxc` (2 = SCHED_RR).
   - [ ] Check: `lxc-attach -n desktop0 -- sh -c 'awk "{print \$41}"
         /proc/$(pidof sway)/stat'` prints 2 (RR).
 - [ ] `firstboot/ec25.sh`'s rc.local: `chmod 666 /dev/net/tun` and
