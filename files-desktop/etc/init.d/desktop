@@ -6,7 +6,7 @@ STOP=10                               # stop early on shutdown
 
 # Desktops, at the end of boot (S99: after S95 "done" / rc.local, so kmods,
 # fstab mounts such as /srv, and the network are up):
-#   1. /run/display/desktop1..6 (slot sockets) and the Ctrl+Alt+0 login
+#   1. /run/desktop/1..6 (the slots) and the Ctrl+Alt+0 login
 #      bridge (/etc/init.d/login_sock)
 #   2. desktop0, the trusted compositor (LXC config from the image:
 #      /etc/superwrt/desktop0.lxc, linked into the LXC directory)
@@ -30,10 +30,10 @@ exists() { [ -f "$LXCPATH/$1/config" ]; }
 # by its root, 0700, with its slot folder bind-mounted at .../slot. Needed for
 # unprivileged ones (an "lxc.idmap = u 0 HOSTUID COUNT" line): LXC sets up
 # their mounts as the container's root (HOSTUID), which can't get through the
-# root-only /run/display. Privileged ones (root: uid 0) use the same path, so
+# root-only /run/desktop. Privileged ones (root: uid 0) use the same path, so
 # every desktop's config mounts its slot the same way:
 #   lxc.mount.entry = /run/lxc-slots/desktopN/slot mnt/slot none bind,create=dir 0 0
-# Non-root host users get through neither /run/display nor this folder.
+# Non-root host users get through neither /run/desktop nor this folder.
 idmap_root() {  # idmap_root NAME u|g -> host id of the container's root
 	sed -n "s/^[[:space:]]*lxc\.idmap[[:space:]]*=[[:space:]]*$2[[:space:]]\{1,\}0[[:space:]]\{1,\}\([0-9]\{1,\}\)[[:space:]].*/\1/p" \
 		"$LXCPATH/$1/config" | head -n1
@@ -46,7 +46,7 @@ entry_point_up() {
 	chmod 755 /run/lxc-slots
 	chmod 700 "/run/lxc-slots/$1"          # mode before owner
 	chown "$uid:${gid:-$uid}" "/run/lxc-slots/$1"
-	slot_mounted "$1" || mount --bind "/run/display/$1" "/run/lxc-slots/$1/slot"
+	slot_mounted "$1" || mount --bind "/run/desktop/${1#desktop}" "/run/lxc-slots/$1/slot"
 }
 entry_point_down() {
 	[ -d "/run/lxc-slots/$1" ] || return 0
@@ -63,7 +63,7 @@ start() {
 	# desktop0's mount point /run/display) and each container's first
 	# process. This makes a start from LuCI behave like one at boot.
 	# Why it's safe: only this function is affected; nothing here or in LXC's
-	# setup writes secrets, and /run/display gets 700 explicitly below, so its
+	# setup writes secrets, and /run/desktop gets 700 explicitly below, so its
 	# protection doesn't depend on the umask. Anything secret added later must
 	# chmod itself, not rely on the umask.
 	umask 022
@@ -71,22 +71,21 @@ start() {
 	# Root only: slots and the login socket are reached through their own
 	# bind mounts (desktop0 gets each, a desktop only its own slot)
 	# (modes set explicitly: LuCI's rpcd runs this with umask 077)
-	mkdir -p /run/display
-	chmod 700 /run/display
+	mkdir -p /run/desktop
+	chmod 700 /run/desktop
 	# A slot (root's) holds one folder per service, each owned by the user
 	# in desktop0 that makes its socket: wayland/ for secctx (display, 65000),
 	# pulse/ for sec_pulse (audio, 65001). desktop0 gets each mounted on its
 	# own, a desktop its whole slot (at /mnt/slot).
 	for n in $SLOTS; do
-		mkdir -p "/run/display/desktop$n/wayland" "/run/display/desktop$n/pulse"
-		chown root:root "/run/display/desktop$n"
-		chmod 755 "/run/display/desktop$n" "/run/display/desktop$n/wayland" \
-			"/run/display/desktop$n/pulse"
-		chown 65000:65000 "/run/display/desktop$n/wayland"
-		chown 65001:65001 "/run/display/desktop$n/pulse"
+		mkdir -p "/run/desktop/$n/wayland" "/run/desktop/$n/pulse"
+		chown root:root "/run/desktop/$n"
+		chmod 755 "/run/desktop/$n" "/run/desktop/$n/wayland" "/run/desktop/$n/pulse"
+		chown 65000:65000 "/run/desktop/$n/wayland"
+		chown 65001:65001 "/run/desktop/$n/pulse"
 	done
-	mkdir -p /run/display/login
-	chmod 755 /run/display/login
+	mkdir -p /run/desktop/login
+	chmod 755 /run/desktop/login
 	/etc/init.d/login_sock start
 
 	mkdir -p "$LXCPATH/desktop0"
@@ -103,10 +102,10 @@ start() {
 	fi
 
 	i=0
-	while [ ! -S /run/display/desktop1/wayland-0 ] && [ $i -lt 30 ]; do
+	while [ ! -S /run/desktop/1/wayland/wayland-0 ] && [ $i -lt 30 ]; do
 		sleep 1; i=$((i + 1))
 	done
-	[ -S /run/display/desktop1/wayland-0 ] ||
+	[ -S /run/desktop/1/wayland/wayland-0 ] ||
 		logger -t desktop "desktop0 sockets not up after 30s, starting desktops anyway"
 
 	for n in $SLOTS; do

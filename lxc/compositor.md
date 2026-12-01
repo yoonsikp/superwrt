@@ -16,7 +16,7 @@ Video/Wayland only (audio is separate).
 OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  rootfs /rom/usr/share/superwrt/desktop0 (read-only)
   no VTs (no console on the screen)   │    seatd + sway + secctx; card0, renderD128, /dev/input
   login_sock: /bin/login on           │    slots' wayland/ + pulse/, login/ (each mounted)
-  /run/display/login/login.sock       │
+  /run/desktop/login/login.sock       │
                                       ├─ desktop1  /run/lxc-slots/desktop1/slot at /mnt/slot (wayland/, pulse/), renderD128 opt.
                                       └─ …desktop6
 ```
@@ -56,8 +56,8 @@ OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  rootfs /rom/usr/s
    the next sysupgrade: the enable links are part of the image, and
    sysupgrade doesn't keep their removal.
 
-`/etc/init.d/desktop start`: creates `/run/display` (root only, 0700) with
-`desktop1…6` and `login/` in it, starts the login bridge, links `/etc/superwrt/desktop0.lxc` to
+`/etc/init.d/desktop start`: creates `/run/desktop` (root only, 0700) with
+the slots `1…6` (each with `wayland/` and `pulse/`) and `login/` in it, starts the login bridge, links `/etc/superwrt/desktop0.lxc` to
 `<lxcpath>/desktop0/config` (lxcpath from `/etc/lxc/lxc.conf`, default
 `/srv/lxc`; a separate disk on `/srv` is fine), starts desktop0, waits for
 its sockets, then starts every `desktop1`…`desktop6` that exists. `stop`
@@ -87,7 +87,7 @@ does the reverse.
 
 desktop0's LXC config: rootfs read-only from `/rom`, `tini` as init, no
 network, tmpfs `/run` and `/tmp`, each slot folder and the login folder
-bind-mounted (not `/run/display` itself, which is root only), devices
+bind-mounted (not `/run/desktop` itself, which is root only), devices
 limited to the basics plus `226:*` (DRM) and `13:*` (input),
 `/etc/superwrt/sway.conf` mounted read-only at `/etc/sway/local.conf`, and
 the screen backlight's `brightness` (writable for the display group) and
@@ -158,7 +158,7 @@ lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,crea
 
 - **Mount it at `/mnt/slot`, not under `/run`:** systemd (Debian and
   most others) mounts a fresh tmpfs on `/run` at boot, which hides a bind
-  mount below it. The host side stays `/run/display/desktopN` (tmpfs,
+  mount below it. The host side stays `/run/desktop/N` (tmpfs,
   emptied at boot, not on `/srv`).
 - **No `c 226:0` (`card0`) allow line:** without it root in the desktop
   can't `mknod` the display device and fight desktop0 for the screen.
@@ -221,7 +221,7 @@ Root in an unprivileged desktop is an unprivileged host uid (here
 200000), so a root exploit in it doesn't become host root. The one
 difference for the slot: LXC mounts an unprivileged container's
 `lxc.mount.entry` lines *as its root*, which can't get through the host's
-root-only `/run/display`. So `/etc/init.d/desktop` gives every desktop its
+root-only `/run/desktop`. So `/etc/init.d/desktop` gives every desktop its
 own entry point before starting it: `/run/lxc-slots/desktopN` (owned by that
 container's root, 0700) with its slot folder bind-mounted at `slot`, removed
 again on stop. Privileged desktops get one too (owned by root), so every
@@ -702,7 +702,7 @@ Not tested: the cgroup device rules in detail, the GPU in a desktop
 ## Open points
 
 - **Socket permissions:** slot sockets are mode 0777 (desktops' users have
-  any uid); the folders are the gate. The host's `/run/display` is root
+  any uid); the folders are the gate. The host's `/run/desktop` is root
   only (0700), so non-root host users reach no slot and no login socket;
   desktop0 gets each slot folder and `login/` mounted on its own, a desktop
   only its own slot. The login socket has its own folder because socat

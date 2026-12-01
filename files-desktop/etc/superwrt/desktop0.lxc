@@ -51,19 +51,19 @@ lxc.mount.entry = tmpfs tmp tmpfs rw,nosuid,nodev,mode=1777 0 0
 # without it sway gets no keymap and crashes on the first key press.
 lxc.mount.entry = tmpfs dev/shm tmpfs rw,nosuid,nodev,noexec,mode=1777,create=dir 0 0
 
-# Desktop slot sockets + host login bridge (/run/display/login/login.sock)
-# The host's /run/display is root-only (0700), so non-root host users
+# Desktop slot sockets + host login bridge (/run/desktop/login/login.sock)
+# The host's /run/desktop is root-only (0700), so non-root host users
 # can't reach any slot or the login socket. desktop0 gets each folder in it
 # mounted on its own (its "display" user couldn't pass through the parent):
-# each slot's wayland/ at /run/display/desktopN (where secctx makes
-# wayland-0), its pulse/ at /run/audio/desktopN (below).
-lxc.mount.entry = /run/display/desktop1/wayland run/display/desktop1 none bind,create=dir 0 0
-lxc.mount.entry = /run/display/desktop2/wayland run/display/desktop2 none bind,create=dir 0 0
-lxc.mount.entry = /run/display/desktop3/wayland run/display/desktop3 none bind,create=dir 0 0
-lxc.mount.entry = /run/display/desktop4/wayland run/display/desktop4 none bind,create=dir 0 0
-lxc.mount.entry = /run/display/desktop5/wayland run/display/desktop5 none bind,create=dir 0 0
-lxc.mount.entry = /run/display/desktop6/wayland run/display/desktop6 none bind,create=dir 0 0
-lxc.mount.entry = /run/display/login run/display/login none bind,create=dir 0 0
+# each slot's wayland/ at /run/display/N (where secctx makes wayland-0),
+# its pulse/ at /run/audio/N (below).
+lxc.mount.entry = /run/desktop/1/wayland run/display/1 none bind,create=dir 0 0
+lxc.mount.entry = /run/desktop/2/wayland run/display/2 none bind,create=dir 0 0
+lxc.mount.entry = /run/desktop/3/wayland run/display/3 none bind,create=dir 0 0
+lxc.mount.entry = /run/desktop/4/wayland run/display/4 none bind,create=dir 0 0
+lxc.mount.entry = /run/desktop/5/wayland run/display/5 none bind,create=dir 0 0
+lxc.mount.entry = /run/desktop/6/wayland run/display/6 none bind,create=dir 0 0
+lxc.mount.entry = /run/desktop/login run/display/login none bind,create=dir 0 0
 
 # The host's PulseAudio socket folder, for sec_pulse (display-init), which
 # relays it into each slot without recording; optional: no PulseAudio, no
@@ -71,12 +71,12 @@ lxc.mount.entry = /run/display/login run/display/login none bind,create=dir 0 0
 lxc.mount.entry = /run/pulse-share run/pulse-share none bind,create=dir,optional 0 0
 # Each slot's pulse/, outside /run/display: sec_pulse (user audio) works
 # there, and /run/display is closed to it (display-init)
-lxc.mount.entry = /run/display/desktop1/pulse run/audio/desktop1 none bind,create=dir,optional 0 0
-lxc.mount.entry = /run/display/desktop2/pulse run/audio/desktop2 none bind,create=dir,optional 0 0
-lxc.mount.entry = /run/display/desktop3/pulse run/audio/desktop3 none bind,create=dir,optional 0 0
-lxc.mount.entry = /run/display/desktop4/pulse run/audio/desktop4 none bind,create=dir,optional 0 0
-lxc.mount.entry = /run/display/desktop5/pulse run/audio/desktop5 none bind,create=dir,optional 0 0
-lxc.mount.entry = /run/display/desktop6/pulse run/audio/desktop6 none bind,create=dir,optional 0 0
+lxc.mount.entry = /run/desktop/1/pulse run/audio/1 none bind,create=dir,optional 0 0
+lxc.mount.entry = /run/desktop/2/pulse run/audio/2 none bind,create=dir,optional 0 0
+lxc.mount.entry = /run/desktop/3/pulse run/audio/3 none bind,create=dir,optional 0 0
+lxc.mount.entry = /run/desktop/4/pulse run/audio/4 none bind,create=dir,optional 0 0
+lxc.mount.entry = /run/desktop/5/pulse run/audio/5 none bind,create=dir,optional 0 0
+lxc.mount.entry = /run/desktop/6/pulse run/audio/6 none bind,create=dir,optional 0 0
 
 # Local sway settings, editable on the host, read-only here
 lxc.mount.entry = /etc/superwrt/sway.conf etc/sway/local.conf none bind,ro,optional 0 0

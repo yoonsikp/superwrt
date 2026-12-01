@@ -1,18 +1,18 @@
 #!/bin/sh
 # slot-socket N...: run by sway. For each slot N, keep a tagged Wayland
-# socket at /run/display/desktopN/wayland-0 (secctx, tags desktopN) for as
+# socket at /run/display/N/wayland-0 (secctx, tags desktopN) for as
 # long as sway runs; restart secctx if it exits.
 # Sockets are world-connectable (umask 0): a desktop's users can have any
 # uid. The folders are the access control: each slot is mounted only into
 # its own container (and its wayland/ into desktop0), and the host's
-# /run/display is root only (0700).
+# /run/desktop is root only (0700).
 
 compositor="$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
 
 for n in "$@"; do
 	(
 		umask 0
-		dir=/run/display/desktop$n
+		dir=/run/display/$n
 		while [ -S "$compositor" ]; do
 			if [ -d "$dir" ]; then
 				# Instance id: a fresh random UUID (v4) for every socket

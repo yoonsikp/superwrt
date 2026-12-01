@@ -26,7 +26,7 @@ bindsym --inhibited Ctrl+Alt+4 workspace desktop4
 bindsym --inhibited Ctrl+Alt+5 workspace desktop5
 bindsym --inhibited Ctrl+Alt+6 workspace desktop6
 
-# One tagged socket per slot: /run/display/desktopN/wayland-0
+# One tagged socket per slot: /run/display/N/wayland-0
 exec /usr/local/bin/slot-socket 1 2 3 4 5 6
 
 # All desktopN windows are tagged by <sandbox_engine> = "lxc.untrusted"

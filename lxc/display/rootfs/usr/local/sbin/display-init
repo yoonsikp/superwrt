@@ -30,9 +30,8 @@ unset UDEV_SEAT_ALL
 	echo "udev-seat.sh failed, see /run/udev-seat.log"
 
 # Slot directories come from the host (each slot's wayland/ at
-# /run/display/desktop1..6, bind-mounted on its own); the compositor's user
-# creates the sockets in them.
-# /run/display/ is created by LXC, this is not the host's /run/display/.
+# /run/display/1..6, bind-mounted on its own); the compositor's user creates
+# the sockets in them. /run/display/ is created by LXC.
 # For display only (group): user audio (sec_pulse) has no business with the
 # Wayland sockets or the login; it works in /run/audio/ (below)
 chmod 750 /run/display
@@ -40,19 +39,19 @@ chown root:display /run/display
 # Mode before owner: once a folder belongs to display, root can't change its
 # mode without the fowner capability, which desktop0 doesn't keep (the host
 # sets 755 too; the chmod only matters while the folder is still root's).
-for d in /run/display/desktop[1-6]; do
+for d in /run/display/[1-6]; do
 	[ -d "$d" ] || continue
 	chmod 755 "$d" 2>/dev/null
 	chown display:display "$d"
 done
 
 # Sound: one sec_pulse per slot, as user "audio", restarted if it exits. It
-# relays the desktop's socket (/run/audio/desktopN/native: the slot's pulse/,
+# relays the desktop's socket (/run/audio/N/native: the slot's pulse/,
 # the desktop's /mnt/slot/pulse/native) to the host's PulseAudio
 # (/run/pulse-share, mounted from the host): playback and controls pass,
 # recording (mic, output monitors) and other desktops' streams don't. Not
 # touched by stop_session: sound keeps running through sway restarts.
-for d in /run/audio/desktop[1-6]; do
+for d in /run/audio/[1-6]; do
 	[ -d "$d" ] || continue
 	(
 		while :; do

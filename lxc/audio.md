@@ -9,7 +9,7 @@ answers the lists of other programs (clients, streams, modules) empty, and
 refuses everything else, recording (mic and output monitors) and modules
 included. Its socket is in the desktop's slot, next to the Wayland one, so a
 desktop needs no extra mount: `/mnt/slot/pulse/native`. The host makes each
-slot's `pulse/` (65001, 0755); desktop0 mounts it at `/run/audio/desktopN`,
+slot's `pulse/` (`/run/desktop/N/pulse`, 65001, 0755); desktop0 mounts it at `/run/audio/N`,
 where `sec_pulse` works, and closes `/run/display` to `audio`
 (`root:display` 0750), so `audio` can't reach the Wayland sockets or the
 login. The host's `/run/pulse-share` is
