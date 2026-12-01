@@ -15,6 +15,9 @@ USE_PROCD=1
 # - /etc/machine-id, made once (kept across sysupgrade, keep.d/desktop):
 #   PulseAudio names its state files after it, else after the hostname (a
 #   new hostname would start with default volumes)
+# - its state (volumes, card profiles, default output) in /etc/pulse-state
+#   on the overlay, not in /var/lib/pulse (RAM): kept across reboots, and
+#   across sysupgrade (keep.d/desktop)
 # An 'apk upgrade' of pulseaudio-daemon keeps this file (it differs from the
 # package's, and apk protects changed files under /etc) and writes the
 # package's version as pulseaudio.apk-new; same for /etc/pulse/system.pa.
@@ -31,17 +34,16 @@ start_service() {
 	mkdir -p /run/pulse-share
 	chmod 0755 /run/pulse-share
 	chown pulse:pulse /run/pulse-share
-	[ -d /var/lib/pulse ] || {
-		mkdir -m 0755 -p /var/lib/pulse
-		chmod 0750 /var/lib/pulse
-		chown pulse:pulse /var/lib/pulse
-	}
+	mkdir -p /etc/pulse-state
+	chmod 0700 /etc/pulse-state
+	chown -R pulse:pulse /etc/pulse-state   # also files restored by sysupgrade
 
 	chown root:pulse /dev/snd/* /dev/mixer /dev/dsp 2>/dev/null
 	chmod 664 /dev/snd/* /dev/mixer /dev/dsp 2>/dev/null
 
 	procd_open_instance
 	procd_set_param command $PROG --system --disallow-exit --disable-shm --exit-idle-time=-1 --realtime=false
+	procd_set_param env PULSE_STATE_PATH=/etc/pulse-state
 	procd_set_param respawn
 	procd_close_instance
 }

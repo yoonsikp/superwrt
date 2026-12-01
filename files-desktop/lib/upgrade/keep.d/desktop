@@ -1,4 +1,5 @@
 # Local sway settings for desktop0
 /etc/superwrt/sway.conf
-# PulseAudio's state file names (/etc/init.d/pulseaudio)
+# PulseAudio's state and its file names (/etc/init.d/pulseaudio)
 /etc/machine-id
+/etc/pulse-state/
