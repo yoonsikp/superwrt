@@ -1,6 +1,6 @@
 # TODO
 
-## Boot / console hardening (README: "Console and boot")
+## Boot / console (SECURITY.md "Console and boot")
 
 - [ ] The first real sysupgrade on the eMMC box stopped after the GUIDs
       once (stage 2, cause unknown; by hand the same steps worked).
@@ -9,16 +9,9 @@
       open`), LVM (incl. a RAID LV) and `mdadm` with the modules (dm-crypt,
       dm-raid, md RAID); `build.sh` reports the built kernel's dm/verity
       symbols as built in.
-- [ ] Decide on `kernel.modules_disabled=1` again later (off for now: it
-      also stops signed modules, e.g. dm-crypt on demand).
 
 ## Display (`lxc/compositor.md`)
 
-- [x] desktop0's LXC config read-only and verified:
-      `/usr/share/lxc-system/desktop0/config`, started from `/rom`
-      (`lxc-start -P /rom/usr/share/lxc-system`; the overlay can't hide it
-      there). Still in the overlay and so
-      replaceable: `/etc/init.d/desktop`, which starts it.
 - [ ] First boot with desktop0 on real hardware: read-only rootfs from
       `/rom`, mounts, device rules, seatd/sway on the GPU, input via
       `udev-seat.sh`.
@@ -27,21 +20,11 @@
       + render node) with a nested session; check socket permissions.
 - [ ] Unprivileged desktops: supported and tested here (desktop2, see
       `lxc/compositor.md`); still to do: one on the box, GPU rendering
-      there, then decide on desktop0 (`lxc/ideas.md`).
+      there (desktop0 itself: SECURITY.md "Open").
 - [ ] Run everything in the desktops as non-root users.
-- [ ] Real-time priority for desktop0's sway (smoother cursor and frames
-      under load): done in the repo, not yet checked on the box. Kernel
-      without RT group scheduling (`diffconfig`; OpenWrt's default gave
-      every container cgroup a real-time budget of 0), and
-      `lxc.prlimit.rtprio = 1` in desktop0's config (`/usr/share/lxc-system/desktop0/config`) instead of `sys_nice` and
-      sway's file capability. Check after a full `build.sh` rebuild with the
-      command in desktop0's config (2 = SCHED_RR).
-  - [ ] Check: `lxc-attach -P /rom/usr/share/lxc-system -n desktop0 -- sh -c 'awk "{print \$41}"
-        /proc/$(pidof sway)/stat'` prints 2 (RR).
 - [ ] `firstboot/ec25.sh`'s rc.local: `chmod 666 /dev/net/tun` and
       `/dev/dri/renderD128` open both to every host user; the desktops get
       them through LXC. Drop them unless something on the host needs them.
-
 
 ## Build
 
