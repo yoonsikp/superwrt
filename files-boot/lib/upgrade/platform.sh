@@ -20,7 +20,7 @@ platform_check_image() {
 	[ "$#" -gt 1 ] && return 1
 
 	[ "$(get_image_dd "$1" bs=1 skip=512 count=8 2>/dev/null)" = "EFI PART" ] || {
-		v "Invalid image type: not a GPT disk image (use the image.sh *-superwrt-efi.img.gz)"
+		v "Invalid image type: not a GPT disk image (use the image.sh *-uki-efi.img.gz)"
 		return 1
 	}
 	export_verity_bootdevice || return 1

@@ -228,7 +228,7 @@ rm -rf "$ROOT/var/cache/apk/"* "$ROOT/root/.ash_history"
 	else echo "# Mesa rebuilt from $MESA_VERSION source without LLVM (radeonsi, iris, crocus, softpipe)"; fi
 	awk '/^P:/ { p = substr($0, 3) } /^V:/ { print p "-" substr($0, 3) }' \
 		"$ROOT/lib/apk/db/installed" | sort
-} > "$ROOT/etc/superwrt-desktop0.packages"
+} > "$ROOT/etc/desktop0.packages"
 cleanup
 trap - EXIT INT TERM
 

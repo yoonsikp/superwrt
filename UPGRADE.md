@@ -1,6 +1,6 @@
 ## Install and upgrade
 
-Use `*-superwrt-efi.img.gz` for installs and `sysupgrade`. Keep `-r` and
+Use `*-uki-efi.img.gz` for installs and `sysupgrade`. Keep `-r` and
 `-d` the same across upgrades (they are the partition sizes). Settings in
 `/etc/config` and files on the keep lists survive an upgrade (the backup
 goes through the ESP); packages added later with `apk add` don't, so keep
@@ -36,8 +36,9 @@ Tested in QEMU (OVMF, Secure Boot with own keys; kernel 6.12.112 from
 OpenWrt 25.12.6's config plus `kernel-config`; OpenWrt 25.12.6 userspace
 with its `sfdisk` and `efibootmgr`; erofs; 128 MiB rootfs and overlay):
 - install by `dd` onto a bigger disk with an extra partition p4 added
-  after p3; first boot from the firmware's removable path,
-  `superwrt-boot` makes the `superwrt` entry, first in `BootOrder`;
+  after p3; first boot from the firmware's removable path, then the
+  boot entry made first in `BootOrder` (then by `superwrt-boot`, now by
+  hand with `efi_ensure_bootentry`, README "Disk Layout");
 - two sysupgrades (N1 → N2 → N3): p1-p3 written with new GUIDs, the
   entry remade for the new p1, settings kept, fresh overlay, p4 and its
   contents untouched; `sysupgrade -T` of the running build passes;

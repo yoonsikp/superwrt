@@ -35,7 +35,7 @@ OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  /rom/usr/share/lx
    `sway-sandboxed-placement.patch`: a few minutes on x86_64, much longer
    under qemu-user (e.g. on an aarch64 build host). Checked
    against the release checksum; ~294 MB, ~88 MB in the squashfs.
-   `/etc/superwrt-desktop0.packages` inside lists every package version.
+   `/etc/desktop0.packages` inside lists every package version.
 
 2. **Put it in the image** together with the host overlay. The default
    rootfs size (image.sh `-r`, 192 MiB) has room for it:

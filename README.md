@@ -142,7 +142,7 @@ PULSE_SERVER=unix:/mnt/pulse/native
 ./image.sh -n lab -f firstboot/example.sh ~/openwrt
 ./image.sh -k ~/sb-keys -F files-boot -F ~/desktop0-out ~/openwrt   # with desktop0
 ```
-Output: `*-superwrt-efi.img.gz` (README "Disk layout"). 
+Output: `*-uki-efi.img.gz` (README "Disk layout"). 
 
 ```
 Usage: ./image.sh [options] <openwrt-dir>

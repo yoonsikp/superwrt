@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# superwrt disk image (README "Bootable Image") from the ImageBuilder build.sh made: <name>-superwrt-efi.img.gz
+# superwrt disk image (README "Bootable Image") from the ImageBuilder build.sh made: <name>-uki-efi.img.gz
 # Usage: ./image.sh [-p pkgs] [-f firstboot] [-F dir]... [-n name] [-o work] [-a archive]
 #                   [-r rootfs MB] [-k keydir] [-s splash.bmp] [-d overlay MB] [-x] <openwrt-dir>
 # Every run makes new partition GUIDs and a new overlay UUID (README "IDs per build")
@@ -98,6 +98,6 @@ make -C "$IB" image PROFILE=generic PACKAGES="$PACKAGES" BIN_DIR="$OUT" FILES="$
 # 6. The disk (mkdisk.sh): p1 the UKI, p2 the erofs with its hash tree, p3 the overlay
 kernel=$(ls "$OUT"/*-kernel.bin | head -n1)
 rootfs=$(ls "$OUT"/*-erofs-rootfs.img* | head -n1)
-disk=${rootfs%-erofs-rootfs.img*}-superwrt-efi.img.gz
+disk=${rootfs%-erofs-rootfs.img*}-uki-efi.img.gz
 "$HERE/mkdisk.sh" -K "$kernel" -R "$rootfs" -i "$IDS" -o "$disk" -d "$P3_MB" ${KEYDIR:+-s "$KEYDIR"} ${SPLASH:+-l "$SPLASH"}
 log "install / sysupgrade: $disk"
