@@ -110,11 +110,17 @@ start() {
 	done
 }
 
+# At shutdown procd gives a K script 15 s, then sends it SIGTERM, and kills it
+# 10 s later (rcS.c, not configurable): so the desktops stop all at once
+# (each gets the whole time, not what the ones before it left), the SIGTERM
+# is ignored, and desktop0 goes last with what's left (~23 s in all)
 stop() {
-	for n in 6 5 4 3 2 1; do
-		running "desktop$n" && lxc-stop -n "desktop$n" -t 30
-		entry_point_down "desktop$n"
+	trap '' TERM
+	for n in $SLOTS; do
+		running "desktop$n" && lxc-stop -n "desktop$n" -t 20 &
 	done
-	running desktop0 && lxc-stop -n desktop0 -t 10
+	wait
+	for n in $SLOTS; do entry_point_down "desktop$n"; done
+	running desktop0 && lxc-stop -n desktop0 -t 3
 	/etc/init.d/login_sock stop
 }
