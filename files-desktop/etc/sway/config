@@ -8,7 +8,9 @@
 # output eDP-1 mode 1920x1080@60Hz
 # output HDMI-A-1 mode 1920x1080 position 1920 0
 # input type:keyboard xkb_layout us
-# input *:*:Touchpad accel_profile flat
+# input 6127:24814:Lenovo_TrackPoint_Keyboard_II_Mouse {
+#    accel_profile flat
+# }
 
 input "type:touchpad" {
     dwt enabled
