@@ -42,8 +42,8 @@ disk (GPT)
   You only have to do this once (or never depending on your firmware), sysupgrade will upsert accordingly.
 
 - **Unified Kernel Image**: with Secure Boot, the firmware checks the signature of the
-  file, but not the command line it passes. The command line carries
-  the root hash, which must be inside the signed file, therefore a UKI is used. The command line is:
+  file, but not the command line it passes. The command line carries the root hash,
+  so the command line is instead placed inside a signed UKI. The command line is:
   ```
   root=/dev/dm-0 rootwait noinitrd console=ttyS0,115200n8
   dm-mod.waitfor=PARTUUID=<p2 GUID>
