@@ -47,7 +47,7 @@ disk (GPT)
   ```
   root=/dev/dm-0 rootwait noinitrd console=ttyS0,115200n8
   dm-mod.waitfor=PARTUUID=<p2 GUID>
-  dm-mod.create="vroot,,,ro,0 <blocks * 8> verity 1 PARTUUID=<p2> PARTUUID=<p2>
+  dm-mod.create="vroot,,,ro,0 <blocks * 8> verity 1 PARTUUID=<p2 GUID> PARTUUID=<p2 GUID>
   4096 4096 <blocks> <blocks> sha256 <root hash> <salt>"
   ```
 - **dm-verity**: the kernel sets up the verified root itself (`dm-init`, no
