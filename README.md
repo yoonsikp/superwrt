@@ -65,7 +65,6 @@ disk (GPT)
 ```
 ./build.sh [-u] [openwrt-dir]            # set up the tree, then build everything (default)
 TAG=v25.12.7 ./build.sh ...              # use a different tag or branch
-./build.sh -h                            # help
 ```
 
 1. **Pin the tree** to `TAG` (default `v25.12.6`). 
@@ -75,6 +74,5 @@ TAG=v25.12.7 ./build.sh ...              # use a different tag or branch
    Note: upstream `master` has `kmod-hid-multitouch` since 2026-11-11.
 4. **Kernel config** `kernel-config` → `env/kernel-config` (to override OpenWrt kernel config options).
 5. **Config** `diffconfig` → `.config` → `make defconfig` (creates the full build config).
-6. **Build.** The full `make download` pass runs once per feed update
-   (stamp `.superwrt-downloaded`); after that `make` fetches anything new
-   itself. Then `make -j<cores> IGNORE_ERRORS=m`: ignores failed modules, like the official builders .
+6. **Build.** make download (fast when everything is there), then `make -j<cores> IGNORE_ERRORS=m`,
+   a failing =m package is skipped, like the official builders.
