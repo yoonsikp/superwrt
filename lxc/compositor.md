@@ -41,7 +41,7 @@ OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  rootfs /rom/usr/s
    rootfs size (image.sh `-r`, 192 MiB) has room for it:
 
    ```sh
-   ./image.sh -F files -F ~/desktop0-out -p packages.txt ~/openwrt
+   ./image.sh -F files -F files-desktop -F ~/desktop0-out -p packages.txt ~/openwrt
    ```
 
    It ends up in the main squashfs at `/usr/share/superwrt/desktop0`;
@@ -76,14 +76,14 @@ does the reverse.
 | `…/usr/local/bin/login-shell` | Ctrl+Alt+0: switch to `SYSTEM`, focus the root shell there or start one (app id `system-login-shell`, assigned to `SYSTEM`); one start at a time (`flock`) |
 | `lxc/display/secctx.c` | creates a tagged socket (see below) |
 | `lxc/udev-seat.sh` | fake udev database (built-in devices only, or all with `-a`), copied into desktop0 |
-| `files/etc/config/desktop` | host settings: `all_input` (below) |
-| `files/etc/superwrt/desktop0.lxc` | desktop0's LXC config |
+| `files-desktop/etc/config/desktop` | host settings: `all_input` (below) |
+| `files-desktop/etc/superwrt/desktop0.lxc` | desktop0's LXC config |
 | `lxc/desktop/desktop-session.service` | for desktop1…6: their session (nested sway) as a systemd user service |
 | `lxc/desktop/sunshine/` | Sunshine in a desktop: libvirtualhid patch for Wayland keyboard/mouse input, build instructions |
-| `files/etc/superwrt/sway.conf` | **local sway settings** (outputs, keyboard layout), edited on the host |
-| `files/etc/init.d/desktop` | starts/stops desktop0 and the desktops |
-| `files/etc/init.d/login_sock` | Ctrl+Alt+0 host side: `socat` runs `/bin/login` per connection |
-| `files/etc/init.d/backlight` | the screen backlight for desktop0 (brightness keys): picks the device, links it at `/run/backlight` |
+| `files-desktop/etc/superwrt/sway.conf` | **local sway settings** (outputs, keyboard layout), edited on the host |
+| `files-desktop/etc/init.d/desktop` | starts/stops desktop0 and the desktops |
+| `files-desktop/etc/init.d/login_sock` | Ctrl+Alt+0 host side: `socat` runs `/bin/login` per connection |
+| `files-desktop/etc/init.d/backlight` | the screen backlight for desktop0 (brightness keys): picks the device, links it at `/run/backlight` |
 
 desktop0's LXC config: rootfs read-only from `/rom`, `tini` as init, no
 network, tmpfs `/run` and `/tmp`, each slot folder and the login folder
@@ -562,7 +562,7 @@ In a chroot on x86_64 (headless sway, pixman; no LXC, GPU or real input):
 | Tagged window (via `desktop2`) with app id `system-login-shell` | stays on `desktop2`; not taken for the login (Ctrl+Alt+0 twice with it open: one real login on `SYSTEM`) |
 | secctx (20 fresh sockets) | 20/20 work (way-secure 0.2.0: 1/20) |
 | secctx stopped / sway exits | socket removed, new clients refused, existing window keeps running / secctx exits |
-| `image.sh -F files -F <desktop0> -r 1024`, as a non-root user (official 25.12.6 ImageBuilder) | builds; squashfs-combined-efi 105 MB; desktop0 at `/usr/share/superwrt/desktop0`, host files in place, all root-owned with permissions kept |
+| `image.sh -F files -F files-desktop -F <desktop0> -r 1024`, as a non-root user (official 25.12.6 ImageBuilder) | builds; squashfs-combined-efi 105 MB; desktop0 at `/usr/share/superwrt/desktop0`, host files in place, all root-owned with permissions kept |
 
 Under LXC 5.0 on x86_64 (Ubuntu host; headless sway, no GPU; cgroup
 device rules left out, the host has no cgroup2 device controller):

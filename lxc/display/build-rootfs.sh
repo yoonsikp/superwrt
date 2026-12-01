@@ -5,7 +5,7 @@
 #   sudo lxc/display/build-rootfs.sh OUTDIR
 #
 # Result: OUTDIR/usr/share/superwrt/desktop0/, an overlay for image.sh:
-#   image.sh -F files -F OUTDIR -r 1024 ... ~/openwrt
+#   image.sh -F files -F files-desktop -F OUTDIR -r 1024 ... ~/openwrt
 # The container runs it read-only from /rom/usr/share/superwrt/desktop0.
 #
 # Needs root (it runs Alpine's apk in a chroot) and an x86_64 build host,
@@ -187,7 +187,7 @@ log "user and files"
 # mapped, so a desktop's first user (usually 1000) would otherwise be the
 # same kernel user as desktop0's compositor (and own its slot folder).
 # 65000-65533 are reserved on Debian and unused by Alpine and OpenWrt.
-# Must match user= in files/etc/init.d/login_sock.
+# Must match user= in files-desktop/etc/init.d/login_sock.
 run 'getent group seat >/dev/null || addgroup -S seat
 	addgroup -g 65000 display
 	adduser -D -u 65000 -G display -s /sbin/nologin display
@@ -227,4 +227,4 @@ if [ -n "${SUDO_UID:-}" ]; then
 fi
 
 log "done: $ROOT ($(du -sh "$ROOT" | cut -f1))"
-echo "    image.sh -F <repo>/files -F $OUT -r 1024 ... <openwrt-dir>"
+echo "    image.sh -F <repo>/files -F <repo>/files-desktop -F $OUT -r 1024 ... <openwrt-dir>"

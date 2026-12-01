@@ -30,7 +30,7 @@
 # Examples:
 #   ./image.sh ./openwrt
 #   ./image.sh -n lab -f firstboot/lab.sh ./openwrt
-#   ./image.sh -k ~/sb-keys -F files -F ~/desktop0-out ./openwrt
+#   ./image.sh -k ~/sb-keys -F files -F files-desktop -F ~/desktop0-out ./openwrt
 #
 # Run it on the same kind of host that ran build.sh: the ImageBuilder carries
 # that host's tools (a macOS-built ImageBuilder runs on macOS, and so on).

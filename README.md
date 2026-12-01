@@ -13,7 +13,8 @@ image.sh      - create bootable images with the ImageBuilder from build.sh
 packages.txt  - packages for image.sh (on top of the target defaults)
 
 feed/         - local package feed (backport hid-multitouch-custom, openzfs)
-files/        - files added/overwritten after build (e.g. inittab, pulseaudio, LXC configs)
+files/        - files added to every image (inittab, verified boot, sysupgrade)
+files-desktop/ - files for the optional compositor (desktop0, desktops, PulseAudio, backlight)
 firstboot/    - sample first-boot (uci-defaults) scripts
 patches/      - kernel patches (backport disable `kmod-fb`, kernel module signing)
 lxc/          - secure compositor, desktop patches, and container builder
@@ -117,5 +118,5 @@ lxc/display/build-rootfs.sh ~/desktop0-out
 
 ```
 PATH=$PATH:/usr/sbin:/sbin SW_EFI_STUB=$(find ~/x86-stub -name linuxx64.efi.stub) ./image.sh -n test7  \
--F ./files -F ~/desktop0-out  -f ./firstboot/ec25.sh -p ./packages.txt -s splash.bmp  ~/openwrt
+-F ./files -F ./files-desktop -F ~/desktop0-out  -f ./firstboot/ec25.sh -p ./packages.txt -s splash.bmp  ~/openwrt
 ```
