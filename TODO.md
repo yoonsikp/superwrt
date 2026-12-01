@@ -26,11 +26,10 @@
 
 ## Display (`lxc/compositor.md`)
 
-- [ ] Make desktop0's LXC config read-only and verified: move it from
-      `/etc/superwrt/desktop0.lxc` (writable overlay) to
-      `/usr/share/superwrt/desktop0.lxc` in the squashfs, next to its rootfs
-      (`/etc/init.d/desktop` links it). Host-specific settings stay in the
-      editable `/etc/superwrt/sway.conf`.
+- [x] desktop0's LXC config read-only and verified:
+      `/usr/share/superwrt/desktop0.lxc`, linked from `/rom` (the overlay
+      can't hide it there). Still in the overlay and so replaceable:
+      `/etc/init.d/desktop`, which makes that link.
 - [ ] First boot with desktop0 on real hardware: read-only rootfs from
       `/rom`, mounts, device rules, seatd/sway on the GPU, input via
       `udev-seat.sh`.

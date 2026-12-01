@@ -1,7 +1,9 @@
 # desktop0: the trusted compositor (sway + seatd, see lxc/compositor.md).
-# /etc/init.d/desktop links this file to <lxcpath>/desktop0/config.
-# The root filesystem is part of the OpenWrt image and used straight from
-# /rom (the read-only erofs): nothing can change it, not even root here.
+# /etc/init.d/desktop links this file, as /rom/usr/share/superwrt/desktop0.lxc,
+# to <lxcpath>/desktop0/config. Like the root filesystem it's part of the
+# image and used straight from /rom (the read-only, verified erofs): neither
+# the overlay nor root can change it. Settings meant to be changed live in
+# /etc/superwrt/sway.conf and /etc/config/desktop.
 
 lxc.uts.name = desktop0
 lxc.rootfs.path = dir:/rom/usr/share/superwrt/desktop0
