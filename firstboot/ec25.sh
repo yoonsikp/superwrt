@@ -114,6 +114,11 @@ fi
 chmod 666 /dev/dri/renderD128
 chmod 666 /dev/net/tun
 
+# Unfiltered PulseAudio for every host user (and any desktop that mounts
+# /run/pulse-share), mic included; undone by a pulseaudio restart. Better:
+# full_audio=1 for the desktop in /etc/config/desktop.
+#chmod 0755 /run/pulse-share
+
 EOF
 
 uci set system.@system[0].ec25_done=1

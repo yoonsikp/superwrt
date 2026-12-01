@@ -12,3 +12,10 @@ config desktop 'desktop0'
 # from starting (its slot is still made: lxc-start -n desktopN by hand):
 # config desktop 'desktop2'
 #	option autostart '0'
+#
+# Sound through a desktop's slot (/mnt/slot/pulse/native) is filtered: no
+# recording (mic or output monitors), no stream or mic volume. To give one
+# desktop everything, recording included (applies after
+# /etc/init.d/desktop restart):
+# config desktop 'desktop3'
+#	option full_audio '1'

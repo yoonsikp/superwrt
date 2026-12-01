@@ -130,9 +130,10 @@ PULSE_SERVER=unix:/mnt/slot/pulse/native
 # For GPU acceleration
 lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0
 
-# For Mic / Monitor Access
-lxc.mount.entry = /run/pulse-open mnt/pulse none bind,create=dir 0 0
-PULSE_SERVER=unix:/mnt/pulse/native
+# For Mic / Monitor Access (same socket, unfiltered), on the host in /etc/config/desktop:
+#   config desktop 'desktop<n>'
+#       option full_audio '1'
+# then /etc/init.d/desktop restart
 ```
 ## Bootable Image
 

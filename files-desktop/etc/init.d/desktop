@@ -94,8 +94,15 @@ start() {
 	# display-init, which runs udev-seat.sh with -a then
 	all_input=$(uci -q get desktop.desktop0.all_input)
 	[ "$all_input" = 1 ] || all_input=0
+	# Slots whose desktop has full_audio=1: their sec_pulse passes
+	# everything, recording included (display-init), e.g. "2,5"
+	full_audio=
+	for n in $SLOTS; do
+		[ "$(uci -q get "desktop.desktop$n.full_audio")" = 1 ] && full_audio=${full_audio:+$full_audio,}$n
+	done
 	if ! running desktop0 "$SYSPATH" &&
-	   ! lxc-start -P "$SYSPATH" -n desktop0 -s "lxc.environment=UDEV_SEAT_ALL=$all_input"; then
+	   ! lxc-start -P "$SYSPATH" -n desktop0 -s "lxc.environment=UDEV_SEAT_ALL=$all_input" \
+		-s "lxc.environment=SEC_PULSE_FULL=$full_audio"; then
 		logger -t desktop "desktop0 (compositor) failed to start"
 		return 1
 	fi

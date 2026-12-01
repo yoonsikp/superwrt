@@ -149,10 +149,10 @@ boot menu or editable command line.
       `brightness`: e.g. make the host's input devices readable by every
       host user. desktop0 keeps `chown`; it owns those nodes as root, so
       `chmod` needs no capability.
-- [ ] **`/run/pulse-open` gives every host user PulseAudio unfiltered**,
-      recording the mic included, for as long as it exists (`system.pa`).
-      Make it switchable (e.g. `option open_socket` in
-      `/etc/config/desktop`), or drop it once no desktop needs it.
+- [x] **Unfiltered PulseAudio only for chosen desktops**: the second,
+      open socket (`/run/pulse-open`, every host user, the mic included) is
+      gone. A desktop gets everything only with `full_audio=1` in
+      `/etc/config/desktop` (its `sec_pulse -a`), through its own slot.
 - [ ] **`sec_pulse`**:
   - [ ] one user (`audio`) for all slots: a desktop that takes over its
         `sec_pulse` reaches the others' (harmless, they're filtered) and

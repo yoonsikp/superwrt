@@ -43,11 +43,12 @@ so it never runs.
 A desktop: no `/dev/snd` lines and no sound mount in its config;
 `PULSE_SERVER=unix:/mnt/slot/pulse/native` for the session (in
 `desktop-session.service`), and its own sound server masked:
-`systemctl --user mask pulseaudio.service pulseaudio.socket`. Without the
-compositor, or for a desktop that should have everything (recording
-included), the host's second, unfiltered socket: `lxc.mount.entry =
-/run/pulse-open mnt/pulse none bind,create=dir 0 0` and
-`PULSE_SERVER=unix:/mnt/pulse/native`. It's open to every host user too.
+`systemctl --user mask pulseaudio.service pulseaudio.socket`. For a desktop
+that should have everything (recording included): `option full_audio '1'`
+in its section of the host's `/etc/config/desktop`, then
+`/etc/init.d/desktop restart`; its `sec_pulse` then passes every command
+(`-a`), same socket. Without the compositor there's no way in for desktops
+(the host's `/run/pulse-share` is root's and desktop0's only).
 
 Tested in an OpenWrt 25.12.6 chroot (no card, no procd): `start_service`
 gives the command without `--disallow-module-loading`; `/run/pulse-share`

@@ -9,7 +9,7 @@ etc/init.d/desktop                      starts desktop0 and the desktops, makes 
 etc/init.d/login_sock                   the root login socket for desktop0 (/run/desktop/login)
 etc/init.d/pulseaudio                   PulseAudio's system instance (state in /etc/pulse-state)
 etc/init.d/backlight                    the screen backlight for sway's brightness keys
-etc/pulse/system.pa                     PulseAudio's sockets: /run/pulse-share (desktop0), /run/pulse-open
+etc/pulse/system.pa                     PulseAudio's socket: /run/pulse-share (desktop0's sec_pulse, root)
 etc/pulse/client.conf                   pactl and friends on the host use /run/pulse-share
 etc/hotplug.d/sound/50-pulseaudio       adds and removes sound cards in PulseAudio
 etc/sway/config                         local sway settings for desktop0 (kept across sysupgrade)

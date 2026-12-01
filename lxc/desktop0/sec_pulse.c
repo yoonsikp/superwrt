@@ -1,5 +1,7 @@
 // sec_pulse: a PulseAudio native-protocol proxy that blocks recording.
-//   sec_pulse LISTEN_SOCKET UPSTREAM_SOCKET
+//   sec_pulse [-a] LISTEN_SOCKET UPSTREAM_SOCKET
+// -a: full access, every command passed on (recording included), for a
+// desktop with full_audio=1 in the host's /etc/config/desktop
 // Clients connect to LISTEN_SOCKET (at most MAX_CLIENTS at a time); each
 // connection is relayed to UPSTREAM_SOCKET packet by packet. Client
 // commands are checked against an allowlist, statelessly (by command
@@ -36,6 +38,8 @@
 #define ERR_ACCESS 1
 #define ERR_NOENTITY 5
 #define MAX_CLIENTS 32                 // connections per socket (one process each)
+
+static int full_access;                 // -a: every command passed on
 
 // Client commands passed on (PulseAudio 17 native-common.h numbers). Not
 // here, among others: 19 remove sample, 44/45 default sink/source, 67 move
@@ -191,7 +195,7 @@ static void relay(int client, const char *upstream_path)
 			if ((len = read_packet(client, &pkt)) < 0)
 				return;
 			channel = get_u32(pkt + 4);
-			if (channel == CONTROL) {
+			if (channel == CONTROL && !full_access) {
 				const unsigned char *t = pkt + DESC_LEN;
 
 				// a command starts with two u32: command, tag
@@ -244,8 +248,13 @@ int main(int argc, char **argv)
 	sigset_t chld;
 	int lfd;
 
+	if (argc == 4 && strcmp(argv[1], "-a") == 0) {
+		full_access = 1;
+		argv++;
+		argc--;
+	}
 	if (argc != 3 || strlen(argv[1]) >= sizeof(sa.sun_path)) {
-		fprintf(stderr, "usage: sec_pulse LISTEN_SOCKET UPSTREAM_SOCKET\n");
+		fprintf(stderr, "usage: sec_pulse [-a] LISTEN_SOCKET UPSTREAM_SOCKET\n");
 		return 2;
 	}
 	sigaction(SIGCHLD, &sc, NULL);

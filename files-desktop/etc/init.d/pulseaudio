@@ -13,8 +13,6 @@ USE_PROCD=1
 # - /run/pulse-share (pulse, group 65001 = desktop0's "audio", 0750): the
 #   one socket's folder; desktop0's sec_pulse relays it to the desktops
 #   (no recording), host users other than root can't reach it
-# - /run/pulse-open (pulse, 0755): a second, unfiltered socket (system.pa),
-#   for desktops that mount it directly
 # - /etc/machine-id, made once (kept across sysupgrade, keep.d/desktop):
 #   PulseAudio names its state files after it, else after the hostname (a
 #   new hostname would start with default volumes)
@@ -37,9 +35,6 @@ start_service() {
 	mkdir -p /run/pulse-share
 	chmod 0750 /run/pulse-share
 	chown pulse:65001 /run/pulse-share
-	mkdir -p /run/pulse-open
-	chmod 0755 /run/pulse-open
-	chown pulse:pulse /run/pulse-open
 	mkdir -p /etc/pulse-state
 	chmod 0700 /etc/pulse-state
 	chown -R pulse:pulse /etc/pulse-state   # also files restored by sysupgrade
