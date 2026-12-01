@@ -61,10 +61,7 @@ entry_point_down() {
 start() {
 	# umask 022 (new files rw-r--r--, folders rwxr-xr-x), the Linux default.
 	# Why: LuCI's Start/Restart buttons run this through rpcd, which uses
-	# umask 077 (boot via procd and SSH give 022). lxc-start inherits it, so
-	# do the folders LXC creates while starting the containers (e.g.
-	# desktop0's mount point /run/display) and each container's first
-	# process. This makes a start from LuCI behave like one at boot.
+	# umask 077 (boot via procd and SSH give 022). 
 	# Why it's safe: only this function is affected; nothing here or in LXC's
 	# setup writes secrets, and /run/desktop gets 700 explicitly below, so its
 	# protection doesn't depend on the umask. Anything secret added later must
