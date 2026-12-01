@@ -3,10 +3,7 @@
 
 config display 'display'
 	# Input devices desktop0's sway uses (lxc/udev-seat.sh):
-	#   0  built-in only (PS/2, I2C, SPI, ACPI/platform...): a plugged-in
-	#      or injected device is ignored
-	#   1  all: also USB, Bluetooth and virtual devices (uinput/uhid). A
-	#      desktop given /dev/uinput could then type into desktop0, the
-	#      Ctrl+Alt+0 root login included.
+	#   0  built-in only (PS/2, I2C, SPI, ACPI/platform...)
+	#   1  all: also USB, Bluetooth and virtual devices (uinput/uhid)
 	# Read when desktop0 starts; devices plugged in later need a restart.
 	option all_input '1'
