@@ -57,7 +57,7 @@ disk (GPT)
   UKI's command line; a changed block gives a read error. The hash tree is
   in the rootfs partition, not the ESP: dm-verity holds its devices
   exclusively, and the ESP must stay mountable (preinit, sysupgrade).
-- **Why a UKI**: with Secure Boot, the firmware checks the signature of the
+- **UKI**: with Secure Boot, the firmware checks the signature of the
   file, but not the command line it passes. The command line carries
   the root hash, which must be inside the signed file, thus a UKI is used
 
