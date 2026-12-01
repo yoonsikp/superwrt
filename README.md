@@ -40,14 +40,14 @@ disk (GPT)
   efi_ensure_bootentry 1
   ```
   You only have to do this once (or never depending on your firmware), sysupgrade will upsert accordingly.
-  
+
+- **Unified Kernel Image**: with Secure Boot, the firmware checks the signature of the
+  file, but not the command line it passes. The command line carries
+  the root hash, which must be inside the signed file, thus a UKI is used
 - **dm-verity**: the kernel sets up the verified root itself (`dm-init`, no
   initramfs). Every read of `/rom` is checked against the root hash in the
   UKI's command line; a changed block gives a read error. The hash tree is
   within the rootfs partition, since dm-verity holds its devices exclusively
-- **Unified Kernel Image**: with Secure Boot, the firmware checks the signature of the
-  file, but not the command line it passes. The command line carries
-  the root hash, which must be inside the signed file, thus a UKI is used
 - **IDs per build**: every `image.sh` run makes new GUIDs for the three
   partitions and a new filesystem UUID for the overlay. The UKI finds its
   rootfs by GUID (`dm-mod.create`); preinit, extroot and sysupgrade then use
