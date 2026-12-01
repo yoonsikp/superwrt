@@ -33,7 +33,7 @@ sudo lxc/display/build-rootfs.sh ./desktop0-out
 
 ```
 disk (GPT)
-├── p1  kernel   /boot/ (64 MiB): ESP (FAT16), \EFI\BOOT\BOOTX64.EFI = UKI:
+├── p1  kernel   /boot/ (64 MiB): ESP (FAT32), \EFI\BOOT\BOOTX64.EFI = UKI:
 │                kernel + command line (verity root hash), temporary upgrade files
 ├── p2  rootfs   /rom/ (192 MiB): EROFS (lz4hc), verified by dm-verity,
 |                the hash tree is appended after the EROFS 
