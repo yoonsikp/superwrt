@@ -5,21 +5,15 @@ RAMFS_COPY_BIN='sfdisk efibootmgr'
 
 . /lib/upgrade/dm-verity-helper.sh
 
-# sw_read_image IMAGE: GPT into /tmp/image.bs, table into /tmp/partmap.image ("N start size", sectors)
+# platform_read_image IMAGE: GPT into /tmp/image.bs, table into /tmp/partmap.image ("N start size", sectors)
 # image.bs is extended (sparse) to the image's size, up to the backup GPT header: sfdisk checks it
-sw_read_image() {
+platform_read_image() {
 	local backup_lba_addr
 	get_image_dd "$1" of=/tmp/image.bs count=63 bs=512b
 	backup_lba_addr="$(hexdump -s 544 -n 4 -e '1/4 "%u"' /tmp/image.bs)"
 	[ -n "$backup_lba_addr" ] || { v "No Backup GPT Header in the image"; return 1; }
 	dd if=/dev/null of=/tmp/image.bs bs=512 seek=$(($backup_lba_addr + 1)) 2>/dev/null
 	get_partitions /tmp/image.bs image
-}
-
-# sw_same_layout: the disk's p1-p3 are the image's (after sw_read_image, export_verity_bootdevice)
-sw_same_layout() {
-	get_partitions "/dev/$BOOTDEV" bootdisk
-	[ -z "$(grep -F -x -v -f /tmp/partmap.bootdisk /tmp/partmap.image)" ]
 }
 
 platform_check_image() {
@@ -30,9 +24,10 @@ platform_check_image() {
 		return 1
 	}
 	export_verity_bootdevice || return 1
-	sw_read_image "$1" || return 1
+	platform_read_image "$1" || return 1
+	get_partitions "/dev/$BOOTDEV" bootdisk
 
-	if sw_same_layout; then
+	if [ -z "$(grep -F -x -v -f /tmp/partmap.bootdisk /tmp/partmap.image)" ]; then
 		v "Writing p1-p3 of /dev/$BOOTDEV"
 	else
 		v "Partition layout has changed. Full image will be written: the whole disk is replaced (the settings backup still comes back)."
@@ -56,9 +51,10 @@ platform_do_upgrade() {
 
 	export_verity_bootdevice || return 1
 	sync
-	sw_read_image "$1" || return 1
+	platform_read_image "$1" || return 1
+	get_partitions "/dev/$BOOTDEV" bootdisk
 
-	if [ "$UPGRADE_OPT_SAVE_PARTITIONS" = "1" ] && sw_same_layout; then
+	if [ "$UPGRADE_OPT_SAVE_PARTITIONS" = "1" ] && [ -z "$(grep -F -x -v -f /tmp/partmap.bootdisk /tmp/partmap.image)" ]; then
 		# new GUIDs for p1-p3 (the UKI finds its rootfs by GUID); only the GPT changes
 		v "Setting the new build's partition GUIDs"
 		for n in 1 2 3; do
