@@ -1,3 +1,27 @@
+# superwrt changes to the stock config (downloads.openwrt.org .../x86/64/config.buildinfo)
+# Left out: BUILDBOT, MAKE_TOOLCHAIN, SDK, SDK_LLVM_BPF, COLLECT_KERNEL_DEBUG, JSON_CYCLONEDX_SBOM
+
+# Image and build: erofs only (mkdisk.sh), no GRUB, OpenZFS from feed/, no failsafe
+CONFIG_TARGET_ROOTFS_EROFS=y
+# CONFIG_TARGET_ROOTFS_EXT4FS is not set
+# CONFIG_TARGET_ROOTFS_SQUASHFS is not set
+# CONFIG_TARGET_ROOTFS_TARGZ is not set
+# CONFIG_GRUB_IMAGES is not set
+# CONFIG_GRUB_EFI_IMAGES is not set
+# CONFIG_IB_STANDALONE is not set
+CONFIG_PACKAGE_zfs=m
+CONFIG_PACKAGE_zfs-zdb=m
+CONFIG_PREINITOPT=y
+CONFIG_TARGET_PREINIT_DISABLE_FAILSAFE=y
+
+# Kernel: SECURITY for lockdown (kernel-config), no SysRq, kexec or crash dump, RT group scheduling off (real-time sway)
+CONFIG_KERNEL_SECURITY=y
+# CONFIG_KERNEL_MAGIC_SYSRQ is not set
+# CONFIG_KERNEL_KEXEC is not set
+# CONFIG_KERNEL_CRASH_DUMP is not set
+# CONFIG_KERNEL_RT_GROUP_SCHED is not set
+
+# Stock, unchanged
 CONFIG_TARGET_x86=y
 CONFIG_TARGET_x86_64=y
 CONFIG_TARGET_MULTI_PROFILE=y
@@ -65,19 +89,3 @@ CONFIG_VERSION_REPO="https://downloads.openwrt.org/releases/25.12.6"
 CONFIG_VERSION_SUPPORT_URL=""
 CONFIG_ALL_NONSHARED=y
 CONFIG_IB=y
-# CONFIG_IB_STANDALONE is not set
-CONFIG_PACKAGE_zfs=m
-CONFIG_PACKAGE_zfs-zdb=m
-# CONFIG_KERNEL_MAGIC_SYSRQ is not set
-CONFIG_KERNEL_SECURITY=y
-# CONFIG_KERNEL_KEXEC is not set
-# CONFIG_KERNEL_RT_GROUP_SCHED is not set
-# CONFIG_KERNEL_CRASH_DUMP is not set
-# CONFIG_TARGET_ROOTFS_EXT4FS is not set
-CONFIG_TARGET_ROOTFS_EROFS=y
-# CONFIG_TARGET_ROOTFS_SQUASHFS is not set
-# CONFIG_TARGET_ROOTFS_TARGZ is not set
-# CONFIG_GRUB_IMAGES is not set
-# CONFIG_GRUB_EFI_IMAGES is not set
-CONFIG_PREINITOPT=y
-CONFIG_TARGET_PREINIT_DISABLE_FAILSAFE=y
