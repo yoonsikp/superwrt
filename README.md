@@ -84,8 +84,11 @@ TAG=v25.12.7 ./build.sh ...              # use a different tag or branch
 ## Secure Compositor
 Runs the Sway compositor in a read-only Alpine Container, with security-tagged Wayland sockets shared to individual containers.
 The windows are strictly displayed on their respective `desktop[1-6]` workspaces, which are fullscreen by default (no borders).
-Press `Ctrl+Alt+n` to access the respective `desktop[n]` workspace. Press `Ctrl+Alt+0` to access a login shell on the SYSTEM (trusted) workspace.
+Press `Ctrl+Alt+n` to access the respective `desktop[n]` workspace. Boots to `desktop1` by default.
+Press `Ctrl+Alt+0` to access a login shell on the SYSTEM (trusted) workspace.
 Disable insecure inputs (USB mouse, keyboard, etc.) by editing `/etc/config/desktop --> all_input 0`.
+Modify the sway configuration at `/etc/superwrt/sway.conf`.
+
 ```
 lxc/display/build-rootfs.sh ~/desktop0-out
 ```
