@@ -24,4 +24,5 @@ cmp -s "$HERE/kernel-config" env/kernel-config || cp "$HERE/kernel-config" env/k
 cp "$HERE/diffconfig" .config && make defconfig
 make download -j"$(getconf _NPROCESSORS_ONLN)"
 make -j"$(getconf _NPROCESSORS_ONLN)" IGNORE_ERRORS=m || make -j1 V=s IGNORE_ERRORS=m   # failed: again, one job, to show the error
+rm -f build_dir/target-*/linux-*/linux-*/scripts/sign-file-openssl   # patches/0002 builds it to sign the kmods
 echo "images: $TREE/bin/targets/x86/64/"

@@ -10,9 +10,9 @@ build) and the hash the kernel config names. It runs after RSTRIP:
 stripping rewrites the module and drops an appended signature. Nothing
 happens when the kernel config has no CONFIG_MODULE_SIG=y.
 
-The signing tool is the kernel's scripts/sign-file.c, compiled once per
-kernel build against the build host's system OpenSSL, in a clean
-environment: the kernel build's own scripts/sign-file is linked against
+The signing tool is the kernel's scripts/sign-file.c, compiled on first use
+as scripts/sign-file-openssl (build.sh deletes it after the build) against
+the build host's system OpenSSL, in a clean environment: the kernel build's own scripts/sign-file is linked against
 OpenWrt's host LibreSSL (staging_dir/host), which only signs with SHA-1.
 In this repository, we use SHA-512 to sign the modules. 
 
@@ -30,7 +30,7 @@ diff --git a/include/package-pack.mk b/include/package-pack.mk
 +	@# host LibreSSL, which only signs with SHA-1).
 +	@if grep -q '^CONFIG_MODULE_SIG=y' $(LINUX_DIR)/.config 2>/dev/null && \
 +	    find $$(IDIR_$(1)) -name '*.ko' | grep -q .; then \
-+		sf=$(LINUX_DIR)/scripts/sign-file-superwrt; \
++		sf=$(LINUX_DIR)/scripts/sign-file-openssl; \
 +		if [ ! -x "$$$$sf" ]; then \
 +			tmp=$$$$(mktemp "$$$$sf.XXXXXX") && \
 +			env -i PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin \
