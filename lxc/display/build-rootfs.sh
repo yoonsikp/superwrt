@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build the root filesystem of desktop0, the trusted compositor container:
-# Alpine Linux (x86_64) with sway, seatd, foot, Mesa and secctx.
+# Alpine Linux (x86_64) with sway, seatd, foot, Mesa (without LLVM) and secctx.
 #
 #   sudo lxc/display/build-rootfs.sh OUTDIR
 #
@@ -38,6 +38,12 @@ SWAY_SOURCE=${SWAY_SOURCE:-}
 # Alpine's makedepends for sway (aports), plus the compiler (abuild adds
 # build-base itself) and patch
 SWAY_BUILD_DEPS="basu-dev cairo-dev eudev-dev gdk-pixbuf-dev json-c-dev libcap-utils libevdev-dev libinput-dev libxkbcommon-dev linux-pam-dev meson ninja pango-dev pcre2-dev wayland-dev wayland-protocols wlroots-dev build-base pkgconf patch"
+# Mesa is rebuilt without LLVM (see 4c). Same source and checksum as Alpine's
+# package (aports main/mesa, 3.23); LLVM and clang are only for build tools
+MESA_VERSION=25.2.7
+MESA_URL=https://mesa.freedesktop.org/archive/mesa-$MESA_VERSION.tar.xz
+MESA_SHA512=87dd815e0d11d6ec0eb969ee93d3f376103bb899d90599e0b7902394e41c58139384df79f89633e132ca969348d3320f55308a74651d409b454d51f1bcda27bc
+MESA_BUILD_DEPS="build-base bison flex meson python3 py3-mako py3-packaging py3-ply py3-yaml py3-cparser libdrm-dev elfutils-dev eudev-dev expat-dev libx11-dev libxext-dev libxfixes-dev libxrandr-dev libxxf86vm-dev libxdamage-dev libxshmfence-dev libxcb-dev wayland-dev wayland-protocols xorgproto zlib-dev zstd-dev libxml2-dev glslang-dev cbindgen llvm21-dev clang21-dev libclc-dev spirv-llvm-translator-dev spirv-tools-dev"
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 die() { echo "error: $*" >&2; exit 1; }
@@ -141,6 +147,40 @@ run "apk add -q --no-cache --virtual .sway-build $SWAY_BUILD_DEPS &&
 	cd / && apk del -q .sway-build"
 run 'sway --version'
 
+# 4c. Mesa without LLVM: Alpine's links every driver against libLLVM (170 MiB, for
+# llvmpipe and old GPUs); this one has radeonsi, iris, crocus and softpipe only.
+# Stage 1 builds mesa_clc and vtn_bindgen2 (iris's internal shaders) with LLVM,
+# stage 2 Mesa with those; its libraries replace Alpine's, libLLVM is deleted.
+log "building Mesa $MESA_VERSION without LLVM"
+installed=$(run "apk list -I mesa 2>/dev/null" | sed -n 's/^mesa-\([0-9.]*\)-r.*/\1/p')
+[ "$installed" = "$MESA_VERSION" ] ||
+	die "Alpine's Mesa is '$installed', this build is for $MESA_VERSION: check and update it"
+fetch "$MESA_URL" "$WORK/mesa.tar.xz"
+echo "$MESA_SHA512  $WORK/mesa.tar.xz" | sha512sum -c - >/dev/null || die "checksum mismatch for the Mesa source"
+mkdir -p "$ROOT/tmp/mesa"
+tar -xJf "$WORK/mesa.tar.xz" -C "$ROOT/tmp/mesa" --strip-components=1
+run "apk add -q --no-cache --virtual .mesa-build $MESA_BUILD_DEPS &&
+	cd /tmp/mesa && {
+	PATH=\$PATH:/usr/lib/llvm21/bin meson setup tools -Dllvm=enabled -Dshared-llvm=enabled \
+		-Dgallium-drivers=iris -Dvulkan-drivers= -Dplatforms= -Dglx=disabled -Degl=disabled \
+		-Dgbm=disabled -Dopengl=false -Dgles1=disabled -Dgles2=disabled -Dmesa-clc=enabled \
+		-Dprecomp-compiler=enabled -Dintel-rt=disabled -Dvideo-codecs= -Dbuild-tests=false &&
+	ninja -C tools src/compiler/clc/mesa_clc src/compiler/spirv/vtn_bindgen2 &&
+	cp tools/src/compiler/clc/mesa_clc tools/src/compiler/spirv/vtn_bindgen2 /usr/local/bin/ &&
+	meson setup build --prefix=/usr --buildtype=release -Db_ndebug=true -Dllvm=disabled \
+		-Damd-use-llvm=false -Ddraw-use-llvm=false -Dmesa-clc=system -Dprecomp-compiler=system \
+		-Dgallium-drivers=radeonsi,iris,crocus,softpipe -Dvulkan-drivers= -Dplatforms=x11,wayland \
+		-Dglx=dri -Dgbm=enabled -Degl=enabled -Dgles1=enabled -Dgles2=enabled -Dexpat=enabled \
+		-Dzstd=enabled -Dshader-cache=enabled -Dxmlconfig=enabled -Dgallium-va=disabled \
+		-Dgallium-vdpau=disabled -Dgallium-rusticl=false -Dvideo-codecs= -Dbuild-tests=false \
+		-Dintel-rt=disabled &&
+	ninja -C build && DESTDIR=/tmp/mesa/dest meson install -C build --no-rebuild --strip; \
+	} >/tmp/mesa-build.log 2>&1 || { tail -30 /tmp/mesa-build.log; exit 1; }
+	rm -rf dest/usr/include dest/usr/lib/pkgconfig /usr/lib/dri/*_dri.so /usr/local/bin/mesa_clc /usr/local/bin/vtn_bindgen2 &&
+	cp -a dest/usr/. /usr/ && cd / && apk del -q .mesa-build &&
+	! ldd /usr/lib/libgallium-$MESA_VERSION.so | grep -q libLLVM && rm -f /usr/lib/libLLVM.so*" ||
+	die "the Mesa build failed, or its libgallium still needs libLLVM"
+
 # 5. User, groups, container files
 log "user and files"
 # display: uid/gid 65000, not 1000. In privileged containers uids aren't
@@ -170,6 +210,7 @@ rm -rf "$ROOT/var/cache/apk/"* "$ROOT/root/.ash_history"
 	echo "# desktop0 root filesystem, built $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 	echo "# Alpine $(cat "$ROOT/etc/alpine-release") $ARCH, $(run 'sway --version')"
 	echo "# sway rebuilt from $SWAY_VERSION source with sway-sandboxed-placement.patch"
+	echo "# Mesa rebuilt from $MESA_VERSION source without LLVM (radeonsi, iris, crocus, softpipe)"
 	awk '/^P:/ { p = substr($0, 3) } /^V:/ { print p "-" substr($0, 3) }' \
 		"$ROOT/lib/apk/db/installed" | sort
 } > "$ROOT/etc/superwrt-desktop0.packages"
