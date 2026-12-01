@@ -79,3 +79,26 @@ TAG=v25.12.7 ./build.sh ...              # use a different tag or branch
    a failing =m package is skipped, like the official builders. If the build
    still fails, it runs again as `make -j1 V=s` (one job, full output), so the
    error is the last thing on screen.
+
+## Image Build
+```
+# Usage: ./image.sh [options] <openwrt-dir>
+#   -p FILE    package list (default: packages.txt next to this script)
+#   -f FILE    first-boot script, installed as /etc/uci-defaults/99-<name>
+#   -F DIR     extra files to put in the image (overlay, like OpenWrt FILES=);
+#              repeatable, applied in order (later ones win)
+#   -n NAME    variant name: outputs go to <out>/images/NAME and image file
+#              names get NAME added (default: default)
+#   -o DIR     work dir (default: <openwrt-dir>/ib-work)
+#   -a FILE    ImageBuilder archive (default: newest in <openwrt-dir>/bin/targets)
+#   -P NAME    profile (default: generic)
+#   -r MB      rootfs partition size in MB (default 192); keep it the same
+#              across upgrades
+#   -k DIR     sign the UKI for Secure Boot with DIR/db.key + DIR/db.crt
+#   -s FILE    boot logo shown by the UKI (uncompressed BMP, e.g. splash.bmp)
+#   -d MB      overlay partition size in MB, 64-128 (default 128); keep it
+#              the same across upgrades
+#   -x         re-extract the ImageBuilder (done automatically when the
+#              archive is newer than the extracted copy, e.g. after a rebuild)
+#
+```
