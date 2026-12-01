@@ -178,7 +178,7 @@ run "apk add -q --no-cache --virtual .mesa-build $MESA_BUILD_DEPS &&
 	} >/tmp/mesa-build.log 2>&1 || { tail -30 /tmp/mesa-build.log; exit 1; }
 	rm -rf dest/usr/include dest/usr/lib/pkgconfig /usr/lib/dri/*_dri.so /usr/local/bin/mesa_clc /usr/local/bin/vtn_bindgen2 &&
 	cp -a dest/usr/. /usr/ && cd / && apk del -q .mesa-build &&
-	! ldd /usr/lib/libgallium-$MESA_VERSION.so | grep -q libLLVM && rm -f /usr/lib/libLLVM.so*" ||
+	! ldd /usr/lib/libgallium-$MESA_VERSION.so | grep -q libLLVM && rm -f /usr/lib/libLLVM*" ||
 	die "the Mesa build failed, or its libgallium still needs libLLVM"
 
 # 5. User, groups, container files
