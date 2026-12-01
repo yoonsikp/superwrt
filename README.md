@@ -52,7 +52,7 @@ disk (GPT)
   partitions and a new filesystem UUID for the overlay. The UKI finds its
   rootfs by GUID (`dm-mod.create`); preinit, extroot and sysupgrade then use
   the relative disk under `/dev/dm-0` (prevents issues with cloned GUIDs).
-  sysupgrade puts the new build's GUIDs on p1-p3 before writing them
+  sysupgrade puts the new build's GUIDs on p1-p3 when writing them
   (`sfdisk`), which further prevents collisions.
 
 Other disks (e.g. one mounted on `/srv` for LXC containers) are yours.
