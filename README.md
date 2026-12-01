@@ -73,7 +73,7 @@ TAG=v25.12.7 ./build.sh ...              # use a different tag or branch
 3. **Package Feeds** `feeds.conf` = the release's feeds + `src-link custom <repo>/feed`.
    Run with `-u` to update feeds (uses network), local feed is re-indexed on every run.
    Note: upstream `master` has `kmod-hid-multitouch` since 2026-11-11.
-4. **Kernel config** `kernel-config` → `env/kernel-config` (to override OpenWrt kernel flags).
+4. **Kernel config** `kernel-config` → `env/kernel-config` (to override OpenWrt kernel config options).
 5. **Config** `diffconfig` → `.config` → `make defconfig` (creates the full build config).
 6. **Build.** The full `make download` pass runs once per feed update
    (stamp `.superwrt-downloaded`); after that `make` fetches anything new
