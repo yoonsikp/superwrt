@@ -39,7 +39,7 @@ CMDLINE="root=/dev/dm-0 rootwait noinitrd console=ttyS0,115200n8 dm-mod.waitfor=
 ukify build --linux "$KERNEL" --cmdline "$CMDLINE" --stub "$STUB" ${SPLASH:+--splash "$SPLASH"} \
 	${KEYDIR:+--secureboot-private-key "$KEYDIR/db.key" --secureboot-certificate "$KEYDIR/db.crt"} --output "$W/BOOTX64.EFI" >/dev/null
 truncate -s $P1 "$W/p1.img"
-mkfs.fat -F 32 -n KERNEL "$W/p1.img" >/dev/null
+mkfs.fat -F 32 -n kernel "$W/p1.img" >/dev/null 2>&1 || die "mkfs.fat failed"   # lowercase like the GPT names (it warns: DOS only)
 mmd -i "$W/p1.img" ::/EFI ::/EFI/BOOT
 mcopy -i "$W/p1.img" "$W/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
 
