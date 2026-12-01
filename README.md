@@ -41,7 +41,7 @@ disk (GPT)
   export_verity_bootdevice
   efi_ensure_bootentry 1
   ```
-  You only have to do this once (or never depending on your firmware), sysupgrade will update it or create one if it's not present.
+  You only have to do this once (or never depending on your firmware), sysupgrade will upsert accordingly.
   
 - **dm-verity**: the kernel sets up the verified root itself (`dm-init`, no
   initramfs). Every read of `/rom` is checked against the root hash in the
