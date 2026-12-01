@@ -190,3 +190,8 @@ SW_EFI_STUB=$(find ~/x86-stub -name linuxx64.efi.stub) ./image.sh -k ~/sb-keys -
 ```sh
 sudo apt install qemu-user-static binfmt-support
 ```
+
+## Code Review
+Every line of code outside of ./lxc/ has been thoroughly reviewed, tested, and is thought to be functional.
+I am still in the process of reviewing `./lxc/` for security, but this full-setup has been tested to work.
+
