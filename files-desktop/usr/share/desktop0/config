@@ -3,7 +3,7 @@
 # to <lxcpath>/desktop0/config. Like the root filesystem it's part of the
 # image and used straight from /rom (the read-only, verified erofs): neither
 # the overlay nor root can change it. Settings meant to be changed live in
-# /etc/superwrt/sway.conf and /etc/config/desktop.
+# /etc/sway/config and /etc/config/desktop.
 
 lxc.uts.name = desktop0
 lxc.rootfs.path = dir:/rom/usr/share/desktop0/rootfs
@@ -81,7 +81,7 @@ lxc.mount.entry = /run/desktop/5/pulse run/audio/5 none bind,create=dir,optional
 lxc.mount.entry = /run/desktop/6/pulse run/audio/6 none bind,create=dir,optional 0 0
 
 # Local sway settings, editable on the host, read-only here
-lxc.mount.entry = /etc/superwrt/sway.conf etc/sway/local.conf none bind,ro,optional 0 0
+lxc.mount.entry = /etc/sway/config etc/sway/local.conf none bind,ro,optional 0 0
 
 # The screen backlight: brightness writable for the display group,
 # max_brightness read-only (/etc/init.d/backlight picks the device and links

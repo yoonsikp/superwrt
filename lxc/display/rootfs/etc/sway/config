@@ -1,7 +1,7 @@
 # desktop0: built-in sway config (read-only, part of the OpenWrt image).
 #
 # Local settings (outputs/resolution, keyboard layout, ...) belong in the
-# host's /etc/superwrt/sway.conf, mounted read-only at /etc/sway/local.conf.
+# host's /etc/sway/config, mounted read-only at /etc/sway/local.conf.
 # It is included first; everything after it is policy and wins over it.
 include /etc/sway/local.conf
 

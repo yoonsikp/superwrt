@@ -80,7 +80,7 @@ does the reverse.
 | `files-desktop/usr/share/desktop0/config` | desktop0's LXC config, used from `/rom` (read-only, verified) |
 | `lxc/desktop/desktop-session.service` | for desktop1…6: their session (nested sway) as a systemd user service |
 | `lxc/desktop/sunshine/` | Sunshine in a desktop: libvirtualhid patch for Wayland keyboard/mouse input, build instructions |
-| `files-desktop/etc/superwrt/sway.conf` | **local sway settings** (outputs, keyboard layout), edited on the host |
+| `files-desktop/etc/sway/config` | **local sway settings** (outputs, keyboard layout), edited on the host |
 | `files-desktop/etc/init.d/desktop` | starts/stops desktop0 and the desktops |
 | `files-desktop/etc/init.d/login_sock` | Ctrl+Alt+0 host side: `socat` runs `/bin/login` per connection |
 | `files-desktop/etc/init.d/backlight` | the screen backlight for desktop0 (brightness keys): picks the device, links it at `/run/backlight` |
@@ -89,7 +89,7 @@ desktop0's LXC config: rootfs read-only from `/rom`, `tini` as init, no
 network, tmpfs `/run` and `/tmp`, each slot folder and the login folder
 bind-mounted (not `/run/desktop` itself, which is root only), devices
 limited to the basics plus `226:*` (DRM) and `13:*` (input),
-`/etc/superwrt/sway.conf` mounted read-only at `/etc/sway/local.conf`, and
+`/etc/sway/config` mounted read-only at `/etc/sway/local.conf`, and
 the screen backlight's `brightness` (writable for the display group) and
 `max_brightness` at `/run/backlight/` (see below).
 Capabilities: only `chown kill setuid setgid` (`lxc.cap.keep`): what
@@ -128,7 +128,7 @@ starts; one plugged in later needs a restart either way.
 
 ### Changing sway settings
 
-Edit `/etc/superwrt/sway.conf` on the host (kept across sysupgrade), then
+Edit `/etc/sway/config` on the host (kept across sysupgrade), then
 `/etc/init.d/desktop restart`. It's included before the built-in policy,
 so it can set outputs, input and looks, but the keys, slots and tag rules
 come after it and win. It is trusted like the image (only host root can
@@ -140,9 +140,9 @@ else the first one, e.g. `acpi_video0`), links it at `/run/backlight` and
 gives the display group (gid 65000) write access to its `brightness`.
 desktop0 gets just `brightness` and `max_brightness` at `/run/backlight/`
 (the rest of `/sys` stays read-only). The two `bindsym XF86MonBrightness…`
-lines in the `sway.conf` template are ready to uncomment. A
-`sway.conf` kept from an older image doesn't have them: copy them from
-`/rom/etc/superwrt/sway.conf`. No backlight: no mount, the keys do nothing.
+lines in the host's `/etc/sway/config` template are ready to uncomment. A
+copy kept from an older image doesn't have them: copy them from
+`/rom/etc/sway/config`. No backlight: no mount, the keys do nothing.
 
 ## Desktop containers (desktop1 … desktop6)
 

@@ -1,6 +1,6 @@
 #!/bin/sh /etc/rc.common
 # superwrt: the screen backlight for desktop0's sway (brightness keys,
-# /etc/superwrt/sway.conf). Picks the GPU's own backlight (type "raw":
+# /etc/sway/config). Picks the GPU's own backlight (type "raw":
 # intel_backlight, amdgpu_bl0/1, ...; else the first one, e.g. acpi_video0),
 # links it at /run/backlight and lets desktop0's display group (gid 65000,
 # the same on the host: desktop0 is privileged) write its brightness.
