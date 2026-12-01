@@ -85,11 +85,12 @@ TAG=v25.12.7 ./build.sh ...              # use a different tag or branch
    Run with `-u` to update feeds (uses network), local feed is re-indexed on every run.
    Note: upstream `master` has `kmod-hid-multitouch` since 2026-11-11.
 4. **Kernel config** `kernel-config` → `env/kernel-config` (to override OpenWrt kernel config options).
-5. **Config** `diffconfig` → `.config` → `make defconfig` (creates the full build config).
-6. **Build.** make download (fast when everything is there), then `make -j<cores> IGNORE_ERRORS=m`,
+5. **Config** `diffconfig` → `.config` → `make defconfig` (creates the full build config). Change to `# CONFIG_AUTOREMOVE is not set`
+   in diffconfig to speed up future builds (uses more disk).
+7. **Build.** make download (fast when everything is there), then `make -j<cores> IGNORE_ERRORS=m`,
    a failing =m package is skipped, like the official builders. If the build
    still fails, it runs again as `make -j1 V=s` (one job, full output), so the
-   error is the last thing on screen.
+   error is the last thing on screen. 
 
 ## Secure Desktop Terminals (1 - 6) (Wayland/PulseAudio)
 Runs the Sway compositor in a read-only Alpine Container, with security-tagged Wayland sockets shared to individual containers.
