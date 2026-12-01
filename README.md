@@ -10,7 +10,7 @@ making images from a package list.
 | `image.sh` | build images with the ImageBuilder from `build.sh` |
 | `diffconfig` | build selection, based on the official release `config.buildinfo` |
 | `packages.txt` | packages for `image.sh` (on top of the target defaults) |
-| `feed/` | local package feed: `hid-multitouch-custom`, `openzfs` ([`zfs.md`](feed/kernel/openzfs/zfs.md): how its packages fit together) |
+| `feed/` | local package feed: `hid-multitouch-custom`, `openzfs` ([`README.md`](feed/kernel/openzfs/README.md): how its packages fit together) |
 | `firstboot/` | first-boot (uci-defaults) scripts for `image.sh -f` |
 | `files/` | host overlay for `image.sh -F files`: inittab (serial login only), desktop init, desktop0's LXC config |
 | `lxc/` | display: `desktop0` compositor ([`lxc/compositor.md`](lxc/compositor.md)), `udev-seat.sh`, unprivileged ideas; audio plan ([`lxc/audio.md`](lxc/audio.md)) |
