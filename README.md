@@ -33,7 +33,7 @@ disk (GPT)
 / = overlayfs: /rom (verified) + /overlay 
 ```
 
-- **UEFI Boot entry**: `openwrt-uki`, pointing at p1 by its GUID.
+- **UEFI Boot entry**: `openwrt-uki`, pointing at p1's GUID.
   Some firmwares pass their own command line to the kernel, causing initial boot to hang.
   This can be bypassed with "Boot from EFI file". Install the UEFI boot entry after a `dd` install with:
   ```
