@@ -5,9 +5,9 @@ RAMFS_COPY_BIN='sfdisk efibootmgr'
 
 . /lib/upgrade/dm-verity-helper.sh
 
-# platform_read_image IMAGE: GPT into /tmp/image.bs, table into /tmp/partmap.image ("N start size", sectors)
+# load_partitions IMAGE: GPT into /tmp/image.bs, table into /tmp/partmap.image ("N start size", sectors)
 # image.bs is extended (sparse) to the image's size, up to the backup GPT header: sfdisk checks it
-platform_read_image() {
+load_partitions() {
 	local backup_lba_addr
 	get_image_dd "$1" of=/tmp/image.bs count=63 bs=512b
 	backup_lba_addr="$(hexdump -s 544 -n 4 -e '1/4 "%u"' /tmp/image.bs)"
@@ -24,7 +24,7 @@ platform_check_image() {
 		return 1
 	}
 	export_verity_bootdevice || return 1
-	platform_read_image "$1" || return 1
+	load_partitions "$1" || return 1
 	get_partitions "/dev/$BOOTDEV" bootdisk
 
 	if [ -z "$(grep -F -x -v -f /tmp/partmap.bootdisk /tmp/partmap.image)" ]; then
@@ -51,7 +51,7 @@ platform_do_upgrade() {
 
 	export_verity_bootdevice || return 1
 	sync
-	platform_read_image "$1" || return 1
+	load_partitions "$1" || return 1
 	get_partitions "/dev/$BOOTDEV" bootdisk
 
 	if [ "$UPGRADE_OPT_SAVE_PARTITIONS" = "1" ] && [ -z "$(grep -F -x -v -f /tmp/partmap.bootdisk /tmp/partmap.image)" ]; then
