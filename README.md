@@ -19,25 +19,18 @@ lxc/          - secure compositor and desktop patches
 
 ## Disk layout
 
-Built by `image.sh` (`mkdisk.sh`) as `*-superwrt-efi.img.gz`: the whole
-disk as a GPT image, three partitions. No GRUB: the firmware starts the UKI
-on the ESP directly. An upgrade writes the image's three partitions over the
-running ones (from sysupgrade's RAM root, as stock OpenWrt does).
-
 ```
 disk (GPT)
 ├── p1  kernel   64 MiB ESP (FAT): \EFI\BOOT\BOOTX64.EFI = UKI: kernel +
 │                command line (verity table with the root hash), signed for
 │                Secure Boot with image.sh -k; the settings backup on the
-│                way through an upgrade
+│                way through a sysupgrade
 ├── p2  rootfs   image.sh -r (default 192 MiB): the erofs (lz4hc), verified
-│                by dm-verity (/ is /dev/dm-0, read-only), its hash tree
-│                right after it
-└── p3  data     image.sh -d (64-128 MiB, default 128): f2fs, /overlay,
-                 mounted by extroot (/etc/config/fstab in the image, by the
-                 build's filesystem UUID)
-/ = overlayfs: /rom (verified) + /overlay (new with every upgrade;
-sysupgrade keeps listed files)
+│                by dm-verity (/ is /dev/dm-0), its hash tree right after it
+└── p3  data     image.sh -d (default 128 MiB): f2fs, /overlay,
+                 mounted by extroot (/etc/config/fstab in the image)
+
+/ = overlayfs: /rom (verified) + /overlay 
 ```
 
 - **IDs per build**: every `image.sh` run makes new GUIDs for the three
