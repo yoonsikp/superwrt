@@ -50,10 +50,10 @@ disk (GPT)
   dm-mod.create="vroot,,,ro,0 <blocks * 8> verity 1 PARTUUID=<p2 GUID> PARTUUID=<p2 GUID>
   4096 4096 <blocks> <blocks> sha256 <root hash> <salt>"
   ```
-- **dm-verity**: the kernel sets up the verified root itself (`dm-init`, no
-  initramfs). Every read of `/rom` is checked against the root hash in the
-  UKI's command line; a changed block gives a read error. The hash tree is
-  within the rootfs partition, since dm-verity holds its devices exclusively
+- **dm-verity**: the kernel sets up the verified root itself. Every read of
+  `/rom` is checked against the root hash in the UKI's command line; a changed
+  block gives a read error. The hash tree is within the rootfs partition, since
+  dm-verity holds its devices exclusively.
 - **IDs per build**: every `image.sh` run makes new GUIDs for the three
   partitions and a new filesystem UUID for the overlay. The UKI finds its
   rootfs by GUID (`dm-mod.create`); preinit, extroot and sysupgrade then use
