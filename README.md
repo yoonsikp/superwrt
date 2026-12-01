@@ -102,11 +102,13 @@ lxc.mount.entry = /run/desktop-lxc/2/share mnt/slot none bind,create=dir 0 0
 # Environment
 WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0
 PULSE_SERVER=unix:/mnt/slot/pulse/native
-# For Record / Monitor Audio
-lxc.mount.entry = /run/pulse-open mnt/pulse none bind,create=dir 0 0
 
 # For GPU acceleration
 lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0
+
+# For Mic / Monitor Access
+lxc.mount.entry = /run/pulse-open mnt/pulse none bind,create=dir 0 0
+PULSE_SERVER=unix:/mnt/pulse/native
 ```
 ## Bootable Image
 ```
