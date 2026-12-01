@@ -1,4 +1,4 @@
-# Security TODO
+# Security
 
 
 ## Console and boot (`files/`, `diffconfig`)
