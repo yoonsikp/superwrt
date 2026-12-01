@@ -71,8 +71,8 @@ TAG=v25.12.7 ./build.sh ...              # use a different tag or branch
 1. **Pin the tree** to `TAG` (default `v25.12.6`). 
 2. **Apply `patches/`**; patches already applied are skipped.
 3. **Feeds.** `feeds.conf` = the release's feeds + `src-link custom <repo>/feed`.
-   `feeds.conf` changed, first run, or `-u`.
-   The upstream has `kmod-hid-multitouch` since 2026-11-11
+   Run with `-u` to update upstream feeds, the local feed is re-indexed on every run.
+   Note: upstream `main` has `kmod-hid-multitouch` since 2026-11-11.
 4. **Kernel symbols.** `kernel-config` → `env/kernel-config` (merged after
    OpenWrt's generic/target configs). Only rewritten when its contents
    change.
