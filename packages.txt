@@ -12,6 +12,9 @@ kmod-hid-multitouch-custom
 # no 6 GHz AP on client cards. Set the radio's country.
 # Qualcomm / Atheros: ath10k with Candela's driver and firmware (as on
 # OpenWrt routers); QCA6174/9377 (laptops) only have Qualcomm's firmware
+
+wpad-mbedtls
+
 kmod-ath5k
 kmod-ath9k
 kmod-ath9k-htc
@@ -124,7 +127,6 @@ iwlwifi-firmware-iwl8260c
 iwlwifi-firmware-iwl8265
 iwlwifi-firmware-iwl9000
 iwlwifi-firmware-iwl9260
-wpad-mesh-wolfssl
 
 # Mobile modem (LTE/5G)
 kmod-wwan
