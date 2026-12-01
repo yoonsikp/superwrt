@@ -69,21 +69,13 @@ TAG=v25.12.7 ./build.sh ...              # use a different tag or branch
 ```
 
 1. **Pin the tree** to `TAG` (default `v25.12.6`). 
-2. **Apply `patches/`**; patches already applied are skipped.
-3. **Feeds.** `feeds.conf` = the release's feeds + `src-link custom <repo>/feed`.
-   Run with `-u` to update upstream feeds, the local feed is re-indexed on every run.
-   Note: upstream `main` has `kmod-hid-multitouch` since 2026-11-11.
-4. **Kernel symbols.** `kernel-config` → `env/kernel-config` (merged after
-   OpenWrt's generic/target configs). Only rewritten when its contents
-   change.
-5. **Config.** `diffconfig` → `.config` → `make defconfig`. If the result is
-   identical to the previous `.config`, the old file (and its timestamp) is
-   kept.
-6. **Checks:** x86/64 target, the hid-multitouch module; no VTs: the tree
-   has the fbdev split (upstream or `patches/`), `kmod-fb` isn't selected,
-   and the merged kernel config has `CONFIG_VT`, `CONFIG_DRM_FBDEV_EMULATION`
-   and `CONFIG_FB` off. Stops otherwise.
-7. **Build.** The full `make download` pass runs once per feed update
+2. **Apply patches**; patches already applied are skipped.
+3. **Package Feeds** `feeds.conf` = the release's feeds + `src-link custom <repo>/feed`.
+   Run with `-u` to update feeds (uses network), local feed is re-indexed on every run.
+   Note: upstream `master` has `kmod-hid-multitouch` since 2026-11-11.
+4. **Kernel config** `kernel-config` → `env/kernel-config` (to override OpenWrt kernel flags).
+5. **Config** `diffconfig` → `.config` → `make defconfig` (creates the full build config).
+6. **Build.** The full `make download` pass runs once per feed update
    (stamp `.superwrt-downloaded`); after that `make` fetches anything new
    itself. Then `make -j<cores> IGNORE_ERRORS=m`: like the official builders,
    a failing `=m` package is skipped instead of stopping the build.
