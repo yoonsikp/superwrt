@@ -97,7 +97,7 @@ lxc/display/build-rootfs.sh ~/desktop0-out
 Inside the untrusted container, mount:
 ```
 # LXC Bind Mount
-lxc.mount.entry = /run/lxc-slots/desktop2/slot mnt/wayland none bind,create=dir 0 0
+lxc.mount.entry = /run/lxc-slots/desktop2/slot mnt/slot none bind,create=dir 0 0
 
 # Environment
 WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0
