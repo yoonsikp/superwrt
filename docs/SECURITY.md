@@ -158,13 +158,12 @@ boot menu or editable command line.
         `sec_pulse` reaches the others' (harmless, they're filtered) and
         the host's PulseAudio unfiltered (the mic). Separate users per
         slot, or a jail (no_new_privs, seccomp).
-  - [ ] desktops still see the host's outputs and inputs, change their
-        volume and mute, and can change any stream's volume or mute they
-        can name (37, 69: by index, which subscription events give away;
-        refusing them would take tracking each desktop's own streams).
-        Refused: default device, suspend, card profile, ports, latency
-        offset, moving streams, removing samples. Other programs' lists
-        are answered empty.
+  - [ ] desktops still see the host's outputs and inputs, and change the
+        outputs' volume and mute, shared by all desktops (a desktop can
+        turn the sound down for the others: an annoyance, no leak).
+        Refused: stream and mic volume and mute, default device, suspend,
+        card profile, ports, latency offset, moving streams, removing
+        samples. Other programs' lists are answered empty.
   - [ ] a microphone allowlist per desktop (recording only from the real
         mic source, never from monitors), if a desktop needs the mic.
 - [ ] **Landlock** in the kernel (`CONFIG_SECURITY_LANDLOCK`, `landlock` in

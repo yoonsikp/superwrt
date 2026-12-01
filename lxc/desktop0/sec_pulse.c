@@ -40,10 +40,11 @@
 // Client commands passed on (PulseAudio 17 native-common.h numbers). Not
 // here, among others: 19 remove sample, 44/45 default sink/source, 67 move
 // sink input, 70/71 suspend, 90 card profile, 96/97 ports, 100 latency
-// offset: they change things for every desktop and the host. Sink and
-// source volume and mute (36, 38-40) stay; sink input volume and mute
-// (37, 69) too: apps set their own stream's volume with them (by index,
-// so another desktop's stream too, if a desktop guesses its index)
+// offset: they change things for every desktop and the host; 37/69 stream
+// volume and mute (by index: another desktop's stream too; apps whose
+// volume slider uses them get "access denied"), 38/40 input (mic) volume
+// and mute. Output volume and mute (36, 39) stay: shared by all desktops,
+// so a desktop can turn it down for the others (an annoyance, no leak)
 static const unsigned char allowed[] = {
 	3, 4,                // create/delete playback stream
 	8, 9, 10, 11,        // auth, set client name, lookup sink/source
@@ -51,11 +52,10 @@ static const unsigned char allowed[] = {
 	15, 16, 17, 18,      // sample cache: upload, play
 	20, 21, 22, 23, 24,  // server, sink and source info (and lists)
 	35,                  // subscribe
-	36, 37, 38, 39, 40,  // sink/sink input/source volume, sink/source mute
+	36, 39,              // sink (output) volume and mute
 	41, 42, 43,          // cork, flush, trigger playback stream
 	46,                  // playback stream name
 	60,                  // prebuf playback stream
-	69,                  // sink input mute
 	72, 74,              // playback buffer attr/rate
 	81, 82, 84, 85,      // playback stream/client proplist update/remove
 	88, 89,              // card info (and list)
