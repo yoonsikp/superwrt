@@ -59,8 +59,6 @@ disk (GPT)
 
 ```
 ./build.sh [-u] [openwrt-dir]            # set up the tree, then build everything (default)
-./build.sh [-u] [openwrt-dir] prep       # set up the tree only, no make
-./build.sh [openwrt-dir] pkg NAME...     # rebuild just these packages
 TAG=v25.12.7 ./build.sh ...              # use a different tag or branch
 ./build.sh -h                            # help
 ```
