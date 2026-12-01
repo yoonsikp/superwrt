@@ -93,7 +93,7 @@ TAG=v25.12.7 ./build.sh ...              # use a different tag or branch
    error is the last thing on screen. 
 
 ## Secure Desktop Terminals (1 - 6) (Wayland/PulseAudio)
-Runs the Sway compositor in a read-only Alpine Container, with security-tagged Wayland sockets shared to individual containers.
+Runs the Sway compositor in a read-only (`/rom`) Alpine Container, with security-tagged Wayland sockets shared to individual containers.
 The windows are strictly displayed on their respective `desktop[1-6]` workspaces, which are fullscreen by default (no borders).
 Press `Ctrl+Alt+n` to access the respective `desktop[n]` workspace. Start on `desktop1` by default.
 Press `Ctrl+Alt+0` to access a login shell on the SYSTEM (trusted) workspace.
