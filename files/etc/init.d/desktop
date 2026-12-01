@@ -12,7 +12,7 @@ STOP=10                               # stop early on shutdown
 #      /etc/superwrt/desktop0.lxc, linked into the LXC directory)
 #   3. kernel module loading switched off (until reboot), then every
 #      desktop1..desktop6 that exists, once desktop0's sockets are up
-#      (unprivileged ones get their slot through /run/lxc-slots, see below)
+#      (each gets its slot through /run/lxc-slots, see below)
 # There is no console on the screen (kernel built without VTs, kernel-config).
 #   /etc/init.d/desktop start|stop|restart|enable|disable
 # Enabled by the image build (the ImageBuilder enables every init script);
@@ -26,12 +26,12 @@ LXCPATH=${LXCPATH:-/srv/lxc}
 running() { lxc-ls --running -1 | grep -qx "$1"; }
 exists() { [ -f "$LXCPATH/$1/config" ]; }
 
-# Unprivileged desktops (an "lxc.idmap = u 0 HOSTUID COUNT" line in their
-# config): LXC sets up their lxc.mount.entry mounts as the container's
-# root (HOSTUID), which can't get through the root-only /run/display. Each
-# gets a private entry point instead: /run/lxc-slots/desktopN, owned by its
-# root, 0700, with its slot folder bind-mounted at .../slot. Its config
-# mounts from there:
+# Every desktop gets a private entry point: /run/lxc-slots/desktopN, owned
+# by its root, 0700, with its slot folder bind-mounted at .../slot. Needed for
+# unprivileged ones (an "lxc.idmap = u 0 HOSTUID COUNT" line): LXC sets up
+# their mounts as the container's root (HOSTUID), which can't get through the
+# root-only /run/display. Privileged ones (root: uid 0) use the same path, so
+# every desktop's config mounts its slot the same way:
 #   lxc.mount.entry = /run/lxc-slots/desktopN/slot mnt/wayland none bind,create=dir 0 0
 # Non-root host users get through neither /run/display nor this folder.
 idmap_root() {  # idmap_root NAME u|g -> host id of the container's root
@@ -40,8 +40,7 @@ idmap_root() {  # idmap_root NAME u|g -> host id of the container's root
 }
 slot_mounted() { grep -q " /run/lxc-slots/$1/slot " /proc/mounts; }
 entry_point_up() {
-	uid=$(idmap_root "$1" u)
-	[ -n "$uid" ] || return 0              # privileged: mounts as real root
+	uid=$(idmap_root "$1" u); uid=${uid:-0}   # privileged: root
 	gid=$(idmap_root "$1" g)
 	mkdir -p "/run/lxc-slots/$1/slot"
 	chmod 755 /run/lxc-slots
