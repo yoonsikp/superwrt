@@ -103,5 +103,6 @@ TAG=v25.12.7 ./build.sh ...              # use a different tag or branch
 ```
 
 ```
-PATH=$PATH:/usr/sbin:/sbin SW_EFI_STUB=$(find ~/x86-stub -name linuxx64.efi.stub) ./image.sh -n test7 -F ./files -F ~/desktop0-out  -f ./firstboot/ec25.sh -p ./packages.txt -s splash.bmp  ~/openwrt
+PATH=$PATH:/usr/sbin:/sbin SW_EFI_STUB=$(find ~/x86-stub -name linuxx64.efi.stub) ./image.sh -n test7  \
+-F ./files -F ~/desktop0-out  -f ./firstboot/ec25.sh -p ./packages.txt -s splash.bmp  ~/openwrt
 ```
