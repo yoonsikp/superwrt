@@ -54,3 +54,43 @@ disk (GPT)
   the relative disk under `/dev/dm-0` (prevents issues with cloned GUIDs).
   sysupgrade puts the new build's GUIDs on p1-p3 when writing them
   (`sfdisk`), which further prevents collisions.
+
+## Build OpenWrt
+
+```
+./build.sh [-u] [openwrt-dir]            # set up the tree, then build everything (default)
+./build.sh [-u] [openwrt-dir] prep       # set up the tree only, no make
+./build.sh [openwrt-dir] pkg NAME...     # rebuild just these packages
+TAG=v25.12.7 ./build.sh ...              # use a different tag or branch
+./build.sh -h                            # help
+```
+
+1. **Pin the tree** to `TAG` (default `v25.12.6`). 
+2. **Apply `patches/`**; patches already applied are skipped.
+3. **Feeds.** `feeds.conf` = the release's feeds + `src-link custom <repo>/feed`.
+   A checksum of `feeds.conf` and the local feed is kept in `.superwrt-feeds`:
+   - `feeds.conf` changed, first run, or `-u`: full `feeds update -a` +
+     `install -a` (network);
+   - only the local feed changed: just `custom` is re-indexed (no network);
+   - nothing changed: skipped.
+
+   `src-link` means the tree uses `feed/` in place (symlinks), so edits to a
+   package here are seen by the build immediately; adding or removing a
+   package needs one `build.sh` run to re-index.
+
+   It also picks the hid-multitouch module: the upstream `kmod-hid-multitouch`
+   if the tree has it (main since 2026-11-11), else the custom one.
+4. **Kernel symbols.** `kernel-config` → `env/kernel-config` (merged after
+   OpenWrt's generic/target configs). Only rewritten when its contents
+   change.
+5. **Config.** `diffconfig` → `.config` → `make defconfig`. If the result is
+   identical to the previous `.config`, the old file (and its timestamp) is
+   kept.
+6. **Checks:** x86/64 target, the hid-multitouch module; no VTs: the tree
+   has the fbdev split (upstream or `patches/`), `kmod-fb` isn't selected,
+   and the merged kernel config has `CONFIG_VT`, `CONFIG_DRM_FBDEV_EMULATION`
+   and `CONFIG_FB` off. Stops otherwise.
+7. **Build.** The full `make download` pass runs once per feed update
+   (stamp `.superwrt-downloaded`); after that `make` fetches anything new
+   itself. Then `make -j<cores> IGNORE_ERRORS=m`: like the official builders,
+   a failing `=m` package is skipped instead of stopping the build.
