@@ -87,7 +87,7 @@ Runs the Sway compositor, with security-tagged Wayland sockets, displayed on the
 lxc/display/build-rootfs.sh ~/desktop0-out
 ```
 
-## Create Image
+## Make Bootable Image
 ```
 # Usage: ./image.sh [options] <openwrt-dir>
 #   -p FILE    package list (default: packages.txt next to this script)
