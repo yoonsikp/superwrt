@@ -41,12 +41,12 @@ idmap_root() {  # idmap_root NAME u|g -> host id of the container's root
 # For container desktopN: entry point /run/desktop-lxc/N, its slot /run/desktop/N
 slot_mounted() { grep -q " /run/desktop-lxc/${1#desktop}/share " /proc/mounts; }
 entry_point_up() {
-	local e="/run/desktop-lxc/${1#desktop}"
+	local e="/run/desktop-lxc/${1#desktop}" uid gid
 	uid=$(idmap_root "$1" u); uid=${uid:-0}   # privileged: root
 	gid=$(idmap_root "$1" g)
 	mkdir -p "$e/share"
 	chmod 755 /run/desktop-lxc
-	chmod 700 "$e"                         # mode before owner
+	chmod 700 "$e"
 	chown "$uid:${gid:-$uid}" "$e"
 	slot_mounted "$1" || mount --bind "/run/desktop/${1#desktop}" "$e/share"
 }
