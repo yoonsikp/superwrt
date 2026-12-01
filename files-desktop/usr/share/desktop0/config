@@ -1,12 +1,12 @@
 # desktop0: the trusted compositor (sway + seatd, see lxc/compositor.md).
-# /etc/init.d/desktop links this file, as /rom/usr/share/lxc/desktop0.config,
+# /etc/init.d/desktop links this file, as /rom/usr/share/desktop0/config,
 # to <lxcpath>/desktop0/config. Like the root filesystem it's part of the
 # image and used straight from /rom (the read-only, verified erofs): neither
 # the overlay nor root can change it. Settings meant to be changed live in
 # /etc/superwrt/sway.conf and /etc/config/desktop.
 
 lxc.uts.name = desktop0
-lxc.rootfs.path = dir:/rom/usr/share/superwrt/desktop0
+lxc.rootfs.path = dir:/rom/usr/share/desktop0/rootfs
 lxc.rootfs.options = ro
 lxc.init.cmd = /sbin/tini -s -- /usr/local/sbin/display-init
 

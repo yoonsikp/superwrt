@@ -4,9 +4,9 @@
 #
 #   sudo lxc/display/build-rootfs.sh OUTDIR
 #
-# Result: OUTDIR/usr/share/superwrt/desktop0/, an overlay for image.sh:
+# Result: OUTDIR/usr/share/desktop0/rootfs/, an overlay for image.sh:
 #   image.sh -F files -F files-desktop -F OUTDIR -r 1024 ... ~/openwrt
-# The container runs it read-only from /rom/usr/share/superwrt/desktop0.
+# The container runs it read-only from /rom/usr/share/desktop0/rootfs.
 #
 # Needs root (it runs Alpine's apk in a chroot) and an x86_64 build host,
 # or qemu-user with binfmt for x86_64 on other hosts (e.g. aarch64:
@@ -52,7 +52,7 @@ log() { echo "==> $*"; }
 [ $# -eq 1 ] || die "usage: $0 OUTDIR"
 [ "$(id -u)" = 0 ] || die "must run as root (chroot)"
 OUT=$(mkdir -p "$1" && cd "$1" && pwd)
-ROOT=$OUT/usr/share/superwrt/desktop0
+ROOT=$OUT/usr/share/desktop0/rootfs
 [ ! -e "$ROOT" ] || die "$ROOT exists; remove it first"
 
 if [ "$(uname -m)" != "$ARCH" ] && [ ! -e /proc/sys/fs/binfmt_misc/qemu-x86_64 ]; then
@@ -135,7 +135,7 @@ tar -xzf "$WORK/sway.tar.gz" -C "$ROOT/tmp/sway" --strip-components=1
 cp "$HERE/sway-sandboxed-placement.patch" "$ROOT/tmp/sway/"
 # Like Alpine's build: /usr, /etc, sd-bus via basu; only the sway binary is
 # replaced (swaybar, swaynag stay Alpine's). No file capability (Alpine's
-# cap_sys_nice): real-time comes from desktop0.config's lxc.prlimit.rtprio.
+# cap_sys_nice): real-time comes from lxc.prlimit.rtprio in desktop0's config.
 run "apk add -q --no-cache --virtual .sway-build $SWAY_BUILD_DEPS &&
 	cd /tmp/sway && patch -s -p1 < sway-sandboxed-placement.patch &&
 	{ meson setup build --prefix=/usr --sysconfdir=/etc -Dbuildtype=release \

@@ -13,7 +13,7 @@ Video/Wayland only (audio is separate).
 | Ctrl+Alt+1 … 6 | `desktop1` … `desktop6`, fullscreen |
 
 ```
-OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  rootfs /rom/usr/share/superwrt/desktop0 (read-only)
+OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  rootfs /rom/usr/share/desktop0/rootfs (read-only)
   no VTs (no console on the screen)   │    seatd + sway + secctx; card0, renderD128, /dev/input
   login_sock: /bin/login on           │    slots' wayland/ + pulse/, login/ (each mounted)
   /run/desktop/login/login.sock       │
@@ -44,7 +44,7 @@ OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  rootfs /rom/usr/s
    ./image.sh -F files -F files-desktop -F ~/desktop0-out -p packages.txt ~/openwrt
    ```
 
-   It ends up in the main squashfs at `/usr/share/superwrt/desktop0`;
+   It ends up in the main squashfs at `/usr/share/desktop0/rootfs`;
    desktop0 runs it from `/rom/...`, which nothing can write to. A
    sysupgrade updates it with the rest of the system.
 
@@ -57,7 +57,7 @@ OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  rootfs /rom/usr/s
    sysupgrade doesn't keep their removal.
 
 `/etc/init.d/desktop start`: creates `/run/desktop` (root only, 0700) with
-the slots `1…6` (each with `wayland/` and `pulse/`) and `login/` in it, starts the login bridge, links `/rom/usr/share/lxc/desktop0.config` (the image's verified copy) to
+the slots `1…6` (each with `wayland/` and `pulse/`) and `login/` in it, starts the login bridge, links `/rom/usr/share/desktop0/config` (the image's verified copy) to
 `<lxcpath>/desktop0/config` (lxcpath from `/etc/lxc/lxc.conf`, default
 `/srv/lxc`; a separate disk on `/srv` is fine), starts desktop0, waits for
 its sockets, then starts every `desktop1`…`desktop6` that exists. `stop`
@@ -77,7 +77,7 @@ does the reverse.
 | `lxc/display/secctx.c` | creates a tagged socket (see below) |
 | `lxc/udev-seat.sh` | fake udev database (built-in devices only, or all with `-a`), copied into desktop0 |
 | `files-desktop/etc/config/desktop` | host settings: `all_input` (below) |
-| `files-desktop/usr/share/lxc/desktop0.config` | desktop0's LXC config, used from `/rom` (read-only, verified) |
+| `files-desktop/usr/share/desktop0/config` | desktop0's LXC config, used from `/rom` (read-only, verified) |
 | `lxc/desktop/desktop-session.service` | for desktop1…6: their session (nested sway) as a systemd user service |
 | `lxc/desktop/sunshine/` | Sunshine in a desktop: libvirtualhid patch for Wayland keyboard/mouse input, build instructions |
 | `files-desktop/etc/superwrt/sway.conf` | **local sway settings** (outputs, keyboard layout), edited on the host |
@@ -561,7 +561,7 @@ In a chroot on x86_64 (headless sway, pixman; no LXC, GPU or real input):
 | Tagged window (via `desktop2`) with app id `system-login-shell` | stays on `desktop2`; not taken for the login (Ctrl+Alt+0 twice with it open: one real login on `SYSTEM`) |
 | secctx (20 fresh sockets) | 20/20 work (way-secure 0.2.0: 1/20) |
 | secctx stopped / sway exits | socket removed, new clients refused, existing window keeps running / secctx exits |
-| `image.sh -F files -F files-desktop -F <desktop0> -r 1024`, as a non-root user (official 25.12.6 ImageBuilder) | builds; squashfs-combined-efi 105 MB; desktop0 at `/usr/share/superwrt/desktop0`, host files in place, all root-owned with permissions kept |
+| `image.sh -F files -F files-desktop -F <desktop0> -r 1024`, as a non-root user (official 25.12.6 ImageBuilder) | builds; squashfs-combined-efi 105 MB; desktop0 at `/usr/share/desktop0/rootfs`, host files in place, all root-owned with permissions kept |
 
 Under LXC 5.0 on x86_64 (Ubuntu host; headless sway, no GPU; cgroup
 device rules left out, the host has no cgroup2 device controller):

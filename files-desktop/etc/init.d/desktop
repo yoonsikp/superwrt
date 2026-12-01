@@ -9,7 +9,7 @@ STOP=10                               # stop early on shutdown
 #   1. /run/desktop/1..6 (the slots) and the Ctrl+Alt+0 login
 #      bridge (/etc/init.d/login_sock)
 #   2. desktop0, the trusted compositor (LXC config from the image:
-#      /rom/usr/share/lxc/desktop0.config, linked into the LXC directory)
+#      /rom/usr/share/desktop0/config, linked into the LXC directory)
 #   3. kernel module loading switched off (until reboot), then every
 #      desktop1..desktop6 that exists, once desktop0's sockets are up
 #      (each gets its slot through /run/desktop-lxc, see below)
@@ -93,7 +93,7 @@ start() {
 
 	mkdir -p "$LXCPATH/desktop0"
 	# from /rom: the image's verified copy, which the overlay can't hide
-	ln -sf /rom/usr/share/lxc/desktop0.config "$LXCPATH/desktop0/config"
+	ln -sf /rom/usr/share/desktop0/config "$LXCPATH/desktop0/config"
 	# Input devices for desktop0's sway: built-in only, or all with
 	# all_input=1 in /etc/config/desktop (see there); passed in for
 	# display-init, which runs udev-seat.sh with -a then
