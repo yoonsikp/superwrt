@@ -20,6 +20,14 @@ patches/      - kernel patches (backport disable `kmod-fb`, kernel module signin
 lxc/          - secure compositor, desktop patches, and container builder
 ```
 
+## Quick Build
+```
+git clone https://github.com/yoonsikp/superwrt/ && cd superwrt
+./build.sh  ./openwrt/
+lxc/display/build-rootfs.sh ./desktop0-out
+./image.sh -F ./files -F ./files-desktop -F ./desktop0-out -f ./firstboot/ec25.sh ./openwrt
+```
+
 ## Disk Layout
 
 ```
