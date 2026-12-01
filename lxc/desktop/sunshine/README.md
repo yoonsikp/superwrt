@@ -9,7 +9,7 @@ problem is input:
   nested on desktop0 and reads no devices, and desktop0 ignores virtual
   devices on purpose, so those keys and clicks go nowhere.
 - Giving desktop0 those devices would let a desktop type into everything,
-  including Ctrl+Alt+0 (see `../../compositor.md`).
+  including Ctrl+Alt+0 (see `../../../README.md`).
 
 [`libvirtualhid-wayland-input.patch`](libvirtualhid-wayland-input.patch)
 adds a Wayland path to libvirtualhid: keyboard and mouse are sent to the

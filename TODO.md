@@ -10,7 +10,7 @@
       dm-raid, md RAID); `build.sh` reports the built kernel's dm/verity
       symbols as built in.
 
-## Display (`lxc/compositor.md`)
+## Display (`lxc/README.md`)
 
 - [ ] First boot with desktop0 on real hardware: read-only rootfs from
       `/rom`, mounts, device rules, seatd/sway on the GPU, input via
@@ -19,7 +19,7 @@
 - [ ] Move the current GUI container to `desktop1` (only its slot directory
       + render node) with a nested session; check socket permissions.
 - [ ] Unprivileged desktops: supported and tested here (desktop2, see
-      `lxc/compositor.md`); still to do: one on the box, GPU rendering
+      `lxc/README.md`); still to do: one on the box, GPU rendering
       there (desktop0 itself: SECURITY.md "Open").
 - [ ] Run everything in the desktops as non-root users.
 - [ ] `firstboot/ec25.sh`'s rc.local: `chmod 666 /dev/net/tun` and

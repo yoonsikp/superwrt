@@ -1,7 +1,7 @@
 # files-desktop
 
 Added to images with the compositor (`image.sh -F files-desktop -F <desktop0-out>`): desktop0 and its
-desktop slots, sound, the backlight (lxc/compositor.md, lxc/audio.md).
+desktop slots, sound, the backlight (lxc/README.md, lxc/audio.md).
 
 ```
 etc/config/desktop                      settings: desktop0's input, per-desktop autostart
@@ -15,5 +15,5 @@ etc/hotplug.d/sound/50-pulseaudio       adds and removes sound cards in PulseAud
 etc/sway/config                         local sway settings for desktop0 (kept across sysupgrade)
 lib/upgrade/keep.d/desktop              kept across sysupgrade: sway config, machine-id, PulseAudio state
 usr/share/lxc-system/desktop0/config    desktop0's LXC config (read-only, from /rom)
-usr/share/lxc-system/desktop0/rootfs/   desktop0's root filesystem (made by lxc/display/build-rootfs.sh)
+usr/share/lxc-system/desktop0/rootfs/   desktop0's root filesystem (made by lxc/desktop0/build-rootfs.sh)
 ```

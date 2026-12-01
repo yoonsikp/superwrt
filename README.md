@@ -32,8 +32,8 @@ git clone https://github.com/yoonsikp/superwrt/ && cd superwrt
 ./build.sh  ./openwrt/
 
 # Generate trusted compositor rootfs (desktop0); for a quick test build, skip the Mesa
-# rebuild (up to an hour) with: sudo MESA_LLVM=1 lxc/display/build-rootfs.sh ./desktop0-out
-sudo lxc/display/build-rootfs.sh ./desktop0-out
+# rebuild (up to an hour) with: sudo MESA_LLVM=1 lxc/desktop0/build-rootfs.sh ./desktop0-out
+sudo lxc/desktop0/build-rootfs.sh ./desktop0-out
 
 # Create final image with specified packages
 ./image.sh -F ./files-boot -F ./files-desktop -F ./desktop0-out -f ./firstboot/ec25.sh ./openwrt
@@ -112,7 +112,7 @@ a restart of the desktop service (`/etc/init.d/desktop restart`). There is no ho
 Modify the sway configuration at `/etc/sway/config`. Audio is one-way (output only), which prevents mic/monitor access. 
 To build the trusted compositor:
 ```
-lxc/display/build-rootfs.sh ~/desktop0-out # used by image.sh later
+lxc/desktop0/build-rootfs.sh ~/desktop0-out # used by image.sh later
 ```
 
 Inside the untrusted container, mount:
@@ -185,7 +185,7 @@ SW_EFI_STUB=$(find ~/x86-stub -name linuxx64.efi.stub) ./image.sh -k ~/sb-keys -
 ```
 
 
-`lxc/display/build-rootfs.sh` runs x86-64 Alpine in a chroot, so it also needs qemu-user with binfmt:
+`lxc/desktop0/build-rootfs.sh` runs x86-64 Alpine in a chroot, so it also needs qemu-user with binfmt:
 
 ```sh
 sudo apt install qemu-user-static binfmt-support

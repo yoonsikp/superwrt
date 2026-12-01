@@ -2,7 +2,7 @@
 # Build the root filesystem of desktop0, the trusted compositor container:
 # Alpine Linux (x86_64) with sway, seatd, foot, Mesa (without LLVM) and secctx.
 #
-#   sudo lxc/display/build-rootfs.sh OUTDIR
+#   sudo lxc/desktop0/build-rootfs.sh OUTDIR
 #
 # Result: OUTDIR/usr/share/lxc-system/desktop0/rootfs/, an overlay for image.sh:
 #   image.sh -F files-boot -F files-desktop -F OUTDIR ... ~/openwrt
@@ -207,7 +207,7 @@ run 'getent group seat >/dev/null || addgroup -S seat
 	addgroup -g 65001 audio
 	adduser -D -u 65001 -G audio -s /sbin/nologin audio'
 cp -R "$HERE/rootfs/." "$ROOT/"
-cp "$HERE/../udev-seat.sh" "$ROOT/usr/local/bin/udev-seat.sh"
+cp "$HERE/udev-seat.sh" "$ROOT/usr/local/bin/udev-seat.sh"
 chmod 755 "$ROOT/usr/local/bin/"* "$ROOT/usr/local/sbin/"*
 chmod 644 "$ROOT/etc/sway/config" "$ROOT/etc/sway/local.conf"
 

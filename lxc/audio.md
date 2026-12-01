@@ -3,7 +3,7 @@
 ## Now: one PulseAudio on the host, shared through desktop0's sec_pulse
 
 One PulseAudio on the host owns the cards. Desktops reach it only through
-desktop0's `sec_pulse` (`lxc/display/sec_pulse.c`), one per slot, as user
+desktop0's `sec_pulse` (`lxc/desktop0/sec_pulse.c`), one per slot, as user
 `audio` (65001): a proxy that passes playback, device and volume control,
 answers the lists of other programs (clients, streams, modules) empty, and
 refuses everything else, recording (mic and output monitors) and modules
@@ -67,7 +67,7 @@ sound card, no LXC.
   card, and can't see, record or change each other's sound.
 - A desktop only gets the microphone if allowed.
 - One hardware-backed output volume, sound cards plugged in later work.
-- Works for unprivileged desktops (see `compositor.md`).
+- Works for unprivileged desktops (see `README.md`).
 - Stock packages and their options only: no patches, no custom plugins.
 
 ## Why not one shared server
@@ -227,7 +227,7 @@ Pro Audio wouldn't merge the volumes: it leaves the hardware mixer alone.
 
 ## Unprivileged desktops
 
-Same scheme as the Wayland slots (`compositor.md`): host `/run/audio` is
+Same scheme as the Wayland slots (`README.md`): host `/run/audio` is
 root only (0700) with `desktop1` … `desktop6`. A privileged desktop mounts
 its folder at `/mnt/pulse`; an unprivileged one through its entry point,
 `/run/lxc-slots/desktopN/audio` (set up by `/etc/init.d/desktop`). The

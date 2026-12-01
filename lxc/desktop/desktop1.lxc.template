@@ -1,4 +1,4 @@
-# Unprivileged desktop1 (lxc/compositor.md "Unprivileged desktop"): its slot, the render node and sound
+# Unprivileged desktop1 (lxc/README.md "Unprivileged desktop"): its slot, the render node and sound
 # Create: lxc-create -n desktop1 -f desktop1.lxc.template -t download -- -d debian -r trixie -a amd64
 # Its root is host uid/gid 200000 (/etc/subuid, /etc/subgid: root:200000:65536); another desktop needs its own range
 

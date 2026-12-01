@@ -27,7 +27,7 @@ OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  /rom/usr/share/lx
    see the script header):
 
    ```sh
-   sudo lxc/display/build-rootfs.sh ~/desktop0-out
+   sudo lxc/desktop0/build-rootfs.sh ~/desktop0-out
    ```
 
    Alpine 3.23 (sway ≥ 1.11 is required for the tag rules), sway rebuilt
@@ -71,18 +71,22 @@ does the reverse.
 
 | File | Role |
 |---|---|
-| `lxc/display/build-rootfs.sh` | builds desktop0's root filesystem (rebuilds sway with the patch below) |
-| `lxc/display/sway-sandboxed-placement.patch` | sway 1.11: tagged clients can't move their windows (fullscreen on and off only where the window is: the output they name is ignored) or put popups outside their window |
-| `lxc/display/rootfs/` | desktop0's own files (copied in by the build) |
+| `lxc/desktop0/build-rootfs.sh` | builds desktop0's root filesystem (rebuilds sway with the patch below) |
+| `lxc/desktop0/sway-sandboxed-placement.patch` | sway 1.11: tagged clients can't move their windows (fullscreen on and off only where the window is: the output they name is ignored) or put popups outside their window |
+| `lxc/desktop0/rootfs/` | desktop0's own files (copied in by the build) |
 | `…/usr/local/sbin/display-init` | desktop0's PID 1 (under `tini`): `udev-seat.sh`, seatd (`SEATD_VTBOUND=0`), sway as `display`; restarts sway, each time after stopping the old session's processes (everything running as `display`), recreating its runtime folder, and restarting seatd if it died |
 | `…/etc/sway/config` | built-in sway config: keys, slot sockets, tag rules |
 | `…/usr/local/bin/slot-socket` | one `secctx` per slot, restarted if it exits, stops with sway |
 | `…/usr/local/bin/login-shell` | Ctrl+Alt+0: switch to `SYSTEM`, focus the root shell there or start one (app id `system-login-shell`, assigned to `SYSTEM`); one start at a time (`flock`) |
-| `lxc/display/secctx.c` | creates a tagged socket (see below) |
-| `lxc/udev-seat.sh` | fake udev database (built-in devices only, or all with `-a`), copied into desktop0 |
+| `lxc/desktop0/secctx.c` | creates a tagged socket (see below) |
+| `lxc/desktop0/sec_pulse.c` | PulseAudio proxy per slot: playback yes, recording no ([audio.md](audio.md)) |
+| `lxc/desktop0/Makefile` | builds `secctx` and `sec_pulse` (inside the build) |
+| `lxc/desktop0/udev-seat.sh` | fake udev database (built-in devices only, or all with `-a`), copied into desktop0 |
 | `files-desktop/etc/config/desktop` | host settings: `all_input` (below) |
 | `files-desktop/usr/share/lxc-system/desktop0/config` | desktop0's LXC config, used from `/rom` (read-only, verified) |
+| `lxc/desktop/desktop1.lxc.template` | an unprivileged desktop1: its slot, the render node, sound |
 | `lxc/desktop/desktop-session.service` | for desktop1…6: their session (nested sway) as a systemd user service |
+| `lxc/desktop/kwin/` | KWin patch for nested scrolling (a KDE desktop) |
 | `lxc/desktop/sunshine/` | Sunshine in a desktop: libvirtualhid patch for Wayland keyboard/mouse input, build instructions |
 | `files-desktop/etc/sway/config` | **local sway settings** (outputs, keyboard layout), edited on the host |
 | `files-desktop/etc/init.d/desktop` | starts/stops desktop0 and the desktops |
@@ -249,7 +253,7 @@ echo root:200000:65536 >> /etc/subuid
 echo root:200000:65536 >> /etc/subgid
 
 # 4. Initial config (lxc-create copies it into the container's config;
-#    the file itself can go afterwards). lxc/desktop1.lxc.template has all
+#    the file itself can go afterwards). lxc/desktop/desktop1.lxc.template has all
 #    of it in one file (this one plus the lines below), for desktop1
 cat > /tmp/desktop2.conf <<'EOF'
 lxc.include = /usr/share/lxc/config/userns.conf
@@ -529,7 +533,7 @@ fields in `get_tree`; 1.9 and 1.10 don't.
   matches no `assign` and would open on whatever workspace is focused
   (another desktop's, or SYSTEM): it goes to the scratchpad too
   (`sandbox_app_id="^(?!desktop[1-6]$)"`, a PCRE2 "not").
-- **sway is patched** (`lxc/display/sway-sandboxed-placement.patch`, built
+- **sway is patched** (`lxc/desktop0/sway-sandboxed-placement.patch`, built
   by `build-rootfs.sh`): sway's `assign`/`for_window` rules only run when a
   window appears (and on title, app id or mark changes), and stock sway lets
   any client request fullscreen *on a named output*, which moved the window
