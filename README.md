@@ -81,7 +81,7 @@ TAG=v25.12.7 ./build.sh ...              # use a different tag or branch
    still fails, it runs again as `make -j1 V=s` (one job, full output), so the
    error is the last thing on screen.
 
-## Compositor (Alpine 3.23)
+## Sway Compositor (Alpine 3.23)
 Runs the Sway compositor, with security-tagged Wayland sockets, displayed on their respective desktop\[1-6\] workspaces. desktop0 (SYSTEM) is the trusted workspace.
 ```
 lxc/display/build-rootfs.sh ~/desktop0-out
