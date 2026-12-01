@@ -77,7 +77,8 @@ config global
 	option delay_root '5'
 	option check_fs '0'
 
-# The overlay: this build's p3, mounted by extroot in preinit (78_overlay_device pins the device)
+# The overlay: this build's p3, mounted by extroot in preinit. The uuid can become stale (p3
+# reformatted, a clone's p3 with the same UUID): 78_overlay_device swaps it for /dev/<p3> of the boot disk
 config mount
 	option target '/overlay'
 	option uuid '$SW_DATA_FSUUID'
