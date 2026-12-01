@@ -682,6 +682,11 @@ init with busybox's default PATH, without `/usr/local/bin`; fixed in
 `display-init`) and systemd hiding a bind mount under `/run` (hence
 `/mnt/wayland`).
 
+desktop0 with Mesa 25.2.7 built without LLVM (`build-rootfs.sh` 4c:
+radeonsi, iris, crocus, softpipe; libgallium needs no libLLVM, desktop0
+120 MiB instead of 295, ~49 MiB in the erofs instead of ~123), on the box:
+sway and the desktops work on AMD (radeonsi) and Intel (iris).
+
 Unprivileged desktop, with the real `/etc/init.d/desktop` (sourced as
 rc.common does, umask 077; login_sock stubbed) under LXC 5.0.3 here:
 desktop0 (headless), desktop2 unprivileged (Debian 13, cage + Brave 158,
