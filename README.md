@@ -43,7 +43,13 @@ disk (GPT)
 
 - **Unified Kernel Image**: with Secure Boot, the firmware checks the signature of the
   file, but not the command line it passes. The command line carries
-  the root hash, which must be inside the signed file, thus a UKI is used
+  the root hash, which must be inside the signed file, thus a UKI is used. The command line is:
+  ```
+  root=/dev/dm-0 rootwait noinitrd console=ttyS0,115200n8
+  dm-mod.waitfor=PARTUUID=<p2 GUID>
+  dm-mod.create="vroot,,,ro,0 <blocks * 8> verity 1 PARTUUID=<p2> PARTUUID=<p2>
+  4096 4096 <blocks> <blocks> sha256 <root hash> <salt>"
+  ```
 - **dm-verity**: the kernel sets up the verified root itself (`dm-init`, no
   initramfs). Every read of `/rom` is checked against the root hash in the
   UKI's command line; a changed block gives a read error. The hash tree is
