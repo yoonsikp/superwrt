@@ -54,12 +54,10 @@ disk (GPT)
   `/rom` is checked against the root hash in the UKI's command line; a changed
   block gives a read error. The hash tree is in the same rootfs partition, since
   dm-verity holds its devices exclusively.
-- **IDs per build**: every `image.sh` run makes new GUIDs for the three
-  partitions and a new filesystem UUID for the overlay. The UKI finds its
-  rootfs by GUID (`dm-mod.create`); preinit, extroot and sysupgrade then use
+- **IDs per build**: every `image.sh` run makes new GUIDs and a new filesystem UUID
+  for the overlay. The UKI finds its rootfs by GUID; preinit, extroot and sysupgrade then use
   the relative disk under `/dev/dm-0` (prevents issues with cloned GUIDs).
-  sysupgrade puts the new build's GUIDs on p1-p3 when writing them
-  (`sfdisk`), which further prevents collisions.
+  sysupgrade changes to the new build's GUIDs on p1-p3 when writing them
 
 ## Build OpenWrt
 
