@@ -94,7 +94,20 @@ Modify the sway configuration at `/etc/superwrt/sway.conf`.
 ```
 lxc/display/build-rootfs.sh ~/desktop0-out
 ```
+Inside the untrusted container, mount:
+```
+# LXC Bind Mount
+lxc.mount.entry = /run/lxc-slots/desktop2/slot mnt/wayland none bind,create=dir 0 0
 
+# Environment
+WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0
+PULSE_SERVER=unix:/mnt/slot/pulse/native
+# For Record / Monitor Audio
+lxc.mount.entry = /run/pulse-open mnt/pulse none bind,create=dir 0 0
+
+# For GPU acceleration
+lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0
+```
 ## Bootable Image
 ```
 # Usage: ./image.sh [options] <openwrt-dir>
