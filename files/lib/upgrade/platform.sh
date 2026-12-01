@@ -5,21 +5,11 @@ RAMFS_COPY_BIN='sfdisk efibootmgr'
 
 . /lib/upgrade/dm-verity-helper.sh
 
-# GPT GUIDs are mixed-endian: 32 hex chars -> GUID
-sw_guid_awk='function g(h) { return substr(h,7,2) substr(h,5,2) substr(h,3,2) substr(h,1,2) "-" substr(h,11,2) substr(h,9,2) "-" substr(h,15,2) substr(h,13,2) "-" substr(h,17,4) "-" substr(h,21,12) }'
-
-# sw_gpt_ids DEV: "part <n> <guid>" lines; DEV may be the image's first sectors (sfdisk can't read those)
-sw_gpt_ids() {
-	local dev="$1"
-	[ "$(dd if="$dev" bs=1 skip=512 count=8 2>/dev/null)" = "EFI PART" ] || return 0
-	# entries from LBA 2, 128 bytes each, unique GUID at +16
-	dd if="$dev" bs=512 skip=2 count=32 2>/dev/null | hexdump -v -e '16/1 "%02x" "\n"' |
-		awk "$sw_guid_awk"' (NR - 1) % 8 == 1 && $0 !~ /^0+$/ { print "part", (NR - 2) / 8 + 1, tolower(g($0)) }'
-}
-
 # sw_read_image IMAGE: GPT into /tmp/image.bs, table into /tmp/partmap.image ("N start size", sectors)
+# image.bs is extended (sparse) to the image's size, up to the backup GPT header: sfdisk checks it
 sw_read_image() {
 	get_image_dd "$1" of=/tmp/image.bs count=63 bs=512b
+	dd if=/dev/null of=/tmp/image.bs bs=512 seek=$(( $(hexdump -s 544 -n 4 -e '1/4 "%u"' /tmp/image.bs) + 1 )) 2>/dev/null
 	get_partitions /tmp/image.bs image
 }
 
@@ -69,7 +59,7 @@ platform_do_upgrade() {
 		# new GUIDs for p1-p3 (the UKI finds its rootfs by GUID); only the GPT changes
 		v "Setting the new build's partition GUIDs"
 		for n in 1 2 3; do
-			guid="$(sw_gpt_ids /tmp/image.bs | awk -v n=$n '$2 == n { print $3 }')"
+			guid="$(sfdisk --part-uuid /tmp/image.bs $n 2>/dev/null)"
 			[ -n "$guid" ] || { v "No GUID for p$n in the image"; return 1; }
 			sfdisk -q --no-reread --no-tell-kernel --part-uuid "/dev/$BOOTDEV" $n "$guid" || return 1
 		done
