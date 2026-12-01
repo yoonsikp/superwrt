@@ -82,7 +82,10 @@ TAG=v25.12.7 ./build.sh ...              # use a different tag or branch
    error is the last thing on screen.
 
 ## Secure Compositor
-Runs the Sway compositor in a read-only Alpine Container, with nested security-tagged Wayland sockets, displayed on their respective desktop\[1-6\] workspaces. desktop0 (SYSTEM) is the trusted workspace. Press Ctrl+Alt+0 to access a login shell. Press Ctrl+Alt+n to access the respective desktop workspace. Disable insecure inputs (USB mouse, keyboard, etc.) with `/etc/config/desktop --> all_input 0`.
+Runs the Sway compositor in a read-only Alpine Container, with security-tagged Wayland sockets shared to individual containers.
+The windows are strictly displayed on their respective desktop\[1-6\] workspaces, which are fullscreen by default (no borders).
+Press Ctrl+Alt+n to access the respective desktop workspace. Press Ctrl+Alt+0 to access a login shell on the SYSTEM (trusted) workspace.
+Disable insecure inputs (USB mouse, keyboard, etc.) by editing `/etc/config/desktop --> all_input 0`.
 ```
 lxc/display/build-rootfs.sh ~/desktop0-out
 ```
