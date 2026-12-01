@@ -58,5 +58,5 @@ for n in 1 2 3; do
 	dd if="$W/p$n.img" of="$W/disk.img" bs=1M seek=$((off / MiB)) conv=notrunc status=none
 	off=$((off + $(stat -c %s "$W/p$n.img")))
 done
-gzip -9 -c "$W/disk.img" > "$OUT"
+gzip -c "$W/disk.img" > "$OUT"
 echo "==> $OUT: p2 $((P2 / MiB)) MiB (erofs $((data / 1024)) KiB), root hash $ROOTHASH"
