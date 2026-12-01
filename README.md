@@ -93,12 +93,10 @@ TAG=v25.12.7 ./build.sh ...              # use a different tag or branch
 #   -o DIR     work dir (default: <openwrt-dir>/ib-work)
 #   -a FILE    ImageBuilder archive (default: newest in <openwrt-dir>/bin/targets)
 #   -P NAME    profile (default: generic)
-#   -r MB      rootfs partition size in MB (default 192); keep it the same
-#              across upgrades
+#   -r MB      rootfs partition size in MB (default 192);
 #   -k DIR     sign the UKI for Secure Boot with DIR/db.key + DIR/db.crt
 #   -s FILE    boot logo shown by the UKI (uncompressed BMP, e.g. splash.bmp)
-#   -d MB      overlay partition size in MB, 64-128 (default 128); keep it
-#              the same across upgrades
+#   -d MB      overlay partition size in MB, 64-128 (default 128);
 #   -x         re-extract the ImageBuilder (done automatically when the
 #              archive is newer than the extracted copy, e.g. after a rebuild)
 #
