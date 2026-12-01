@@ -23,12 +23,10 @@ lxc/          - secure compositor and desktop patches
 ```
 disk (GPT)
 ├── p1  kernel   /boot/ (64 MiB): the ESP (FAT16), \EFI\BOOT\BOOTX64.EFI = UKI:
-│                kernel + command line (verity table with the root hash), stores
-                 sysupgrade.tar.gz during an upgrade
-├── p2  rootfs   /rom/ (192 MiB): the erofs (lz4hc), verified
-│                by dm-verity (/ is /dev/dm-0), its hash tree right after it
-└── p3  data     /overlay/ (128 MiB): the f2fs overlay,
-                 mounted by extroot (/etc/config/fstab in the image)
+│                kernel + command line (root hash), temporary upgrade files
+├── p2  rootfs   /rom/ (192 MiB): the EROFS (lz4hc), verified by dm-verity,
+|                the hash tree is appended after the EROFS 
+└── p3  data     /overlay/ (128 MiB): the F2FS overlay, mounted by extroot
 
 / = overlayfs: /rom (verified) + /overlay 
 ```
