@@ -56,7 +56,7 @@ disk (GPT)
   dm-verity holds its devices exclusively.
 - **IDs per build**: every `image.sh` run makes new GUIDs and a new filesystem UUID
   for the overlay. The UKI finds its rootfs by GUID; preinit, extroot and sysupgrade use
-  partitions p1 & p3, from the same disk as `/dev/dm-0` for any operations.
+  partitions p1 & p3 from the same disk as `/dev/dm-0` for any operations.
   sysupgrade changes to the new build's GUIDs on p1-p3 when writing them
 
 ## Build OpenWrt
