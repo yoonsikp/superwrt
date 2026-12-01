@@ -2,7 +2,7 @@
 
 Custom OpenWrt x86/64 build: Secure Boot, UKI, lockdown kernel, verified root with dm-verity, built-in
 Wayland compositor with security-tagged sockets, multitouch trackpad support, Intel/AMD GPU drivers,
-ZFS, PulseAudio (hotplug), custom boot splash, VT consoles disabled, sysupgrade
+ZFS, PulseAudio (hotplug), custom boot splash, VT console disabled, sysupgrade
 
 ```
 build.sh      - prepare an OpenWrt tree and build it
