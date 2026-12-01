@@ -32,7 +32,7 @@ exists() { [ -f "$LXCPATH/$1/config" ]; }
 # their mounts as the container's root (HOSTUID), which can't get through the
 # root-only /run/display. Privileged ones (root: uid 0) use the same path, so
 # every desktop's config mounts its slot the same way:
-#   lxc.mount.entry = /run/lxc-slots/desktopN/slot mnt/wayland none bind,create=dir 0 0
+#   lxc.mount.entry = /run/lxc-slots/desktopN/slot mnt/slot none bind,create=dir 0 0
 # Non-root host users get through neither /run/display nor this folder.
 idmap_root() {  # idmap_root NAME u|g -> host id of the container's root
 	sed -n "s/^[[:space:]]*lxc\.idmap[[:space:]]*=[[:space:]]*$2[[:space:]]\{1,\}0[[:space:]]\{1,\}\([0-9]\{1,\}\)[[:space:]].*/\1/p" \
@@ -73,13 +73,16 @@ start() {
 	# (modes set explicitly: LuCI's rpcd runs this with umask 077)
 	mkdir -p /run/display
 	chmod 700 /run/display
+	# A slot (root's) holds one folder per service, each owned by the user
+	# in desktop0 that makes its socket: wayland/ for secctx (display, 65000),
+	# pulse/ for sec_pulse (audio, 65001). desktop0 gets each mounted on its
+	# own, a desktop its whole slot (at /mnt/slot).
 	for n in $SLOTS; do
-		mkdir -p "/run/display/desktop$n"
-		chmod 755 "/run/display/desktop$n"
-		# sound: desktop0's sec_pulse (user audio, 65001) puts its socket
-		# here; desktop0 also mounts this folder at /run/audio/desktopN
-		mkdir -p "/run/display/desktop$n/pulse"
-		chmod 755 "/run/display/desktop$n/pulse"
+		mkdir -p "/run/display/desktop$n/wayland" "/run/display/desktop$n/pulse"
+		chown root:root "/run/display/desktop$n"
+		chmod 755 "/run/display/desktop$n" "/run/display/desktop$n/wayland" \
+			"/run/display/desktop$n/pulse"
+		chown 65000:65000 "/run/display/desktop$n/wayland"
 		chown 65001:65001 "/run/display/desktop$n/pulse"
 	done
 	mkdir -p /run/display/login

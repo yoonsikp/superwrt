@@ -10,8 +10,9 @@ lxc.net.0.type = veth
 lxc.net.0.link = br-lan
 lxc.net.0.flags = up
 
-# Its Wayland slot (desktop0's tagged socket), through the entry point /etc/init.d/desktop makes
-lxc.mount.entry = /run/lxc-slots/desktop1/slot mnt/wayland none bind,create=dir 0 0
+# Its slot, through the entry point /etc/init.d/desktop makes: wayland/wayland-0
+# (desktop0's tagged socket) and pulse/native (sound, no recording)
+lxc.mount.entry = /run/lxc-slots/desktop1/slot mnt/slot none bind,create=dir 0 0
 
 # Devices: once there's a cgroup2 rule, everything not listed is refused (the download
 # template's common.conf only has cgroup v1 keys): null, zero, full, random, urandom,
@@ -28,5 +29,3 @@ lxc.cgroup2.devices.allow = c 136:* rwm
 lxc.cgroup2.devices.allow = c 226:128 rwm
 lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0
 
-# Sound: no mount needed; desktop0's sec_pulse puts the socket in the slot
-# (/mnt/wayland/pulse/native: playback and controls, no recording)

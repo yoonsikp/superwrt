@@ -3,8 +3,8 @@
 # socket at /run/display/desktopN/wayland-0 (secctx, tags desktopN) for as
 # long as sway runs; restart secctx if it exits.
 # Sockets are world-connectable (umask 0): a desktop's users can have any
-# uid. The folders are the access control: each /run/display/desktopN is
-# mounted only into its own container (and desktop0), and the host's
+# uid. The folders are the access control: each slot is mounted only into
+# its own container (and its wayland/ into desktop0), and the host's
 # /run/display is root only (0700).
 
 compositor="$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"

@@ -15,9 +15,9 @@ Video/Wayland only (audio is separate).
 ```
 OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  rootfs /rom/usr/share/superwrt/desktop0 (read-only)
   no VTs (no console on the screen)   │    seatd + sway + secctx; card0, renderD128, /dev/input
-  login_sock: /bin/login on           │    /run/display/desktop1..6 + login/ (each mounted)
+  login_sock: /bin/login on           │    slots' wayland/ + pulse/, login/ (each mounted)
   /run/display/login/login.sock       │
-                                      ├─ desktop1  /run/lxc-slots/desktop1/slot at /mnt/wayland (tagged socket), renderD128 opt.
+                                      ├─ desktop1  /run/lxc-slots/desktop1/slot at /mnt/slot (wayland/, pulse/), renderD128 opt.
                                       └─ …desktop6
 ```
 
@@ -151,12 +151,12 @@ optionally the render node, and no `card0`, `/dev/input`, `/dev/tty*` or
 seatd:
 
 ```
-lxc.mount.entry = /run/lxc-slots/desktop1/slot mnt/wayland none bind,create=dir 0 0
+lxc.mount.entry = /run/lxc-slots/desktop1/slot mnt/slot none bind,create=dir 0 0
 lxc.cgroup2.devices.allow = c 226:128 rwm
 lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0
 ```
 
-- **Mount it at `/mnt/wayland`, not under `/run`:** systemd (Debian and
+- **Mount it at `/mnt/slot`, not under `/run`:** systemd (Debian and
   most others) mounts a fresh tmpfs on `/run` at boot, which hides a bind
   mount below it. The host side stays `/run/display/desktopN` (tmpfs,
   emptied at boot, not on `/srv`).
@@ -269,7 +269,7 @@ Unprivileged creation needs `lxc-usernsexec` and starting needs
 Then add to `<lxcpath>/desktop2/config`:
 
 ```
-lxc.mount.entry = /run/lxc-slots/desktop2/slot mnt/wayland none bind,create=dir 0 0
+lxc.mount.entry = /run/lxc-slots/desktop2/slot mnt/slot none bind,create=dir 0 0
 # Devices: once the container has its own cgroup2 rule, everything not
 # listed is refused, and the download template's common.conf only allows
 # the basics with cgroup v1 keys (ignored here). So: null, zero, full,
@@ -285,7 +285,7 @@ lxc.cgroup2.devices.allow = c 5:2 rwm
 lxc.cgroup2.devices.allow = c 136:* rwm
 lxc.cgroup2.devices.allow = c 226:128 rwm
 lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0
-# Sound: nothing to mount, the socket is in the slot (/mnt/wayland/pulse/native)
+# Sound: nothing to mount, the socket is in the slot (/mnt/slot/pulse/native)
 ```
 
 and start it (`lxc-start -n desktop2`, the first time: `lxc-attach`
@@ -325,8 +325,8 @@ instead of sway:
 ExecStart=/usr/bin/cage -- /usr/bin/brave-browser --ozone-platform=wayland
 ```
 
-(`WAYLAND_DISPLAY=/mnt/wayland/wayland-0`, `XDG_SESSION_TYPE=wayland` and
-`PULSE_SERVER=unix:/mnt/wayland/pulse/native` are already set there), and the
+(`WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0`, `XDG_SESSION_TYPE=wayland` and
+`PULSE_SERVER=unix:/mnt/slot/pulse/native` are already set there), and the
 desktop's own sound server masked, so programs use the host's:
 
 ```sh
