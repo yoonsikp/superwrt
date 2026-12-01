@@ -9,8 +9,10 @@
 #   Not in /var/run/pulse: PulseAudio manages that folder itself (it ends up
 #   root-only), so desktop1's users couldn't get through it.
 
+# Remembered (in /etc/pulse-state): each device's volume and each card's
+# profile. Not module-stream-restore: it remembers volumes and outputs per
+# app name, so one desktop's "Brave" would get another desktop's settings.
 load-module module-device-restore
-load-module module-stream-restore
 load-module module-card-restore
 
 # Sound cards present at start (0-31, the kernel's maximum), each with its mixer. Missing numbers
