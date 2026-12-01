@@ -1,14 +1,20 @@
 # Audio
 
-## Now: one PulseAudio on the host, shared with desktop1
+## Now: one PulseAudio on the host, shared through desktop0's sec_pulse
 
-Simple first step, no isolation: desktop1 uses the host's PulseAudio
-directly, through its one socket.
+One PulseAudio on the host owns the cards. Desktops reach it only through
+desktop0's `sec_pulse` (`lxc/display/sec_pulse.c`), one per slot, as user
+`audio` (65001): a proxy that passes playback, device and volume control,
+answers the lists of other programs (clients, streams, modules) empty, and
+refuses everything else, recording (mic and output monitors) and modules
+included. Its socket is in the slot folder, so a desktop needs no extra
+mount: `/mnt/wayland/pulse/native`. The host's `/run/pulse-share` is
+`pulse:65001` 0750: desktop0's `audio`, and root, only.
 
 | File | What |
 |---|---|
 | `packages.txt` | `pulseaudio-daemon`, `pulseaudio-profiles` (mixer paths: hardware volume), `pulseaudio-tools` (`pactl`) |
-| `files-desktop/etc/init.d/pulseaudio` | the package's script with `START=90` (before `desktop`, S99, so the socket's folder exists when desktop1 mounts it), module loading allowed (for hotplug), creates `/run/pulse-share` (pulse, 0755) |
+| `files-desktop/etc/init.d/pulseaudio` | the package's script with `START=90` (before `desktop`, S99, so the socket's folder exists when desktop0 mounts it), module loading allowed (for hotplug), creates `/run/pulse-share` (pulse:65001, 0750) |
 | `files-desktop/etc/pulse/system.pa` | replaces the package's: cards 0-31 with `module-alsa-card` (hardware volume, missing numbers skipped) instead of `module-detect` (software volume only); its one socket `/run/pulse-share/native` with `auth-anonymous=1` (not in `/var/run/pulse`: PulseAudio manages that folder and makes it root-only, so desktop1's users can't get through); switch-on-port-available, switch-on-connect |
 | `files-desktop/etc/pulse/client.conf` | host tools (`pactl`, ...) use that socket: `default-server = unix:/run/pulse-share/native` |
 | `files-desktop/etc/hotplug.d/sound/50-pulseaudio` | a card's control device `snd/controlC<N>` added: its nodes to root:pulse, then `pactl load-module module-alsa-card device_id=N`; removed: `pactl unload-module` of that card's module |
@@ -27,16 +33,12 @@ reboot (confirmed: its pid file kept its time). After an upgrade, compare
 the `.apk-new` files and delete them; `pulseaudio.apk-new` isn't enabled,
 so it never runs.
 
-desktop1 (`/srv/lxc/desktop1/config`): remove its `/dev/snd` lines, add
-
-```
-lxc.mount.entry = /run/pulse-share mnt/pulse none bind,create=dir 0 0
-```
-
-Inside desktop1: `PULSE_SERVER=unix:/mnt/pulse/native` for the session
-(`Environment=PULSE_SERVER=unix:/mnt/pulse/native` in
+A desktop: no `/dev/snd` lines and no sound mount in its config;
+`PULSE_SERVER=unix:/mnt/wayland/pulse/native` for the session (in
 `desktop-session.service`), and its own sound server masked:
-`systemctl --user mask pulseaudio.service pulseaudio.socket`.
+`systemctl --user mask pulseaudio.service pulseaudio.socket`. Without the
+compositor, a desktop can get the host's socket directly instead
+(`/run/pulse-share` mounted, as root of a privileged container), unfiltered.
 
 Tested in an OpenWrt 25.12.6 chroot (no card, no procd): `start_service`
 gives the command without `--disallow-module-loading`; `/run/pulse-share`

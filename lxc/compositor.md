@@ -285,8 +285,7 @@ lxc.cgroup2.devices.allow = c 5:2 rwm
 lxc.cgroup2.devices.allow = c 136:* rwm
 lxc.cgroup2.devices.allow = c 226:128 rwm
 lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0
-# Sound: the host's PulseAudio socket folder (lxc/audio.md)
-lxc.mount.entry = /run/pulse-share mnt/pulse none bind,create=dir 0 0
+# Sound: nothing to mount, the socket is in the slot (/mnt/wayland/pulse/native)
 ```
 
 and start it (`lxc-start -n desktop2`, the first time: `lxc-attach`
@@ -327,7 +326,7 @@ ExecStart=/usr/bin/cage -- /usr/bin/brave-browser --ozone-platform=wayland
 ```
 
 (`WAYLAND_DISPLAY=/mnt/wayland/wayland-0`, `XDG_SESSION_TYPE=wayland` and
-`PULSE_SERVER=unix:/mnt/pulse/native` are already set there), and the
+`PULSE_SERVER=unix:/mnt/wayland/pulse/native` are already set there), and the
 desktop's own sound server masked, so programs use the host's:
 
 ```sh

@@ -111,10 +111,10 @@ log "installing: $PACKAGES"
 run "apk update -q && apk add -q --no-cache $PACKAGES"
 run 'sway --version'
 
-# 4. secctx (built here, build tools removed again)
-log "building secctx"
+# 4. secctx and sec_pulse (built here, build tools removed again)
+log "building secctx and sec_pulse"
 mkdir -p "$ROOT/tmp/secctx"
-cp "$HERE/secctx.c" "$HERE/Makefile" "$ROOT/tmp/secctx/"
+cp "$HERE/secctx.c" "$HERE/sec_pulse.c" "$HERE/Makefile" "$ROOT/tmp/secctx/"
 run "apk add -q --no-cache --virtual .secctx-build $BUILD_DEPS &&
 	make -s -C /tmp/secctx install PREFIX=/usr/local &&
 	apk del -q .secctx-build"
@@ -188,10 +188,16 @@ log "user and files"
 # same kernel user as desktop0's compositor (and own its slot folder).
 # 65000-65533 are reserved on Debian and unused by Alpine and OpenWrt.
 # Must match user= in files-desktop/etc/init.d/login_sock.
+# audio: uid/gid 65001, runs sec_pulse (display-init); Alpine's own audio
+# group (gid 18, for sound devices) goes, desktop0 has none. Must match the
+# group of the host's /run/pulse-share (files-desktop/etc/init.d/pulseaudio).
 run 'getent group seat >/dev/null || addgroup -S seat
 	addgroup -g 65000 display
 	adduser -D -u 65000 -G display -s /sbin/nologin display
-	for g in seat video input; do addgroup display $g; done'
+	for g in seat video input; do addgroup display $g; done
+	delgroup audio 2>/dev/null
+	addgroup -g 65001 audio
+	adduser -D -u 65001 -G audio -s /sbin/nologin audio'
 cp -R "$HERE/rootfs/." "$ROOT/"
 cp "$HERE/../udev-seat.sh" "$ROOT/usr/local/bin/udev-seat.sh"
 chmod 755 "$ROOT/usr/local/bin/"* "$ROOT/usr/local/sbin/"*

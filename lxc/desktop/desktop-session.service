@@ -15,9 +15,9 @@
 # The container mounts its slot directory there (not under /run, which
 # systemd mounts over at boot):
 #   lxc.mount.entry = /run/lxc-slots/desktopN/slot mnt/wayland none bind,create=dir 0 0
-# and the host's PulseAudio socket folder (lxc/audio.md):
-#   lxc.mount.entry = /run/pulse-share mnt/pulse none bind,create=dir 0 0
-# with the desktop's own sound server masked, as USER:
+# Sound comes through the same folder (pulse/native, desktop0's sec_pulse:
+# playback and controls, no recording), with the desktop's own sound server
+# masked, as USER:
 #   systemctl --user mask pulseaudio.service pulseaudio.socket pipewire.service pipewire.socket pipewire-pulse.service pipewire-pulse.socket wireplumber.service
 
 [Unit]
@@ -29,9 +29,8 @@ Environment=WAYLAND_DISPLAY=/mnt/wayland/wayland-0
 # No login session sets these; without XDG_SESSION_TYPE=wayland,
 # Chromium-based browsers run through Xwayland (no pinch zoom, gestures)
 Environment=XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=sway
-# Sound through the host's PulseAudio (its socket, mounted at /mnt/pulse);
-# without the mount, programs just have no sound
-Environment=PULSE_SERVER=unix:/mnt/pulse/native
+# Sound through the host's PulseAudio, via desktop0's sec_pulse in the slot
+Environment=PULSE_SERVER=unix:/mnt/wayland/pulse/native
 # Without access to /dev/dri/renderD128:
 #Environment=WLR_RENDERER=pixman
 ExecStart=/usr/bin/sway

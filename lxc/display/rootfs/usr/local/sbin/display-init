@@ -39,7 +39,30 @@ chmod 755 /run/display
 for d in /run/display/desktop[1-6]; do
 	[ -d "$d" ] || continue
 	chmod 755 "$d" 2>/dev/null
+	# its pulse/ folder for sec_pulse (below): created while the slot is
+	# root's (root has no dac_override to write into display's folder)
+	chown root:root "$d"
+	mkdir -p "$d/pulse"
+	chmod 755 "$d/pulse" 2>/dev/null
+	chown audio:audio "$d/pulse"
 	chown display:display "$d"
+done
+
+# Sound: one sec_pulse per slot, as user "audio", restarted if it exits. It
+# relays the desktop's socket (/run/display/desktopN/pulse/native, the
+# desktop's /mnt/wayland/pulse/native) to the host's PulseAudio
+# (/run/pulse-share, mounted from the host): playback and controls pass,
+# recording (mic, output monitors) and other desktops' streams don't. Not
+# touched by stop_session: sound keeps running through sway restarts.
+for d in /run/display/desktop[1-6]; do
+	[ -d "$d/pulse" ] || continue
+	(
+		while :; do
+			su -s /bin/sh audio -c "exec sec_pulse $d/pulse/native /run/pulse-share/native" \
+				>>/run/sec_pulse.log 2>&1
+			sleep 2
+		done
+	) &
 done
 
 DISPLAY_UID=$(id -u display)
