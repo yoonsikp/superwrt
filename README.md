@@ -192,6 +192,6 @@ sudo apt install qemu-user-static binfmt-support
 ```
 
 ## Code Review
-Every line of code outside of ./lxc/ has been thoroughly reviewed, tested, and is thought to be functional.
+Every line of code outside of ./lxc/ has been thoroughly reviewed, tested, and is thought to be secure.
 I am still in the process of reviewing `./lxc/` for security, but this full-setup has been tested to work.
 
