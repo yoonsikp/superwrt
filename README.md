@@ -1,8 +1,7 @@
 # superwrt
 
-Custom OpenWrt x86/64 build: the official release config, every kmod built,
-a local package feed (hid-multitouch, OpenZFS) and an ImageBuilder for
-making images from a package list.
+Custom OpenWrt x86/64 build: Secure Boot, Lockdown Kernel, Verified Root with dm-verity, 
+ZFS support, Wayland compositor with shared security-tagged sockets, Intel/AMD GPU support 
 
 ```
 build.sh      - prepare an OpenWrt tree and build it
