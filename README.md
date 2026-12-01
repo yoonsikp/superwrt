@@ -96,11 +96,13 @@ lxc/display/build-rootfs.sh ~/desktop0-out
 ```
 Inside the untrusted container, mount:
 ```
-# LXC Bind Mount, replace 2 with the desired slot
-lxc.mount.entry = /run/desktop-lxc/2/share mnt/slot none bind,create=dir 0 0
+# LXC Mount, replace <n> with the desired slot (e.g. 1 to 6)
+lxc.mount.entry = /run/desktop-lxc/<n>/share mnt/slot none bind,create=dir 0 0
 
-# Environment
+# Wayland Environment (mouse, keyboard, display)
 WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0
+
+# PulseAudio Environment (output-only)
 PULSE_SERVER=unix:/mnt/slot/pulse/native
 
 # For GPU acceleration
