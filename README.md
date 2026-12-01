@@ -124,7 +124,6 @@ Usage: ./image.sh [options] <openwrt-dir>
              names get NAME added (default: default)
   -o DIR     work dir (default: <openwrt-dir>/ib-work)
   -a FILE    ImageBuilder archive (default: newest in <openwrt-dir>/bin/targets)
-  -P NAME    profile (default: generic)
   -r MB      rootfs partition size in MB (default 192);
   -k DIR     sign the UKI for Secure Boot with DIR/db.key + DIR/db.crt
   -s FILE    boot logo shown by the UKI (uncompressed BMP, e.g. splash.bmp)

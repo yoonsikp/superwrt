@@ -1,23 +1,23 @@
 #!/usr/bin/env bash
 # superwrt disk image (README "Bootable Image") from the ImageBuilder build.sh made: <name>-superwrt-efi.img.gz
-# Usage: ./image.sh [-p pkgs] [-f firstboot] [-F dir]... [-n name] [-o work] [-a archive] [-P profile]
+# Usage: ./image.sh [-p pkgs] [-f firstboot] [-F dir]... [-n name] [-o work] [-a archive]
 #                   [-r rootfs MB] [-k keydir] [-s splash.bmp] [-d overlay MB] [-x] <openwrt-dir>
 # Every run makes new partition GUIDs and a new overlay UUID (README "IDs per build")
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 PKG_FILE=$HERE/packages.txt FIRSTBOOT= FILES_DIRS=() NAME=default WORK= ARCHIVE= ARCHIVE_GIVEN=
-PROFILE=generic ROOTFS_MB=192 KEYDIR= SPLASH= P3_MB=128 REEXTRACT=0
+ROOTFS_MB=192 KEYDIR= SPLASH= P3_MB=128 REEXTRACT=0
 
 die() { echo "error: $*" >&2; exit 1; }
 log() { echo "==> $*"; }
 abspath() { echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
 newid() { cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr A-Z a-z; }
 
-while getopts "p:f:F:n:o:a:P:r:k:s:d:xh" opt; do
+while getopts "p:f:F:n:o:a:r:k:s:d:xh" opt; do
 	case $opt in
 		p) PKG_FILE=$OPTARG ;;  f) FIRSTBOOT=$OPTARG ;;  F) FILES_DIRS+=("$OPTARG") ;;
 		n) NAME=$OPTARG ;;      o) WORK=$OPTARG ;;       a) ARCHIVE=$OPTARG ARCHIVE_GIVEN=1 ;;
-		P) PROFILE=$OPTARG ;;   r) ROOTFS_MB=$OPTARG ;;  k) KEYDIR=$OPTARG ;;
+		r) ROOTFS_MB=$OPTARG ;;  k) KEYDIR=$OPTARG ;;
 		s) SPLASH=$(abspath "$OPTARG") ;;  d) P3_MB=$OPTARG ;;  x) REEXTRACT=1 ;;
 		*) sed -n '2,5s/^# //p' "$0"; exit 1 ;;
 	esac
@@ -93,7 +93,7 @@ fi
 # 5. Build. EROFSCOMP: lz4hc, fast to read (OpenWrt would pick lzma, as slow as xz)
 OUT=$WORK/images/$NAME
 rm -rf "$OUT"; mkdir -p "$OUT"
-make -C "$IB" image PROFILE="$PROFILE" PACKAGES="$PACKAGES" BIN_DIR="$OUT" FILES="$STAGE" \
+make -C "$IB" image PROFILE=generic PACKAGES="$PACKAGES" BIN_DIR="$OUT" FILES="$STAGE" \
 	EROFSCOMP=lz4hc,12 ROOTFS_PARTSIZE="$ROOTFS_MB" $([[ $NAME = default ]] || echo "EXTRA_IMAGE_NAME=$NAME")
 
 # 6. The disk (mkdisk.sh): p1 the UKI, p2 the erofs with its hash tree, p3 the overlay
