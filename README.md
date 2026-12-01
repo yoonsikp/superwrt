@@ -90,10 +90,11 @@ Press `Ctrl+Alt+0` to access a login shell on the SYSTEM (trusted) workspace.
 Disable insecure inputs (USB mouse, keyboard, etc.) by editing `/etc/config/desktop --> all_input 0`. Any changes to input require
 a restart of the desktop service (`/etc/init.d/desktop restart`). There is no hotplug support for inputs.
 Modify the sway configuration at `/etc/superwrt/sway.conf`. Audio is one-way (output only), which prevents mic/monitor access. 
+To build the trusted compositor:
+```
+lxc/display/build-rootfs.sh ~/desktop0-out # used by image.sh later
+```
 
-```
-lxc/display/build-rootfs.sh ~/desktop0-out
-```
 Inside the untrusted container, mount:
 ```
 # LXC Mount, replace <n> with the desired slot (e.g. 1 to 6)
