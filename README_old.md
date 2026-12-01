@@ -52,45 +52,6 @@ While working on a package, switch it off in `diffconfig`:
 Build directories then stay and rebuilds are incremental, at the cost of a
 much larger `build_dir/`. Switch it back on to save disk.
 
-## image.sh
-
-```sh
-./image.sh [options] <openwrt-dir>
-./image.sh -n lab -f firstboot/example.sh ~/openwrt
-./image.sh -k ~/sb-keys -F files -F ~/desktop0-out ~/openwrt   # with desktop0
-```
-
-| Option | |
-|---|---|
-| `-p FILE` | package list (default `packages.txt`) |
-| `-f FILE` | first-boot script → `/etc/uci-defaults/99-<name>`; runs again after every sysupgrade, so make it safe to repeat or once-only with a marker (see `firstboot/example.sh`) |
-| `-F DIR` | extra files to put in the image; repeatable, applied in order (later ones win) |
-| `-n NAME` | variant name: output in `<openwrt-dir>/ib-work/images/NAME/`, name in file names |
-| `-r MB` | rootfs partition size (default 192: room for desktop0 and the AMD GPU firmware; keep it the same across upgrades); also holds the hash tree (~1/128 of the erofs) |
-| `-k DIR` | sign the UKI for Secure Boot with `DIR/db.key` + `DIR/db.crt` (your db key, enrolled in the box's firmware) |
-| `-s FILE` | boot logo shown by the UKI, centered on black (uncompressed BMP; `splash.bmp`: the OpenWrt logo, 160 × 192 on a 160 × 240 canvas, 48 px black below: 24 px above center) |
-| `-d MB` | overlay partition size, 64-128 (default 128; keep it the same across upgrades). f2fs keeps about a third for itself: 86 MiB usable at 128 |
-| `-P NAME` | profile (default `generic`) |
-| `-a FILE` | use a specific ImageBuilder archive |
-| `-o DIR` | work dir (default `<openwrt-dir>/ib-work`, so this repo is only read) |
-| `-x` | force re-extracting the ImageBuilder (automatic when the archive is newer than the extracted copy) |
-
-From your build come `base-files`, `libc`, the kernel, the kmods (copied
-into the ImageBuilder: a custom kernel's kmods aren't on the official
-servers) and the local feed; everything else (busybox included) comes from
-the official 25.12 repositories. So changing a regular package's build
-options in `diffconfig` doesn't affect images: ship your own package in
-`feed/` instead. Run `image.sh` on the same kind of host that ran
-`build.sh` (the ImageBuilder carries that host's tools).
-
-Output: `*-superwrt-efi.img.gz` (README "Disk layout"). The
-ImageBuilder only makes what `mkdisk.sh` needs, the kernel and the erofs
-rootfs (lz4hc: about 1.5× the size of xz squashfs, about 4× less CPU to
-read): `image.sh` (and `diffconfig`, for future ImageBuilders) turn off
-OpenWrt's x86 extras, the ext4 rootfs (uncompressed: it doesn't fit the
-rootfs partition), the rootfs tarballs and the GRUB `*-combined*` images
-(old layout; an older ImageBuilder's are moved to `grub-layout/`).
-
 ## Console and boot (`files/`, `diffconfig`)
 
 ### No console on the screen
