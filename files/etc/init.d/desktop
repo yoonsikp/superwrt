@@ -85,9 +85,9 @@ start() {
 	mkdir -p "$LXCPATH/desktop0"
 	ln -sf /etc/superwrt/desktop0.lxc "$LXCPATH/desktop0/config"
 	# Input devices for desktop0's sway: built-in only, or all with
-	# all_input=1 in /etc/config/superwrt (see there); passed in for
+	# all_input=1 in /etc/config/desktop (see there); passed in for
 	# display-init, which runs udev-seat.sh with -a then
-	all_input=$(uci -q get superwrt.display.all_input)
+	all_input=$(uci -q get desktop.display.all_input)
 	[ "$all_input" = 1 ] || all_input=0
 	if ! running desktop0 &&
 	   ! lxc-start -n desktop0 -s "lxc.environment=UDEV_SEAT_ALL=$all_input"; then

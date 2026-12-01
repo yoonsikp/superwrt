@@ -23,7 +23,7 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 umask 022
 
 # Input devices: built-in only, or all (-a) with UDEV_SEAT_ALL=1, which the
-# host's /etc/init.d/desktop sets from all_input in /etc/config/superwrt
+# host's /etc/init.d/desktop sets from all_input in /etc/config/desktop
 seat_opt=; [ "${UDEV_SEAT_ALL:-0}" = 1 ] && seat_opt=-a
 unset UDEV_SEAT_ALL
 /usr/local/bin/udev-seat.sh $seat_opt >/run/udev-seat.log 2>&1 ||

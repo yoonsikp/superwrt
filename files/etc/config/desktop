@@ -1,4 +1,4 @@
-# superwrt settings (kept across sysupgrade, like all of /etc/config).
+# Desktop settings (kept across sysupgrade, like all of /etc/config).
 # Apply changes: /etc/init.d/desktop restart
 
 config display 'display'

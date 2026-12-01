@@ -76,7 +76,7 @@ does the reverse.
 | `…/usr/local/bin/login-shell` | Ctrl+Alt+0: switch to `SYSTEM`, focus the root shell there or start one (app id `system-login-shell`, assigned to `SYSTEM`); one start at a time (`flock`) |
 | `lxc/display/secctx.c` | creates a tagged socket (see below) |
 | `lxc/udev-seat.sh` | fake udev database (built-in devices only, or all with `-a`), copied into desktop0 |
-| `files/etc/config/superwrt` | host settings: `all_input` (below) |
+| `files/etc/config/desktop` | host settings: `all_input` (below) |
 | `files/etc/superwrt/desktop0.lxc` | desktop0's LXC config |
 | `lxc/desktop/desktop-session.service` | for desktop1…6: their session (nested sway) as a systemd user service |
 | `lxc/desktop/sunshine/` | Sunshine in a desktop: libvirtualhid patch for Wayland keyboard/mouse input, build instructions |
@@ -114,8 +114,8 @@ device is ignored, so nothing plugged in or injected can type into the
 compositor. To use all input devices, on the host:
 
 ```sh
-uci set superwrt.display.all_input=1
-uci commit superwrt
+uci set desktop.display.all_input=1
+uci commit desktop
 /etc/init.d/desktop restart
 ```
 

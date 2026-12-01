@@ -108,7 +108,7 @@ WirePlumber policy.
   off everywhere. Tested: an app playing in a desktop keeps running through
   a master restart (its stream waits on `waiting`) and is back on `out`
   within seconds, at full level.
-- **Mic:** a list in `/etc/config/superwrt`; only desktops on it get the
+- **Mic:** a list in `/etc/config/desktop`; only desktops on it get the
   `mic` tunnel. Default: none.
 
 ### Per-desktop daemon config (as tested)
