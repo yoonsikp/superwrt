@@ -10,13 +10,12 @@ making images from a package list.
 | `image.sh` | build images with the ImageBuilder from `build.sh` |
 | `diffconfig` | build selection, based on the official release `config.buildinfo` |
 | `packages.txt` | packages for `image.sh` (on top of the target defaults) |
-| `feed/` | local package feed: `hid-multitouch-custom`, `openzfs` |
+| `feed/` | local package feed: `hid-multitouch-custom`, `openzfs` ([`zfs.md`](feed/kernel/openzfs/zfs.md): how its packages fit together) |
 | `firstboot/` | first-boot (uci-defaults) scripts for `image.sh -f` |
 | `files/` | host overlay for `image.sh -F files`: inittab (serial login only), desktop init, desktop0's LXC config |
 | `lxc/` | display: `desktop0` compositor ([`lxc/compositor.md`](lxc/compositor.md)), `udev-seat.sh`, unprivileged ideas; audio plan ([`lxc/audio.md`](lxc/audio.md)) |
 | `kernel-config` | extra kernel symbols (`CONFIG_FOO=y`, `# CONFIG_FOO is not set`): no VTs |
 | `patches/` | patches applied to the OpenWrt tree: backport of the upstream fbdev split (no `kmod-fb` with DRM) |
-| `zfs.md` | how the OpenZFS packages fit together |
 | `TODO.md` | open items |
 
 ## Disk layout
