@@ -53,9 +53,14 @@ load-module module-alsa-card device_id=30
 load-module module-alsa-card device_id=31
 .fail
 
-# The one socket, any client. Its folder is created by /etc/init.d/pulseaudio
-# (PulseAudio doesn't create it). Host tools find it via /etc/pulse/client.conf.
+# The sockets, any client; their folders are created by /etc/init.d/pulseaudio
+# (PulseAudio doesn't create them) and decide who gets in.
+# /run/pulse-share: desktop0's sec_pulse (relays it into the slots, no
+# recording) and root; host tools find it via /etc/pulse/client.conf.
 load-module module-native-protocol-unix socket=/run/pulse-share/native auth-anonymous=1
+# /run/pulse-open: unfiltered, for any host user and any desktop that mounts
+# it (at /mnt/pulse: PULSE_SERVER=unix:/mnt/pulse/native), recording included
+load-module module-native-protocol-unix socket=/run/pulse-open/native auth-anonymous=1
 
 load-module module-default-device-restore
 # Keep a sink when no card is present

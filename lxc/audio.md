@@ -37,8 +37,10 @@ A desktop: no `/dev/snd` lines and no sound mount in its config;
 `PULSE_SERVER=unix:/mnt/wayland/pulse/native` for the session (in
 `desktop-session.service`), and its own sound server masked:
 `systemctl --user mask pulseaudio.service pulseaudio.socket`. Without the
-compositor, a desktop can get the host's socket directly instead
-(`/run/pulse-share` mounted, as root of a privileged container), unfiltered.
+compositor, or for a desktop that should have everything (recording
+included), the host's second, unfiltered socket: `lxc.mount.entry =
+/run/pulse-open mnt/pulse none bind,create=dir 0 0` and
+`PULSE_SERVER=unix:/mnt/pulse/native`. It's open to every host user too.
 
 Tested in an OpenWrt 25.12.6 chroot (no card, no procd): `start_service`
 gives the command without `--disallow-module-loading`; `/run/pulse-share`
