@@ -4,19 +4,19 @@ Custom OpenWrt x86/64 build: the official release config, every kmod built,
 a local package feed (hid-multitouch, OpenZFS) and an ImageBuilder for
 making images from a package list.
 
-| File | Purpose |
-|---|---|
-| `build.sh` | prepare an OpenWrt tree and build it |
-| `image.sh` | build images with the ImageBuilder from `build.sh` |
-| `diffconfig` | build selection, based on the official release `config.buildinfo` |
-| `packages.txt` | packages for `image.sh` (on top of the target defaults) |
-| `feed/` | local package feed: `hid-multitouch-custom`, `openzfs` ([`README.md`](feed/kernel/openzfs/README.md): how its packages fit together) |
-| `firstboot/` | first-boot (uci-defaults) scripts for `image.sh -f` |
-| `files/` | host overlay for `image.sh -F files`: inittab (serial login only), desktop init, desktop0's LXC config |
-| `lxc/` | display: `desktop0` compositor ([`lxc/compositor.md`](lxc/compositor.md)), `udev-seat.sh`, unprivileged ideas; audio plan ([`lxc/audio.md`](lxc/audio.md)) |
-| `kernel-config` | extra kernel symbols (`CONFIG_FOO=y`, `# CONFIG_FOO is not set`): no VTs |
-| `patches/` | patches applied to the OpenWrt tree: backport of the upstream fbdev split (no `kmod-fb` with DRM) |
-| `TODO.md` | open items |
+```
+build.sh      - prepare an OpenWrt tree and build it
+image.sh      - create bootable images with the ImageBuilder from build.sh
+packages.txt  - packages for image.sh (on top of the target defaults)
+diffconfig    - build selection, based on the official x86/64 release 
+kernel-config - extra kernel build flags (e.g. no VTs, lockdown mode)
+
+feed/         - local package feed (hid-multitouch-custom, openzfs)
+files/        - files added/overwritten after build (e.g. inittab, pulseaudio, LXC configs)
+firstboot/    - sample first-boot (uci-defaults) scripts
+patches/      - kernel patches (backport disable `kmod-fb`, kernel module signing)
+lxc/           - secure compositor and desktop patches
+```
 
 ## Disk layout
 
