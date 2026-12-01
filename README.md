@@ -6,10 +6,11 @@ ZFS, PulseAudio (hotplug), custom boot splash, VT console disabled, sysupgrade
 
 ```
 build.sh      - prepare an OpenWrt tree and build it
-image.sh      - create bootable images with the ImageBuilder from build.sh
-packages.txt  - packages for image.sh (on top of the target defaults)
 diffconfig    - build selection, based on the official x86/64 release 
 kernel-config - extra kernel build flags (e.g. no VTs, lockdown mode)
+
+image.sh      - create bootable images with the ImageBuilder from build.sh
+packages.txt  - packages for image.sh (on top of the target defaults)
 
 feed/         - local package feed (backport hid-multitouch-custom, openzfs)
 files/        - files added/overwritten after build (e.g. inittab, pulseaudio, LXC configs)
