@@ -33,7 +33,7 @@ disk (GPT)
 
 - **UEFI Boot entry**: `openwrt-uki`, pointing at p1's GUID.
   Some firmwares pass their own command line to the kernel, causing initial boot to hang.
-  This can be bypassed with "Boot from EFI file". Install the UEFI boot entry after a `dd` install with:
+  Can be bypassed with "Boot from EFI file". Install the UEFI boot entry after a `dd` install with:
   ```
   . /lib/upgrade/dm-verity-helper.sh
   export_verity_bootdevice
