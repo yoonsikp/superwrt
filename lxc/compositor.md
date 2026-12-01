@@ -57,10 +57,13 @@ OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  rootfs /rom/usr/s
    sysupgrade doesn't keep their removal.
 
 `/etc/init.d/desktop start`: creates `/run/desktop` (root only, 0700) with
-the slots `1…6` (each with `wayland/` and `pulse/`) and `login/` in it, starts the login bridge, links `/rom/usr/share/desktop0/config` (the image's verified copy) to
-`<lxcpath>/desktop0/config` (lxcpath from `/etc/lxc/lxc.conf`, default
-`/srv/lxc`; a separate disk on `/srv` is fine), starts desktop0, waits for
-its sockets, then starts every `desktop1`…`desktop6` that exists. `stop`
+the slots `1…6` (each with `wayland/` and `pulse/`) and `login/` in it, starts the login bridge,
+starts desktop0 with its config straight from the image (`lxc-start -f
+/rom/usr/share/desktop0/config`, the verified copy; nothing in the LXC
+directory, so `lxc-ls` only lists desktop0 while it runs), waits for its
+sockets, then starts every `desktop1`…`desktop6` that exists in the LXC
+directory (lxcpath from `/etc/lxc/lxc.conf`, default `/srv/lxc`; a separate
+disk on `/srv` is fine). `stop`
 does the reverse.
 
 ## What's where

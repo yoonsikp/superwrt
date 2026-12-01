@@ -27,9 +27,9 @@
 ## Display (`lxc/compositor.md`)
 
 - [x] desktop0's LXC config read-only and verified:
-      `/usr/share/desktop0/config`, linked from `/rom` (the overlay
-      can't hide it there). Still in the overlay and so replaceable:
-      `/etc/init.d/desktop`, which makes that link.
+      `/usr/share/desktop0/config`, started from `/rom` (`lxc-start -f`;
+      the overlay can't hide it there). Still in the overlay and so
+      replaceable: `/etc/init.d/desktop`, which starts it.
 - [ ] First boot with desktop0 on real hardware: read-only rootfs from
       `/rom`, mounts, device rules, seatd/sway on the GPU, input via
       `udev-seat.sh`.

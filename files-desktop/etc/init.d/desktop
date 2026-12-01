@@ -8,8 +8,10 @@ STOP=10                               # stop early on shutdown
 # fstab mounts such as /srv, and the network are up):
 #   1. /run/desktop/1..6 (the slots) and the Ctrl+Alt+0 login
 #      bridge (/etc/init.d/login_sock)
-#   2. desktop0, the trusted compositor (LXC config from the image:
-#      /rom/usr/share/desktop0/config, linked into the LXC directory)
+#   2. desktop0, the trusted compositor, started with its config straight
+#      from the image (lxc-start -f /rom/usr/share/desktop0/config: the
+#      verified copy, which the overlay can't hide; nothing in the LXC
+#      directory)
 #   3. kernel module loading switched off (until reboot), then every
 #      desktop1..desktop6 that exists, once desktop0's sockets are up
 #      (each gets its slot through /run/desktop-lxc, see below)
@@ -85,16 +87,14 @@ start() {
 	done
 	/etc/init.d/login_sock start            # makes /run/desktop/login
 
-	mkdir -p "$LXCPATH/desktop0"
-	# from /rom: the image's verified copy, which the overlay can't hide
-	ln -sf /rom/usr/share/desktop0/config "$LXCPATH/desktop0/config"
 	# Input devices for desktop0's sway: built-in only, or all with
 	# all_input=1 in /etc/config/desktop (see there); passed in for
 	# display-init, which runs udev-seat.sh with -a then
 	all_input=$(uci -q get desktop.desktop0.all_input)
 	[ "$all_input" = 1 ] || all_input=0
 	if ! running desktop0 &&
-	   ! lxc-start -n desktop0 -s "lxc.environment=UDEV_SEAT_ALL=$all_input"; then
+	   ! lxc-start -n desktop0 -f /rom/usr/share/desktop0/config \
+		-s "lxc.environment=UDEV_SEAT_ALL=$all_input"; then
 		logger -t desktop "desktop0 (compositor) failed to start"
 		return 1
 	fi

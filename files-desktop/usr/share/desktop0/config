@@ -1,8 +1,8 @@
 # desktop0: the trusted compositor (sway + seatd, see lxc/compositor.md).
-# /etc/init.d/desktop links this file, as /rom/usr/share/desktop0/config,
-# to <lxcpath>/desktop0/config. Like the root filesystem it's part of the
-# image and used straight from /rom (the read-only, verified erofs): neither
-# the overlay nor root can change it. Settings meant to be changed live in
+# /etc/init.d/desktop starts it with this file, as /rom/usr/share/desktop0/config
+# (lxc-start -f; no copy or link in the LXC directory). Like the root
+# filesystem it's part of the image and used straight from /rom (the
+# read-only, verified erofs): neither the overlay nor root can change it. Settings meant to be changed live in
 # /etc/sway/config and /etc/config/desktop.
 
 lxc.uts.name = desktop0
