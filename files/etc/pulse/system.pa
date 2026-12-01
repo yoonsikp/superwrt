@@ -13,7 +13,7 @@ load-module module-device-restore
 load-module module-stream-restore
 load-module module-card-restore
 
-# Sound cards present at start (0-7), each with its mixer. Missing numbers
+# Sound cards present at start (0-31, the kernel's maximum), each with its mixer. Missing numbers
 # are skipped (.nofail); cards plugged in later are added with pactl
 # (/etc/hotplug.d/sound/50-pulseaudio).
 .nofail
@@ -25,6 +25,30 @@ load-module module-alsa-card device_id=4
 load-module module-alsa-card device_id=5
 load-module module-alsa-card device_id=6
 load-module module-alsa-card device_id=7
+load-module module-alsa-card device_id=8
+load-module module-alsa-card device_id=9
+load-module module-alsa-card device_id=10
+load-module module-alsa-card device_id=11
+load-module module-alsa-card device_id=12
+load-module module-alsa-card device_id=13
+load-module module-alsa-card device_id=14
+load-module module-alsa-card device_id=15
+load-module module-alsa-card device_id=16
+load-module module-alsa-card device_id=17
+load-module module-alsa-card device_id=18
+load-module module-alsa-card device_id=19
+load-module module-alsa-card device_id=20
+load-module module-alsa-card device_id=21
+load-module module-alsa-card device_id=22
+load-module module-alsa-card device_id=23
+load-module module-alsa-card device_id=24
+load-module module-alsa-card device_id=25
+load-module module-alsa-card device_id=26
+load-module module-alsa-card device_id=27
+load-module module-alsa-card device_id=28
+load-module module-alsa-card device_id=29
+load-module module-alsa-card device_id=30
+load-module module-alsa-card device_id=31
 .fail
 
 # The one socket, any client. Its folder is created by /etc/init.d/pulseaudio
