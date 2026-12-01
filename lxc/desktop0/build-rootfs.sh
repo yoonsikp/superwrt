@@ -87,6 +87,13 @@ set -- $(awk '
 	f == "alpine-minirootfs" && /file:/ { file = $2 }
 	f == "alpine-minirootfs" && /sha256:/ { print file, $2; exit }' "$WORK/releases.yaml")
 [ $# -eq 2 ] || die "no minirootfs in $REL/latest-releases.yaml"
+# The name comes from the mirror and becomes a path here (as root): only a
+# plain minirootfs file name, no "/" or ".."
+case $1 in
+	alpine-minirootfs-[0-9]*-$ARCH.tar.gz) ;;
+	*) die "unexpected minirootfs name from the mirror: $1" ;;
+esac
+case $1 in */*|*..*) die "unexpected minirootfs name from the mirror: $1" ;; esac
 fetch "$REL/$1" "$WORK/$1"
 echo "$2  $WORK/$1" | sha256sum -c - >/dev/null || die "checksum mismatch for $1"
 mkdir -p "$ROOT"

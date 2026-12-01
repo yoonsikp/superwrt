@@ -4,11 +4,13 @@
 
 One PulseAudio on the host owns the cards. Desktops reach it only through
 desktop0's `sec_pulse` (`lxc/desktop0/sec_pulse.c`), one per slot, as user
-`audio` (65001): a proxy that passes playback, device and volume control,
-answers the lists of other programs (clients, streams, modules) empty, and
-refuses everything else, recording (mic and output monitors) and modules
-included. Its socket is in the desktop's slot, next to the Wayland one, so a
-desktop needs no extra mount: `/mnt/slot/pulse/native`. The host makes each
+`audio` (65001): a proxy that passes playback, volume and mute, answers the
+lists of other programs (clients, streams, modules) empty, and refuses
+everything else, recording (mic and output monitors), modules, the default
+device, suspending, card profiles, ports and moving streams included
+(by command number, no state kept); at most 32 connections per slot. Its
+socket is in the desktop's slot, next to the Wayland one, so a desktop
+needs no extra mount: `/mnt/slot/pulse/native`. The host makes each
 slot's `pulse/` (`/run/desktop/N/pulse`, 65001, 0755); desktop0 mounts it at `/run/audio/N`,
 where `sec_pulse` works, and closes `/run/display` to `audio`
 (`root:display` 0750), so `audio` can't reach the Wayland sockets or the

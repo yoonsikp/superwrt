@@ -11,8 +11,8 @@ STOP=10                               # stop early on shutdown
 #   2. desktop0, the trusted compositor, from its own read-only LXC
 #      directory in the image ($SYSPATH below), not the LXC directory of
 #      the desktops
-#   3. kernel module loading switched off (until reboot), then every
-#      desktop1..desktop6 that exists, once desktop0's sockets are up
+#   3. every desktop1..desktop6 that exists (unless autostart 0 in
+#      /etc/config/desktop), once desktop0's sockets are up
 #      (each gets its slot through /run/desktop-lxc, see below)
 # There is no console on the screen (kernel built without VTs, kernel-config).
 #   /etc/init.d/desktop start|stop|restart|enable|disable

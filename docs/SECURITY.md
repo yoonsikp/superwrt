@@ -143,7 +143,12 @@ boot menu or editable command line.
       hotplugged ones) owned by its mapped users, possibly no seatd
       (`LIBSEAT_BACKEND=noop`), `lxc.prlimit.rtprio` instead of
       `sys_nice` (done). Check first: LXC's `idmap=container` for the
-      rootfs.
+      rootfs. Until then, root in desktop0 can also `chmod`/`chown` the
+      host's own device nodes it has bind-mounted (`/dev/input/*`,
+      `/dev/dri/*`, they're the host's devtmpfs) and the backlight's
+      `brightness`: e.g. make the host's input devices readable by every
+      host user. desktop0 keeps `chown`; it owns those nodes as root, so
+      `chmod` needs no capability.
 - [ ] **`/run/pulse-open` gives every host user PulseAudio unfiltered**,
       recording the mic included, for as long as it exists (`system.pa`).
       Make it switchable (e.g. `option open_socket` in
@@ -153,9 +158,13 @@ boot menu or editable command line.
         `sec_pulse` reaches the others' (harmless, they're filtered) and
         the host's PulseAudio unfiltered (the mic). Separate users per
         slot, or a jail (no_new_privs, seccomp).
-  - [ ] desktops still see the host's outputs and inputs and can change
-        any stream's volume they can name; other programs' lists are
-        answered empty.
+  - [ ] desktops still see the host's outputs and inputs, change their
+        volume and mute, and can change any stream's volume or mute they
+        can name (37, 69: by index, which subscription events give away;
+        refusing them would take tracking each desktop's own streams).
+        Refused: default device, suspend, card profile, ports, latency
+        offset, moving streams, removing samples. Other programs' lists
+        are answered empty.
   - [ ] a microphone allowlist per desktop (recording only from the real
         mic source, never from monitors), if a desktop needs the mic.
 - [ ] **Landlock** in the kernel (`CONFIG_SECURITY_LANDLOCK`, `landlock` in

@@ -1,13 +1,15 @@
 // sec_pulse: a PulseAudio native-protocol proxy that blocks recording.
 //   sec_pulse LISTEN_SOCKET UPSTREAM_SOCKET
-// Clients connect to LISTEN_SOCKET; each connection is relayed to
-// UPSTREAM_SOCKET packet by packet. Client commands are checked against an
-// allowlist: playback, device and volume control, listing devices pass;
-// lists of other programs (modules, clients, streams, recordings, samples)
-// are answered empty, so a desktop doesn't see the others' apps or titles;
+// Clients connect to LISTEN_SOCKET (at most MAX_CLIENTS at a time); each
+// connection is relayed to UPSTREAM_SOCKET packet by packet. Client
+// commands are checked against an allowlist, statelessly (by command
+// number only): playback, volume and mute, listing devices pass; lists of
+// other programs (modules, clients, streams, recordings, samples) are
+// answered empty, so a desktop doesn't see the others' apps or titles;
 // anything else (recording from the mic or an output's monitor, loading
-// modules, killing others' streams, ...) gets "access denied" and never
-// reaches the server. Needs the server started with --disable-shm (no
+// modules, killing or moving others' streams, changing the default device,
+// suspending devices, card profiles and ports, ...) gets "access denied"
+// and never reaches the server. Needs the server started with --disable-shm (no
 // shared memory or passed file descriptors: all audio goes through the
 // socket). In desktop0, display-init runs one per slot as user "audio".
 #define _GNU_SOURCE
@@ -22,6 +24,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #define DESC_LEN 20                    // 5 x uint32: length, channel, offset hi/lo, flags
@@ -32,24 +35,30 @@
 #define CMD_REPLY 2
 #define ERR_ACCESS 1
 #define ERR_NOENTITY 5
+#define MAX_CLIENTS 32                 // connections per socket (one process each)
 
-// Client commands passed on (PulseAudio 17 native-common.h numbers)
+// Client commands passed on (PulseAudio 17 native-common.h numbers). Not
+// here, among others: 19 remove sample, 44/45 default sink/source, 67 move
+// sink input, 70/71 suspend, 90 card profile, 96/97 ports, 100 latency
+// offset: they change things for every desktop and the host. Sink and
+// source volume and mute (36, 38-40) stay; sink input volume and mute
+// (37, 69) too: apps set their own stream's volume with them (by index,
+// so another desktop's stream too, if a desktop guesses its index)
 static const unsigned char allowed[] = {
 	3, 4,                // create/delete playback stream
 	8, 9, 10, 11,        // auth, set client name, lookup sink/source
 	12, 13, 14,          // drain, stat, playback latency
-	15, 16, 17, 18, 19,  // sample cache: upload, play, remove
+	15, 16, 17, 18,      // sample cache: upload, play
 	20, 21, 22, 23, 24,  // server, sink and source info (and lists)
 	35,                  // subscribe
 	36, 37, 38, 39, 40,  // sink/sink input/source volume, sink/source mute
 	41, 42, 43,          // cork, flush, trigger playback stream
-	44, 45, 46,          // default sink/source, playback stream name
+	46,                  // playback stream name
 	60,                  // prebuf playback stream
-	67, 69,              // move sink input, sink input mute
-	70, 71, 72, 74,      // suspend sink/source, playback buffer attr/rate
+	69,                  // sink input mute
+	72, 74,              // playback buffer attr/rate
 	81, 82, 84, 85,      // playback stream/client proplist update/remove
-	88, 89, 90,          // card info, card profile
-	96, 97, 100,         // sink/source port, port latency offset
+	88, 89,              // card info (and list)
 };
 // Lists of other programs, answered empty; their single-entry forms (one
 // less) with "no such entity", as for an entry that is gone
@@ -215,17 +224,34 @@ static void relay(int client, const char *upstream_path)
 	}
 }
 
+// Connections being relayed (child processes), counted down as they exit
+static volatile sig_atomic_t clients;
+
+static void on_child(int sig)
+{
+	int saved = errno;
+
+	(void)sig;
+	while (waitpid(-1, NULL, WNOHANG) > 0)
+		clients--;
+	errno = saved;
+}
+
 int main(int argc, char **argv)
 {
 	struct sockaddr_un sa = { .sun_family = AF_UNIX };
+	struct sigaction sc = { .sa_handler = on_child, .sa_flags = SA_RESTART | SA_NOCLDSTOP };
+	sigset_t chld;
 	int lfd;
 
 	if (argc != 3 || strlen(argv[1]) >= sizeof(sa.sun_path)) {
 		fprintf(stderr, "usage: sec_pulse LISTEN_SOCKET UPSTREAM_SOCKET\n");
 		return 2;
 	}
-	signal(SIGCHLD, SIG_IGN);           // no zombies
+	sigaction(SIGCHLD, &sc, NULL);
 	signal(SIGPIPE, SIG_IGN);
+	sigemptyset(&chld);
+	sigaddset(&chld, SIGCHLD);
 	strcpy(sa.sun_path, argv[1]);
 	unlink(argv[1]);
 	lfd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
@@ -236,14 +262,30 @@ int main(int argc, char **argv)
 	chmod(argv[1], 0777);               // access is decided by the folder
 	for (;;) {
 		int c = accept4(lfd, NULL, NULL, SOCK_CLOEXEC);
+		pid_t pid;
 
-		if (c < 0)
+		if (c < 0) {
+			if (errno != EINTR)
+				sleep(1);           // e.g. out of file descriptors: don't spin
 			continue;
-		if (fork() == 0) {
+		}
+		if (clients >= MAX_CLIENTS) {
+			fprintf(stderr, "sec_pulse: %d connections, refusing another\n", MAX_CLIENTS);
+			close(c);
+			continue;
+		}
+		sigprocmask(SIG_BLOCK, &chld, NULL);    // count it before it can exit
+		pid = fork();
+		if (pid == 0) {
+			signal(SIGCHLD, SIG_DFL);
+			sigprocmask(SIG_UNBLOCK, &chld, NULL);
 			close(lfd);
 			relay(c, argv[2]);
 			_exit(0);
 		}
+		if (pid > 0)
+			clients++;
+		sigprocmask(SIG_UNBLOCK, &chld, NULL);
 		close(c);
 	}
 }

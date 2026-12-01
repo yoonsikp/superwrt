@@ -38,6 +38,12 @@ lxc.cap.keep = chown kill setuid setgid
 #   lxc-attach -P /rom/usr/share/lxc-system -n desktop0 -- sh -c 'awk "{print \$41}" /proc/$(pidof sway)/stat'   (2 = RR)
 lxc.prlimit.rtprio = 1
 
+# At most 512 tasks (processes and threads) in desktop0, so a desktop can't
+# use up the host's: about 20 for its own programs, sway's and Mesa's
+# threads, foot, and sec_pulse's at most 6 x 32 connections (one process
+# each, MAX_CLIENTS in sec_pulse.c) with their 6 restart loops
+lxc.cgroup2.pids.max = 512
+
 # Block system calls that are unsafe in privileged containers (loading
 # kernel modules, kexec, open_by_handle_at, ...): OpenWrt LXC's default
 # profile, also used by its common.conf.
@@ -108,11 +114,8 @@ lxc.cgroup2.devices.allow = c 1:7 rwm
 # /dev/random, /dev/urandom: random numbers
 lxc.cgroup2.devices.allow = c 1:8 rwm
 lxc.cgroup2.devices.allow = c 1:9 rwm
-# /dev/tty: a process's own controlling terminal (password prompts, pagers).
-# Part of the usual LXC baseline; nothing in desktop0 is known to need it.
-# Might need to be removed: try without it, and keep it out if the
-# Ctrl+Alt+0 root shell and sway still work.
-lxc.cgroup2.devices.allow = c 5:0 rwm
+# No /dev/tty (c 5:0, a process's own controlling terminal): nothing in
+# desktop0 needs it (the Ctrl+Alt+0 login runs on the host, on its own pty)
 # /dev/ptmx and /dev/pts/*: pseudo-terminals (foot, the container console)
 lxc.cgroup2.devices.allow = c 5:2 rwm
 lxc.cgroup2.devices.allow = c 136:* rwm
