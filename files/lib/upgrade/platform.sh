@@ -8,8 +8,12 @@ RAMFS_COPY_BIN='sfdisk efibootmgr'
 # sw_read_image IMAGE: GPT into /tmp/image.bs, table into /tmp/partmap.image ("N start size", sectors)
 # image.bs is extended (sparse) to the image's size, up to the backup GPT header: sfdisk checks it
 sw_read_image() {
+	local backup_lba_addr
 	get_image_dd "$1" of=/tmp/image.bs count=63 bs=512b
-	dd if=/dev/null of=/tmp/image.bs bs=512 seek=$(( $(hexdump -s 544 -n 4 -e '1/4 "%u"' /tmp/image.bs) + 1 )) 2>/dev/null
+	backup_lba_addr="$(hexdump -s 544 -n 4 -e '1/4 "%u"' /tmp/image.bs)"
+	[ -n "$backup_lba_addr" ] || { v "No Backup GPT Header in the image"; return 1; }
+	[ -n "$guid" ] || { v "No GUID for p$n in the image"; return 1; }
+	dd if=/dev/null of=/tmp/image.bs bs=512 seek=$(($backup_lba_addr + 1)) 2>/dev/null
 	get_partitions /tmp/image.bs image
 }
 
