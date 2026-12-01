@@ -71,18 +71,8 @@ TAG=v25.12.7 ./build.sh ...              # use a different tag or branch
 1. **Pin the tree** to `TAG` (default `v25.12.6`). 
 2. **Apply `patches/`**; patches already applied are skipped.
 3. **Feeds.** `feeds.conf` = the release's feeds + `src-link custom <repo>/feed`.
-   A checksum of `feeds.conf` and the local feed is kept in `.superwrt-feeds`:
-   - `feeds.conf` changed, first run, or `-u`: full `feeds update -a` +
-     `install -a` (network);
-   - only the local feed changed: just `custom` is re-indexed (no network);
-   - nothing changed: skipped.
-
-   `src-link` means the tree uses `feed/` in place (symlinks), so edits to a
-   package here are seen by the build immediately; adding or removing a
-   package needs one `build.sh` run to re-index.
-
-   It also picks the hid-multitouch module: the upstream `kmod-hid-multitouch`
-   if the tree has it (main since 2026-11-11), else the custom one.
+   `feeds.conf` changed, first run, or `-u`.
+   The upstream has `kmod-hid-multitouch` since 2026-11-11
 4. **Kernel symbols.** `kernel-config` → `env/kernel-config` (merged after
    OpenWrt's generic/target configs). Only rewritten when its contents
    change.
