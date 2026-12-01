@@ -40,6 +40,7 @@ disk (GPT)
   efi_ensure_bootentry 1
   ```
   You only have to do this once (or never depending on your firmware), sysupgrade will upsert accordingly.
+  Set a secure firmware password after enrolling your keys (for secure boot).
 
 - **Unified Kernel Image**: with Secure Boot, the firmware checks the signature of the
   file, but not the command line it passes. The command line carries the root hash,
