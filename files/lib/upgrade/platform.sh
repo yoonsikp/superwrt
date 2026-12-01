@@ -30,7 +30,7 @@ platform_check_image() {
 		return 1
 	}
 	export_verity_bootdevice || return 1
-	sw_read_image "$1"
+	sw_read_image "$1" || return 1
 
 	if sw_same_layout; then
 		v "Writing p1-p3 of /dev/$BOOTDEV"
@@ -56,7 +56,7 @@ platform_do_upgrade() {
 
 	export_verity_bootdevice || return 1
 	sync
-	sw_read_image "$1"
+	sw_read_image "$1" || return 1
 
 	if [ "$UPGRADE_OPT_SAVE_PARTITIONS" = "1" ] && sw_same_layout; then
 		# new GUIDs for p1-p3 (the UKI finds its rootfs by GUID); only the GPT changes
