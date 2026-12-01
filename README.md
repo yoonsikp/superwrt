@@ -52,7 +52,7 @@ disk (GPT)
   ```
 - **dm-verity**: the kernel sets up the verified root itself. Every read of
   `/rom` is checked against the root hash in the UKI's command line; a changed
-  block gives a read error. The hash tree is within the rootfs partition, since
+  block gives a read error. The hash tree is within the same rootfs partition, since
   dm-verity holds its devices exclusively.
 - **IDs per build**: every `image.sh` run makes new GUIDs for the three
   partitions and a new filesystem UUID for the overlay. The UKI finds its
