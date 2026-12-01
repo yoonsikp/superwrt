@@ -18,8 +18,6 @@ wpad-mbedtls
 kmod-ath5k
 kmod-ath9k
 kmod-ath9k-htc
-kmod-carl9170
-carl9170-firmware
 kmod-ath10k-ct
 ath10k-firmware-qca988x-ct
 ath10k-firmware-qca9887-ct
