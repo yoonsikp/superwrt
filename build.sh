@@ -25,6 +25,9 @@
 # Works on Linux and macOS (case-sensitive volume required by OpenWrt).
 
 set -eu
+# Ctrl+C stops the whole script: without this, a cancelled make counts as a
+# failed one and the "|| make -j1 V=s" retry (and the next package) starts
+trap 'exit 130' INT TERM
 
 TAG=${TAG:-v25.12.6}
 REPO=https://git.openwrt.org/openwrt/openwrt.git
