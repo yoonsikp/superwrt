@@ -58,13 +58,7 @@ disk (GPT)
   exclusively, and the ESP must stay mountable (preinit, sysupgrade).
 - **Why a UKI**: with Secure Boot, the firmware checks the signature of the
   file it starts, not a command line it passes. The command line carries
-  the root hash, so it has to be inside the signed file, and the root hash
-  only exists once the rootfs is built (after the kernel), so it can't be
-  compiled into the kernel. `ukify` combines systemd's EFI stub, the kernel
-  and the command line; with Secure Boot on, the stub ignores a command line
-  passed by the firmware.
-- **No fallback**: a build that doesn't boot (or a power cut while
-  sysupgrade writes) needs the image written again from another system.
+  the root hash, so it has to be inside the signed file, thus the UKI
 
 Other disks (e.g. one mounted on `/srv` for LXC containers) are yours.
 desktop0's root filesystem is part of the erofs
