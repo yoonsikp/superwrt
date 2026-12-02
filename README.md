@@ -13,7 +13,7 @@ image.sh      - create bootable images with the ImageBuilder from build.sh
 packages.txt  - packages for image.sh (on top of the target defaults)
 
 docs/         - documents for upgrade, security, TODO
-feed/         - local package feed (backport hid-multitouch-custom, openzfs)
+feed/         - local package feed (backport hid-multitouch-custom, openzfs, nvdriver)
 files-boot/   - files added to every image (inittab, verified boot, sysupgrade)
 files-desktop/ - files for the optional compositor (desktop0, desktops, PulseAudio, backlight)
 firstboot/    - sample first-boot (uci-defaults) scripts

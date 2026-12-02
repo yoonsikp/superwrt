@@ -198,6 +198,11 @@ libinput
 # rootfs (image.sh -r). desktop0's Mesa (radeonsi) drives both.
 kmod-drm-amdgpu
 amdgpu-firmware
+# NVIDIA: no display driver (simpledrm shows the screen). nvdriver
+# (feed/kernel/nvdriver, its README): CUDA/NVENC/NVDEC in glibc containers,
+# not loaded at boot; needs Rust on the build host and NVIDIA's GSP firmware
+#kmod-nvdriver
+#kmod-nvdriver-modeset
 
 # Containers (LXC)
 luci-app-lxc
