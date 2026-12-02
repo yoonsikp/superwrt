@@ -225,5 +225,3 @@ On in stock, now off:
   (needs `patches/0001-*`, as `kmod-fb` would force them back on).
 - **SysRq, kexec, crash dump, RT group scheduling, kallsyms** (`diffconfig`).
 
-Unchanged from stock: efivarfs, FAT/VFAT, md RAID and the watchdogs are modules;
-ext4, f2fs, squashfs and overlayfs are built in.
