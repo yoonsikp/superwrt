@@ -50,13 +50,20 @@ efi_ensure_bootentry() {
 # RAM layout: the boot disks are the disks of the overlay pool's ONLINE members (the pool is
 # the one with the boot disk's p2; ZFS keeps its members on the disks, not in the firmware)
 overlay_pool() { local p; for p in $(zpool list -H -o name); do zpool status -P -L "$p" | grep -q "/dev/$1[[:space:]]" && echo "$p"; done; }
-pool_disks() {   # only p2 members of disks whose p1 is an ESP: other vdevs aren't boot disks
+pool_disks() {   # only p2 members of disks whose p1 holds our UKI: other vdevs aren't boot disks
 	zpool status -P -L "$1" | awk '$1 ~ /^\/dev\// && $2 == "ONLINE" { print substr($1, 6) }' |
 		while read -r p; do
 			[ "$(cat "/sys/class/block/$p/partition" 2>/dev/null)" = 2 ] || continue
 			p=$(basename "$(readlink -f "/sys/class/block/$p/..")")
-			[ "$(sfdisk --part-type "/dev/$p" 1 2>/dev/null)" = C12A7328-F81F-11D2-BA4B-00A0C93EC93B ] && echo "$p"
+			has_uki "$p" && echo "$p"
 		done
+}
+has_uki() {   # has_uki DISK: p1 holds a UKI with ramroot.verity= on its command line (read-only check)
+	local p m=/tmp/uki-check.$$ r=1
+	p=$(readlink "/dev/disk/by-partuuid/$(esp_of "$1")") && mkdir -p $m && mount -t vfat -o ro "/dev/${p##*/}" $m || return 1
+	grep -aq 'ramroot\.verity=' $m/EFI/BOOT/BOOTX64.EFI 2>/dev/null && r=0
+	umount $m; rmdir $m
+	return $r
 }
 esp_of() { sfdisk --part-uuid "/dev/$1" 1 | tr A-F a-f; }
 build_dataset() { echo "build-$(grep -ao 'ramroot\.verity=[0-9]*:[0-9a-f]\{12\}' "$1" | head -n1 | cut -d: -f2)"; }
