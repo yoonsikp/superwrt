@@ -1,6 +1,6 @@
 # Copyright (C) 2006 OpenWrt.org
 # Copyright (C) 2010 Vertical Communications
-# superwrt: OpenWrt's (v25.12.6) with zfs_overlay for the RAM layout
+# OpenWrt's (v25.12.6), with zfs_overlay for the RAM layout
 
 missing_lines() {
 	local file1 file2 line
@@ -34,30 +34,30 @@ compose_rootfs_mount_options() {
 	echo $mount_options
 }
 
-# superwrt RAM layout (README "RAM layout"): the overlay is the dataset sw-<p2 GUID>/overlay of the
+# RAM layout (README "RAM layout"): the overlay is the dataset overlay-<p2 GUID>/overlay of the
 # ZFS pool on p2 of the boot disk, imported through /dev/disk/by-partuuid with failmode=wait (a
 # pulled disk pauses writes; zfs-resume carries on). An empty p2 (first boot) gets a new pool;
-# a new build (superwrt-new-build on the ESP) a fresh overlay. If that fails: tmpfs, and the log says why
+# a new build (fresh-overlay on the ESP) a fresh overlay. If that fails: tmpfs, and the log says why
 zfs_overlay() {
 	local dev esp uuid ds
 	. /lib/upgrade/common.sh; . /lib/upgrade/dm-verity-helper.sh
 	export_verity_bootdevice && export_partdevice dev 2 && export_partdevice esp 1 || return 1
-	uuid=$(sfdisk --part-uuid "/dev/$BOOTDEV" 2 | tr A-F a-f) ds=sw-${uuid%%-*}/overlay
+	uuid=$(sfdisk --part-uuid "/dev/$BOOTDEV" 2 | tr A-F a-f) ds=overlay-${uuid%%-*}/overlay
 	modprobe zfs && mknod /dev/zfs c $(tr : ' ' < /sys/class/misc/zfs/dev) &&
 		mkdir -p /dev/disk/by-partuuid && ln -s "../../$dev" "/dev/disk/by-partuuid/$uuid" || return 1
 	zpool import -N -f -o cachefile=none -d "/dev/disk/by-partuuid/$uuid" "${ds%/*}" ||
 		{ [ -z "$(blkid -o value -s TYPE "/dev/$dev")" ] && zpool create -f -o ashift=12 -o failmode=wait \
 		-o cachefile=none -O compression=lz4 -O atime=off -O canmount=off "${ds%/*}" "/dev/disk/by-partuuid/$uuid"; } || return 1
 	mkdir -p /tmp/esp && mount -t vfat "/dev/$esp" /tmp/esp || return 1
-	[ -f /tmp/esp/superwrt-new-build ] && { zfs destroy -r "$ds" 2>/dev/null; rm /tmp/esp/superwrt-new-build; }
+	[ -f /tmp/esp/fresh-overlay ] && { zfs destroy -r "$ds" 2>/dev/null; rm /tmp/esp/fresh-overlay; }
 	umount /tmp/esp
 	{ zfs list "$ds" || zfs create -o mountpoint=legacy "$ds"; } && mount.zfs "$ds" /overlay &&
 		mkdir -p /overlay/upper /overlay/work && fopivot /overlay/upper /overlay/work /rom 1
 }
 
 do_mount_root() {
-	if [ "$(. /lib/upgrade/dm-verity-helper.sh; sw_layout)" = ram ]; then
-		zfs_overlay >/dev/kmsg 2>&1 || { echo "superwrt: no ZFS overlay, settings in RAM until reboot" >/dev/kmsg; ramoverlay; }
+	if [ "$(. /lib/upgrade/dm-verity-helper.sh; root_layout)" = ram ]; then
+		zfs_overlay >/dev/kmsg 2>&1 || { echo "preinit: no ZFS overlay, settings in RAM until reboot" >/dev/kmsg; ramoverlay; }
 	else
 	mount_root start "$(compose_rootfs_mount_options)"
 	fi

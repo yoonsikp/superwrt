@@ -1,8 +1,8 @@
 #!/bin/sh
-# superwrt RAM layout (README "Disk Layout"): /init of the initramfs in the signed UKI.
+# RAM layout (README "Disk Layout"): /init of the initramfs in the signed UKI.
 # The root filesystem is /rootfs.img in this initramfs (RAM): the erofs with its
 # dm-verity hash tree appended. It's attached to a loop device, verified with the
-# root hash from the UKI's command line (sw.verity=<data blocks>:<root hash>:<salt>),
+# root hash from the UKI's command line (ramroot.verity=<data blocks>:<root hash>:<salt>),
 # mounted read-only and started with switch_root: OpenWrt's preinit then puts the
 # overlay (ZFS, p2 of the boot disk) over it. Nothing here reads the disk.
 # On an error: a message on the console, then init exits (kernel panic), as a
@@ -10,7 +10,7 @@
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
 fail() {
-	echo "superwrt init: $*"
+	echo "init: $*"
 	sleep 10
 	exit 1
 }
@@ -26,12 +26,12 @@ mkdir -p /dev/mapper && mknod -m 600 /dev/mapper/control c 10 236
 
 verity=
 for arg in $(cat /proc/cmdline); do
-	case $arg in sw.verity=*) verity=${arg#sw.verity=} ;; esac
+	case $arg in ramroot.verity=*) verity=${arg#ramroot.verity=} ;; esac
 done
 blocks=${verity%%:*} rest=${verity#*:}
 hash=${rest%%:*} salt=${rest#*:}
-case $blocks in ''|*[!0-9]*) fail "no sw.verity=<blocks>:<hash>:<salt> on the command line" ;; esac
-[ -n "$hash" ] && [ -n "$salt" ] || fail "sw.verity: no root hash or salt"
+case $blocks in ''|*[!0-9]*) fail "no ramroot.verity=<blocks>:<hash>:<salt> on the command line" ;; esac
+[ -n "$hash" ] && [ -n "$salt" ] || fail "ramroot.verity: no root hash or salt"
 
 # Read-only loop device on the image; direct I/O: no second copy of what's
 # already in RAM (tmpfs supports it)

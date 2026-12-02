@@ -5,7 +5,7 @@ overlay_device() {
 	local partdev
 	. /lib/upgrade/common.sh
 	. /lib/upgrade/dm-verity-helper.sh
-	[ "$(sw_layout)" = disk ] || return 0   # the RAM layout's overlay is on ZFS (80_mount_root)
+	[ "$(root_layout)" = disk ] || return 0   # the RAM layout's overlay is on ZFS (80_mount_root)
 	export_verity_bootdevice && export_partdevice partdev 3 || return 0
 	sed "s|^\toption uuid .*|\toption device '/dev/$partdev'|" /etc/config/fstab > /tmp/fstab.overlay
 	mount --bind /tmp/fstab.overlay /etc/config/fstab

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# superwrt disk images (README "Bootable Image") from the ImageBuilder build.sh made, one rootfs for both:
+# Disk images (README "Bootable Image") from the ImageBuilder build.sh made, one rootfs for both:
 #   <name>-uki-efi.img.gz       p1 UKI, p2 erofs (verified), p3 overlay (f2fs)
 #   <name>-uki-ram-efi.img.gz   p1 UKI with the erofs in RAM (verified), p2 overlay (ZFS pool)
 # Usage: ./image.sh [-p pkgs] [-f firstboot] [-F dir]... [-n name] [-o work] [-a archive]

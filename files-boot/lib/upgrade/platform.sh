@@ -50,7 +50,7 @@ platform_copy_config() {
 platform_do_upgrade() {
 	local n guid part start size partdev parts="1 2 3"
 
-	[ "$(sw_layout)" = ram ] && parts=1
+	[ "$(root_layout)" = ram ] && parts=1
 	export_verity_bootdevice || return 1
 	sync
 	load_partitions "$1" || return 1

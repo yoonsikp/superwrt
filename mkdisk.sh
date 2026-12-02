@@ -46,7 +46,7 @@ ROOTHASH=$(sed -n 's/^Root hash:[[:space:]]*//p' "$W/verity.txt") SALT=$(sed -n 
 # p1: the UKI and its command line, signed together (Secure Boot). disk: dm-init sets up
 # the verified root from p2, found by its GUID. ram: the erofs and its hash tree go
 # into the initramfs (/rootfs.img), and its /init sets up the same verified root
-# from RAM (initramfs/init); sw.esp= is this build's p1, so preinit finds the boot
+# from RAM (initramfs/init); ramroot.esp= is this build's p1, so preinit finds the boot
 # disk; no root=: the initramfs is then tmpfs (loop direct I/O)
 if [[ $LAYOUT = disk ]]; then
 	table="vroot,,,ro,0 $((data / 512)) verity 1 PARTUUID=$SW_ROOTFS_GUID PARTUUID=$SW_ROOTFS_GUID 4096 4096 $((data / 4096)) $((data / 4096)) sha256 $ROOTHASH $SALT"
@@ -77,7 +77,7 @@ else
 	head -c $hashed "$W/p2.img" > "$R/rootfs.img"
 	(cd "$R" && find . | cpio -o -H newc -R 0:0 --quiet) > "$W/initrd.cpio"
 	rm -rf "$R"
-	CMDLINE="console=ttyS0,115200n8 sw.esp=${SW_KERNEL_GUID^^} sw.verity=$((data / 4096)):$ROOTHASH:$SALT${EXTRA:+ $EXTRA}"
+	CMDLINE="console=ttyS0,115200n8 ramroot.esp=${SW_KERNEL_GUID^^} ramroot.verity=$((data / 4096)):$ROOTHASH:$SALT${EXTRA:+ $EXTRA}"
 	INITRD=(--initrd "$W/initrd.cpio")
 fi
 ukify build --linux "$KERNEL" "${INITRD[@]}" --cmdline "$CMDLINE" --stub "$STUB" ${SPLASH:+--splash "$SPLASH"} \
@@ -91,8 +91,8 @@ mmd -i "$W/p1.img" ::/EFI ::/EFI/BOOT
 mcopy -i "$W/p1.img" "$W/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
 if [[ $LAYOUT = ram ]]; then
 	# a new build: preinit starts a fresh overlay
-	echo "written by mkdisk.sh: preinit starts a fresh overlay, then deletes this file" > "$W/new-build"
-	mcopy -i "$W/p1.img" "$W/new-build" ::/superwrt-new-build
+	echo "written by mkdisk.sh: preinit starts a fresh overlay, then deletes this file" > "$W/fresh-overlay"
+	mcopy -i "$W/p1.img" "$W/fresh-overlay" ::/fresh-overlay
 	rm -f "$W/p2.img"
 fi
 

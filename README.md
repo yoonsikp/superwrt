@@ -98,7 +98,7 @@ disk (GPT)
 ├── p1  kernel   /boot/ (-r + 64 MiB): ESP (FAT32), \EFI\BOOT\BOOTX64.EFI = UKI:
 │                kernel + command line (verity root hash, this p1's GUID) + initramfs:
 │                /init and /rootfs.img = the erofs + hash tree, as in p2 above
-└── p2  data     ZFS pool sw-<p2 GUID's first 8 hex digits>, created at first boot:
+└── p2  data     ZFS pool overlay-<p2 GUID's first 8 hex digits>, created at first boot:
                  <pool>/overlay at /overlay/
 
 / = overlayfs:   /rom/ (the erofs, in RAM) + /overlay/ (ZFS)

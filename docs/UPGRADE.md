@@ -29,7 +29,7 @@ everything in `packages.txt`.
   there as usual.
 - **RAM layout** (`*-uki-ram-efi.img.gz`, README "RAM layout"): stage 2 writes
   only p1 (the UKI, with the root filesystem in it) and its GUID; p2, the ZFS
-  pool, is kept. The image's p1 has `superwrt-new-build`: the next boot starts
+  pool, is kept. The image's p1 has `fresh-overlay`: the next boot starts
   a fresh overlay and deletes it; the settings backup comes back as usual.
   sysupgrade stays within a layout; to change layouts, `dd` the other image.
 - **Secure Boot**: create a PK, KEK and db key once (e.g. `sbctl`, or

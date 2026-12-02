@@ -1,14 +1,14 @@
 # dm-verity (README "Disk layout") helpers for the running build's disk and UEFI boot entry
 # The boot device is under the verified root (/dev/dm-0), the UEFI boot entry is "openwrt-uki"
 
-# sw_layout: "ram" (README "RAM layout": the root is in the UKI, sw.verity= on its command line) or "disk"
-sw_layout() { grep -q ' sw\.verity=' /proc/cmdline && echo ram || echo disk; }
+# root_layout: "ram" (README "RAM layout": the root is in the UKI, ramroot.verity= on its command line) or "disk"
+root_layout() { grep -q ' ramroot\.verity=' /proc/cmdline && echo ram || echo disk; }
 
-# RAM layout: the boot disk is the one whose p1 has the GUID in sw.esp= (sysfs has no partition GUIDs)
+# RAM layout: the boot disk is the one whose p1 has the GUID in ramroot.esp= (sysfs has no partition GUIDs)
 export_verity_bootdevice() {
 	local p d; BOOTDEV=
-	if [ "$(sw_layout)" = ram ]; then
-		p=$(sed -n 's/.* sw\.esp=\([^ ]*\).*/\1/p' /proc/cmdline)
+	if [ "$(root_layout)" = ram ]; then
+		p=$(sed -n 's/.* ramroot\.esp=\([^ ]*\).*/\1/p' /proc/cmdline)
 		for d in $(ls /sys/block | grep -v -e '^loop' -e '^dm-' -e '^zd'); do
 			[ "$(sfdisk --part-uuid "/dev/$d" 1 2>/dev/null)" = "$p" ] && BOOTDEV=$d
 		done
