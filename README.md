@@ -198,8 +198,8 @@ sudo apt install qemu-user-static binfmt-support
 - ZFS LXC cloning
 
 ## Code Review
-Every line of code outside of `./lxc/` has been thoroughly reviewed, tested, and is thought to be secure.
-I am still in the process of reviewing `./lxc/` for security, but this full-setup has been tested to work.
+Every line of code outside of `./lxc/` has been thoroughly reviewed, tested, and is to the best of my knowledge secure.
+The`./lxc/` folder is still under constant development, and does not have the same security guarantee.
 
 
 ## Kernel vs stock OpenWrt (`kernel-config`, `diffconfig`)
