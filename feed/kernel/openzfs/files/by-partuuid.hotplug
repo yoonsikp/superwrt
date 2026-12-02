@@ -1,0 +1,21 @@
+# /dev/disk/by-partuuid/<PARTUUID> -> ../../<partition>, as udev makes them
+# (OpenWrt has no udev). Pools imported through these links remember them as
+# their disk paths, so a disk that comes back under another name (sdd -> sde)
+# is still found (zfs-resume, README "Pulled disks").
+# Also run by /etc/init.d/zfs for the partitions already there at boot.
+[ "$DEVTYPE" = partition ] && [ -n "$DEVNAME" ] || exit 0
+dir=/dev/disk/by-partuuid
+
+# Links to this partition name go first, on add too: a stale one (a missed
+# remove) would point a disk's old PARTUUID at whatever now has its name
+for l in "$dir"/*; do
+	[ -L "$l" ] && [ "$(readlink "$l")" = "../../$DEVNAME" ] && rm -f "$l"
+done
+
+[ "$ACTION" = add ] || exit 0
+uuid=$(blkid -s PARTUUID -o value "/dev/$DEVNAME" 2>/dev/null)
+case $uuid in
+	''|*/*|.*) exit 0 ;;               # none (or not a plain name)
+esac
+mkdir -p "$dir"
+ln -sfn "../../$DEVNAME" "$dir/$uuid"

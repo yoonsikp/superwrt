@@ -1,0 +1,10 @@
+# A suspended pool (disk pulled, failmode=wait) carries on once its disk is
+# back: runs after 20-by-partuuid, so the pool's link already points at the
+# disk's new name. The disk's own add event comes before its partitions';
+# only a partition's add can bring a pool's disk back.
+[ "$ACTION" = add ] && [ "$DEVTYPE" = partition ] || exit 0
+for p in $(zpool list -H -o name,health 2>/dev/null | awk '$2 == "SUSPENDED" { print $1 }'); do
+	if zpool clear "$p" 2>/dev/null; then
+		logger -t zfs "pool $p resumed ($DEVNAME is back)"
+	fi
+done

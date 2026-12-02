@@ -99,6 +99,37 @@ ZFS datasets on native mountpoints.
 The root filesystem and overlay stay on squashfs/ext4. Booting from ZFS
 (root on ZFS, extroot on ZFS) is not supported by this setup.
 
+## Pulled disks (USB)
+
+A pool on a USB disk can survive the disk being pulled and plugged back in:
+with `failmode=wait`, every read and write waits while the disk is gone
+(programs freeze instead of failing), and the pool carries on once it's
+back. The package does the rest:
+
+| Script | When | What |
+|---|---|---|
+| `/etc/hotplug.d/block/20-by-partuuid` | a partition appears / goes | keeps `/dev/disk/by-partuuid/<PARTUUID>` pointing at it (OpenWrt has no udev to make these) |
+| `/etc/init.d/zfs` (S45) | boot | makes the links for the partitions already there, imports through them (`-d /dev/disk/by-partuuid`): the pool remembers the links as its disk paths |
+| `/etc/hotplug.d/block/90-zfs-resume` | a partition appears | `zpool clear` for every suspended pool: it reopens its disk through the link, whatever `sdX` name the disk came back with |
+
+`block` (`10-mount`) leaves ZFS alone: it can't mount a `zfs_member`
+partition and doesn't detach ZFS mounts. Setting up a disk (erases it;
+`tank` is the pool's name, `/srv/lxc` an example):
+
+```sh
+sgdisk -Z -n 1:0:0 /dev/sdX                # one partition: its link appears
+ls -l /dev/disk/by-partuuid/               # find it
+zpool create -o ashift=12 -o failmode=wait -O compression=lz4 -O atime=off \
+    -O mountpoint=none tank /dev/disk/by-partuuid/<PARTUUID>
+zfs create -o mountpoint=/srv/lxc tank/lxc
+```
+
+While the disk is out, everything touching the pool hangs (`ls /srv/lxc`
+too); if it never comes back, only a reboot ends that. `zpool status tank`
+shows `SUSPENDED` meanwhile; `logread | grep zfs` shows the resume.
+`zpool version` fails with "zfs_version_kernel() failed": OpenWrt's kernel
+strips module versions (`CONFIG_MODULE_STRIPPED`), ZFS itself works.
+
 ## Memory (ARC)
 
 By default (OpenZFS 2.3+) the ARC may grow to all RAM minus 1 GiB, or 5/8
