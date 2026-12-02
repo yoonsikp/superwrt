@@ -121,16 +121,28 @@ disk (GPT), one or two of them
   the key to the TPM (PCR 7: Secure Boot with your keys) instead; `passphrase` sets a new
   one and removes what's stored. A stored key unlocks by itself; when it doesn't (another
   board, Secure Boot changed), the boot asks.
-- **Boot disks** are the disks of the pool's ONLINE members, each with its own ESP;
-  `add-boot-disk /dev/sdX` (erases it) adds one: the partitions, a copy of the ESP, p2
-  attached to the pool (mirror). systemd-stub tells the system which ESP booted
-  (`LoaderDevicePartUUID`). Boot entries ("openwrt-uki") are remade from the pool at
-  every boot, so a firmware reset only costs a boot from the firmware's default path.
-  A removed disk: `zpool detach` it (and `efibootmgr -B` its entry).
-- **Upgrades** (`docs/UPGRADE.md`): sysupgrade writes the new UKI to another boot disk's
-  ESP and tries it once (`BootNext`); the running build stays the default until the new
-  one has booted (`/etc/init.d/bootorder`). A power loss or a failed boot (`panic=10`)
-  leaves the previous build and its overlay. With one disk the ESP is written in place.
+- **Boot disks** are the pool's ONLINE members on p2 of a disk whose ESP holds a superwrt UKI;
+  systemd-stub tells the system which one booted (`LoaderDevicePartUUID`). `add-boot-disk
+  /dev/sdX` adds one (asks before erasing a disk with data, refuses one in use): partitions, a
+  copy of the ESP, p2 attached to the pool (mirror). On a disk already in the pool it only
+  restores the ESP. Boot entries ("openwrt-uki") are remade from the pool at the end of every
+  boot (a firmware reset only costs one boot from the firmware's default path), entries of
+  present disks that aren't boot disks are removed, and pool disks without a UKI are named in
+  the log. Devices the firmware can't boot (a microSD, some USB) belong in the pool as plain
+  mirrors (`zpool attach`), not as boot disks. Never `zpool add` a single device: without it
+  the pool can't be imported and the box reboots every 120 s.
+- **Fresh install**: only a fresh image (its ESP has `fresh-install`) may make a pool. If
+  exactly one other overlay pool is there (the surviving half of a mirror, e.g. on a
+  microSD), it's taken over and mirrored onto the new disk: settings and passphrase are the
+  old ones. Two disks with the same ESP GUID (a clone, or one image `dd`'d twice) stop the boot.
+- **Upgrades** (`docs/UPGRADE.md`): the settings go into the new build's dataset first, then
+  sysupgrade writes the new UKI to another boot disk's ESP and tries it once (`BootNext`); the
+  running build stays the default until the new one has booted (`/etc/init.d/bootorder`). A
+  power loss or a failed boot (`panic=10`) leaves the previous build and its overlay; a
+  trial that didn't boot is reported, and upgrades skip that disk until it boots once. With
+  one disk the ESP is written in place (said before writing). Pools are created with the
+  `openzfs-2.4` feature set, so `zpool upgrade` can't lock older builds out. All the cases
+  considered: `docs/RAM-LAYOUT-SCENARIOS.md`.
 - **Host tools**: `readelf` (binutils), `cpio` and `fsck.erofs` (erofs-utils). The UKI is
   also saved next to the image (`*-uki-ram-efi.efi`).
 

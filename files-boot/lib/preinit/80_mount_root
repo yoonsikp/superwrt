@@ -35,11 +35,13 @@ compose_rootfs_mount_options() {
 }
 
 # RAM layout (README "RAM layout"): the overlay is this build's dataset under <pool>/overlay
-# (encrypted) on the ZFS pool on the boot disks' p2. An empty p2 gets a new pool, a new build a
-# new dataset. Its key: stored in <pool>/unlock if chosen (a key file, or sealed to the TPM:
-# overlay-key), else typed on the serial console or in desktop0 (Ctrl+Alt+0)
+# (encrypted) on the ZFS pool on the boot disks' p2; a new build gets a new dataset. Only a fresh
+# install (fresh-install on the ESP, from the image) may make a pool: it takes over a surviving
+# overlay pool (e.g. a mirror half on a microSD) if there's exactly one, else creates one. The
+# key: stored in <pool>/unlock if chosen (a key file, or sealed to the TPM: overlay-key), else
+# typed on the serial console or in desktop0 (Ctrl+Alt+0)
 zfs_overlay() {
-	local p p2 link pool b
+	local p p2 esp link pool b fresh=
 	. /lib/upgrade/common.sh; . /lib/upgrade/dm-verity-helper.sh
 	modprobe efivarfs; modprobe zfs
 	grep -q " /sys/firmware/efi/efivars " /proc/mounts || mount -t efivarfs efivarfs /sys/firmware/efi/efivars
@@ -47,16 +49,27 @@ zfs_overlay() {
 	for p in /sys/class/block/*/partition; do
 		p=${p%/partition}; ACTION=add DEVTYPE=partition DEVNAME=${p##*/} sh /etc/hotplug.d/block/20-by-partuuid
 	done
-	export_verity_bootdevice && export_partdevice p2 2 || return 1
-	link=/dev/disk/by-partuuid/$(blkid -s PARTUUID -o value "/dev/$p2")
+	[ "$(blkid -t "PARTUUID=$(booted_esp)" -o device | wc -l)" = 1 ] || { echo "two disks have this ESP's GUID: unplug the clone"; return 1; }
+	export_verity_bootdevice && export_partdevice esp 1 && export_partdevice p2 2 || return 1
+	link=/dev/disk/by-partuuid/$(p2_of "$BOOTDEV")
+	mkdir -p /tmp/esp && mount -t vfat -o ro "/dev/$esp" /tmp/esp && { [ -f /tmp/esp/fresh-install ] && fresh=1; umount /tmp/esp; }
+
 	pool=$(zpool import -d "$link" | sed -n 's/^ *pool: //p')
-	if [ -n "$pool" ]; then
-		zpool import -N -f -o cachefile=none -d /dev/disk/by-partuuid "$pool" || return 1
+	if [ -n "$pool" ] && zpool import -N -f -o cachefile=none -d /dev/disk/by-partuuid "$pool"; then
+		:
+	elif [ -n "$fresh" ]; then
+		pool=$(zpool import -d /dev/disk/by-partuuid | sed -n 's/^ *pool: \(overlay-.*\)/\1/p' | grep -v -x "${pool:--}")
+		zpool labelclear -f "$link" 2>/dev/null
+		if [ "$(echo "$pool" | grep -c .)" = 1 ] && zpool import -N -f -o cachefile=none -d /dev/disk/by-partuuid "$pool"; then
+			echo "- fresh install: taking over the pool $pool, mirroring it onto /dev/$p2 -"
+			zpool attach -f "$pool" "$(zpool status -P "$pool" | awk '$1 ~ /^\/dev\// { print $1; exit }')" "$link" || return 1
+		else
+			pool=overlay-$(p2_of "$BOOTDEV" | cut -c1-8)
+			zpool create -f -o ashift=12 -o failmode=wait -o cachefile=none -o compatibility=openzfs-2.4 \
+				-O compression=lz4 -O atime=off -O canmount=off "$pool" "$link" || return 1
+		fi
 	else
-		[ -z "$(blkid -s TYPE -o value "/dev/$p2")" ] || return 1
-		pool=overlay-$(echo "${link##*/}" | cut -c1-8)
-		zpool create -f -o ashift=12 -o failmode=wait -o cachefile=none \
-			-O compression=lz4 -O atime=off -O canmount=off "$pool" "$link" || return 1
+		echo "- /dev/$p2 holds no overlay pool, and this isn't a fresh install -"; return 1
 	fi
 	if ! zfs list "$pool/overlay" >/dev/null 2>&1; then
 		ask_key create "$pool/overlay"
@@ -66,7 +79,9 @@ zfs_overlay() {
 	fi
 	b=$pool/overlay/$(build_dataset /proc/cmdline)
 	zfs list "$b" >/dev/null 2>&1 || zfs create -o mountpoint=legacy "$b" || return 1
-	mount.zfs "$b" /overlay && mkdir -p /overlay/upper /overlay/work && fopivot /overlay/upper /overlay/work /rom 1
+	mount.zfs "$b" /overlay && mkdir -p /overlay/upper /overlay/work || return 1
+	[ -z "$fresh" ] || { mount -t vfat "/dev/$esp" /tmp/esp && rm -f /tmp/esp/fresh-install && umount /tmp/esp; }
+	fopivot /overlay/upper /overlay/work /rom 1
 }
 
 # ask_key create|load DATASET: overlay-key on the serial console and, through desktop0's login
@@ -74,7 +89,8 @@ zfs_overlay() {
 ask_key() {
 	local d n pids
 	/usr/libexec/overlay-key "$1" "$2" </dev/console >/dev/console 2>&1 & pids=$!
-	kmodloader; sleep 3
+	kmodloader   # then up to 10 s for a keyboard (desktop0 has no input hotplug)
+	for d in 1 2 3 4 5 6 7 8 9 10; do grep -qsx 120013 /sys/class/input/input*/capabilities/ev && break; sleep 1; done
 	for d in /sys/class/drm/card* /sys/class/drm/renderD* /sys/class/input/event*; do
 		n=$(sed -n 's/^DEVNAME=//p' "$d/uevent") && [ -n "$n" ] && [ ! -e "/dev/$n" ] &&
 			mkdir -p "/dev/${n%/*}" && mknod "/dev/$n" c $(tr : ' ' < "$d/dev")

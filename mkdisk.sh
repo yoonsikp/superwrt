@@ -27,6 +27,8 @@ done
 [[ $LAYOUT = disk || -d $IMGROOT ]] || die "-L ram needs -B <the image's root directory>"
 [[ $P1_MB =~ ^[0-9]+$ && $P1_MB -ge 64 ]] || die "-e: size in MiB, at least 64"
 [[ -f $STUB ]] || die "systemd EFI stub not found: $STUB (systemd-boot-efi, or set SW_EFI_STUB)"
+[[ $LAYOUT = disk ]] || grep -aq 'L.o.a.d.e.r.D.e.v.i.c.e.P.a.r.t.U.U.I.D' "$STUB" ||
+	die "$STUB doesn't set LoaderDevicePartUUID (systemd too old): the RAM layout can't find its boot disk"
 . "$IDS"   # SW_KERNEL_GUID SW_ROOTFS_GUID SW_DATA_GUID (partitions), SW_DATA_FSUUID (the overlay's f2fs)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 MiB=$((1024 * 1024)) P1=$((P1_MB * 1024 * 1024)) P3=$((P3_MB * 1024 * 1024))
@@ -89,7 +91,11 @@ truncate -s $P1 "$W/p1.img"
 mkfs.fat -F 32 -n kernel "$W/p1.img" >/dev/null 2>&1 || die "mkfs.fat failed"   # lowercase like the GPT names (it warns: DOS only)
 mmd -i "$W/p1.img" ::/EFI ::/EFI/BOOT
 mcopy -i "$W/p1.img" "$W/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
-[[ $LAYOUT = disk ]] || { cp "$W/BOOTX64.EFI" "${OUT%.img.gz}.efi"; rm -f "$W/p2.img"; }
+if [[ $LAYOUT = ram ]]; then   # fresh-install: only then may preinit make (or take over) a pool
+	echo "first boot of a fresh install: preinit deletes this file" > "$W/fresh-install"
+	mcopy -i "$W/p1.img" "$W/fresh-install" ::/fresh-install
+	cp "$W/BOOTX64.EFI" "${OUT%.img.gz}.efi"; rm -f "$W/p2.img"
+fi
 
 # disk: p3 the overlay, an empty f2fs. ram: p2 the overlay's ZFS pool, empty
 # (no host tool makes pools: preinit creates it at first boot, 80_mount_root)

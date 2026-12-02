@@ -28,19 +28,21 @@ everything in `packages.txt`.
   normal mounts skip the `/overlay` entry. Edit mounts for other disks
   there as usual.
 - **RAM layout** (`*-uki-ram-efi.img.gz`, README "RAM layout"):
-  1. stage 2 writes the image's p1 (the UKI), with a new GUID, to the ESP of another
-     boot disk (an ONLINE disk of the pool, the one last in `BootOrder`: with three or
-     more disks they take turns; with one disk its own ESP), and makes a boot entry for
-     it, used once (`BootNext`); the running build stays first in `BootOrder`;
-  2. the settings backup goes into `<pool>/build-<new root hash>/upper/sysupgrade.tgz`
-     (ZFS, not the ESP); p2 is not written;
-  3. reboot into the new build: preinit mounts its dataset and restores the backup there
-     as usual; `/etc/init.d/bootorder` (end of boot) makes it the default and, with all
-     boot disks there (pool ONLINE), deletes datasets of builds on none of their ESPs.
+  1. stage 2 puts the settings backup into `<pool>/overlay/build-<new root hash>/upper/`
+     (ZFS, not the ESP); if it can't, nothing is written;
+  2. it writes the image's p1 (the UKI), with a new GUID, to the ESP of another boot disk (the
+     one last in `BootOrder`, not one whose last trial failed; with none, its own ESP, said
+     first), makes a boot entry for it used once (`BootNext`) and records the trial
+     (`org.openwrt:trial` on the pool); p2 is not written;
+  3. the new build's preinit restores the backup as usual; `/etc/init.d/bootorder` (end of
+     boot) makes it the default and, with all boot disks there (pool ONLINE), deletes
+     datasets of builds on none of their ESPs.
 
-  If the new build doesn't come up (power loss, panic: `panic=10` reboots), the firmware
-  starts the previous build, with its own dataset untouched. A hang needs a hardware
-  watchdog or a power cycle. sysupgrade stays within a layout: to change layouts, `dd`.
+  If the new build doesn't come up (power loss, panic: `panic=10` reboots, firmware that
+  can't boot that disk), the firmware starts the previous build with its own dataset;
+  `bootorder` then reports the failed trial and marks that disk (`org.openwrt:noboot`) until
+  it boots once. A hang needs a hardware watchdog or a power cycle. sysupgrade stays within a
+  layout: to change layouts, `dd`.
 - **Secure Boot**: create a PK, KEK and db key once (e.g. `sbctl`, or
   `openssl` + efitools), enroll them in the box's firmware (setup mode),
   build with `-k` pointing at the db key, then switch Secure Boot on and

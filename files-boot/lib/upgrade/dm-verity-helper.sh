@@ -50,14 +50,13 @@ efi_ensure_bootentry() {
 # RAM layout: the boot disks are the disks of the overlay pool's ONLINE members (the pool is
 # the one with the boot disk's p2; ZFS keeps its members on the disks, not in the firmware)
 overlay_pool() { local p; for p in $(zpool list -H -o name); do zpool status -P -L "$p" | grep -q "/dev/$1[[:space:]]" && echo "$p"; done; }
-pool_disks() {   # only p2 members of disks whose p1 holds our UKI: other vdevs aren't boot disks
+pool_members() {   # disks with a p2 ONLINE in the pool
 	zpool status -P -L "$1" | awk '$1 ~ /^\/dev\// && $2 == "ONLINE" { print substr($1, 6) }' |
 		while read -r p; do
-			[ "$(cat "/sys/class/block/$p/partition" 2>/dev/null)" = 2 ] || continue
-			p=$(basename "$(readlink -f "/sys/class/block/$p/..")")
-			has_uki "$p" && echo "$p"
+			[ "$(cat "/sys/class/block/$p/partition" 2>/dev/null)" = 2 ] && basename "$(readlink -f "/sys/class/block/$p/..")"
 		done
 }
+pool_disks() { local d; for d in $(pool_members "$1"); do has_uki "$d" && echo "$d"; done; }   # boot disks: our UKI on p1
 has_uki() {   # has_uki DISK: p1 holds a UKI with ramroot.verity= on its command line (read-only check)
 	local p m=/tmp/uki-check.$$ r=1
 	p=$(readlink "/dev/disk/by-partuuid/$(esp_of "$1")") && mkdir -p $m && mount -t vfat -o ro "/dev/${p##*/}" $m || return 1
@@ -66,6 +65,11 @@ has_uki() {   # has_uki DISK: p1 holds a UKI with ramroot.verity= on its command
 	return $r
 }
 esp_of() { sfdisk --part-uuid "/dev/$1" 1 | tr A-F a-f; }
+p2_of() { sfdisk --part-uuid "/dev/$1" 2 | tr A-F a-f; }
+
+# Upgrades that never boot: sysupgrade sets org.openwrt:trial=<ESP GUID> on the pool; a boot disk
+# whose trial didn't boot is listed (p2 GUID) in org.openwrt:noboot until it boots once
+zprop() { zfs get -H -o value "org.openwrt:$1" "$2" | sed 's/^-$//'; }
 build_dataset() { echo "build-$(grep -ao 'ramroot\.verity=[0-9]*:[0-9a-f]\{12\}' "$1" | head -n1 | cut -d: -f2)"; }
 
 # Boot entries "openwrt-uki", one per boot disk, remade from the pool when missing (firmware reset)

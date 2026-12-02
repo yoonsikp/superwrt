@@ -5,7 +5,7 @@ disk layouts, p1-p3 and the RAM layout (README "Disk Layout"); one root filesyst
 
 ```
 etc/inittab                    login on the serial console only (no VTs)
-etc/init.d/bootorder           RAM layout: a build that booted becomes the default; old datasets go
+etc/init.d/bootorder           RAM layout: trial check, boot entries, a build that booted becomes the default
 etc/init.d/efivarfs            mounts efivarfs for efibootmgr (the boot entry)
 lib/preinit/30_failsafe_wait   replaces OpenWrt's: failsafe is off, so no wait at boot
 lib/preinit/78_overlay_device  extroot mounts p3 of the boot disk (not a clone's; p1-p3 layout)
@@ -14,5 +14,5 @@ lib/preinit/80_mount_root      replaces OpenWrt's: RAM layout, the overlay on th
 lib/upgrade/platform.sh        sysupgrade: writes p1-p3, or (RAM layout) the other boot disk's p1
 lib/upgrade/dm-verity-helper.sh  finds the boot disk (under /dev/dm-0, or the booted ESP), keeps the UEFI boot entries
 usr/libexec/overlay-key        RAM layout: the overlay passphrase prompt (preinit)
-usr/sbin/add-boot-disk         RAM layout: a second boot disk (ZFS mirror, its own ESP)
+usr/sbin/add-boot-disk         RAM layout: a boot disk more (ZFS mirror, its own ESP), or its ESP restored
 ```

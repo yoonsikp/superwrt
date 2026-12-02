@@ -1,22 +1,44 @@
 #!/bin/sh /etc/rc.common
-# RAM layout (README "RAM layout"): every boot disk (the overlay pool's) has a boot entry, the build
-# that booted this far becomes the default, and the pool keeps only the datasets of the boot disks' builds
+# RAM layout (README "RAM layout"), at the end of every boot: checks the last upgrade's trial,
+# gives every boot disk (the overlay pool's) a boot entry and no other disk one, makes the build
+# that booted this far the default, and keeps only the datasets of the boot disks' builds
 
 START=99
 
+warn() { logger -p daemon.warn -t bootorder "$*"; echo "bootorder: $*" >/dev/console; }
+
 boot() {
-	local d p keep pool
+	local d g p t keep nb pool me
 	. /lib/upgrade/dm-verity-helper.sh
 	[ "$(root_layout)" = ram ] || return 0
 	pool=$(sed -n 's|^\([^ /]*\)/overlay/build-[^ ]* /overlay zfs .*|\1|p' /proc/mounts)
+	me=$(disk_of "$(booted_esp)")
+
+	# the last upgrade's trial: booted, or that disk is skipped by upgrades until it boots once
+	t=$(zprop trial "$pool") nb=" $(zprop noboot "$pool") "
+	if [ -n "$t" ] && [ "$t" != "$(booted_esp)" ] && d=$(disk_of "$t"); then
+		warn "the new build on /dev/$d didn't boot: still on the previous build; upgrades skip /dev/$d until it boots once"
+		nb="$nb$(p2_of "$d") "
+	fi
+	nb=$(echo "$nb" | sed "s/ $(p2_of "$me") / /g" | xargs)
+	if [ -n "$nb" ]; then zfs set "org.openwrt:noboot=$nb" "$pool"; else zfs inherit org.openwrt:noboot "$pool"; fi
+	zfs inherit org.openwrt:trial "$pool"
+
+	for d in $(pool_members "$pool"); do
+		has_uki "$d" || warn "/dev/$d is in the pool, but its ESP has no UKI: add-boot-disk /dev/$d restores it"
+	done
 	for d in $(pool_disks "$pool"); do efi_entry "$d"; done
+	for g in $(efibootmgr | sed -n "s/^Boot[0-9A-F]\{4\}\*\{0,1\} openwrt-uki${EFI_TAB}HD(1,GPT,\([^,]*\),.*/\1/p" | tr A-F a-f); do
+		d=$(disk_of "$g") || continue   # a missing disk keeps its entry
+		pool_disks "$pool" | grep -qx "$d" || efibootmgr -q -b "$(efi_bootnum_of "$g")" -B
+	done
 	efi_first "$(booted_esp)"
 
 	[ "$(zpool list -H -o health "$pool")" = ONLINE ] || return 0
 	keep=$(build_dataset /proc/cmdline)
 	mkdir -p /tmp/esp
 	for d in $(pool_disks "$pool"); do
-		[ "$(esp_of "$d")" != "$(booted_esp)" ] || continue
+		[ "$d" != "$me" ] || continue
 		p=$(readlink "/dev/disk/by-partuuid/$(esp_of "$d")") && mount -t vfat -o ro "/dev/${p##*/}" /tmp/esp || return 0
 		keep="$keep $(build_dataset /tmp/esp/EFI/BOOT/BOOTX64.EFI)"
 		umount /tmp/esp

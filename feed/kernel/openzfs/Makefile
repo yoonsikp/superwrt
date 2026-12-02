@@ -11,7 +11,7 @@ include $(INCLUDE_DIR)/kernel.mk
 
 PKG_NAME:=openzfs
 PKG_VERSION:=2.4.4
-PKG_RELEASE:=10
+PKG_RELEASE:=11
 
 PKG_SOURCE:=zfs-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://github.com/openzfs/zfs/releases/download/zfs-$(PKG_VERSION)
@@ -141,6 +141,8 @@ define Package/zfs/install
 	$(INSTALL_CONF) ./files/zfs.config $(1)/etc/config/zfs
 	$(INSTALL_BIN) ./files/zfs.defaults $(1)/etc/uci-defaults/90-zfs-hostid
 	$(INSTALL_DATA) ./files/zfs.keep $(1)/lib/upgrade/keep.d/zfs
+	$(INSTALL_DIR) $(1)/usr/share/zfs/compatibility.d
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/cmd/zpool/compatibility.d/openzfs-2.4 $(1)/usr/share/zfs/compatibility.d/
 	$(INSTALL_DIR) $(1)/etc/hotplug.d/block
 	$(INSTALL_DATA) ./files/by-partuuid.hotplug $(1)/etc/hotplug.d/block/20-by-partuuid
 	$(INSTALL_DATA) ./files/zfs-resume.hotplug $(1)/etc/hotplug.d/block/90-zfs-resume

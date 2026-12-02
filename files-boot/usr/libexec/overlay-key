@@ -9,17 +9,16 @@
 ds=$2 u=/tmp/overlay-unlock
 loaded() { [ "$(zfs get -H -o value keystatus "$ds" 2>/dev/null)" = available ]; }
 ask() { stty -echo; printf '%s: ' "$1" >&2; read -r k; printf '\n%s: ' "Again" >&2; read -r k2; echo >&2; stty echo; [ "$k" = "$k2" ]; }
-unlock() { mkdir -p $u && { zfs list "${ds%%/*}/unlock" >/dev/null 2>&1 || zfs create -o mountpoint=legacy "${ds%%/*}/unlock"; } &&
-	mount.zfs "${ds%%/*}/unlock" $u; }
+unlock() { grep -q " $u " /proc/mounts || { mkdir -p $u && { zfs list "${ds%%/*}/unlock" >/dev/null 2>&1 ||
+	zfs create -o mountpoint=legacy "${ds%%/*}/unlock"; } && mount.zfs "${ds%%/*}/unlock" $u; }; }
 tpm() { tpm2_createprimary -Q -C o -c /tmp/primary.ctx; }
 case $1 in
 create)
 	until loaded || zfs list "$ds" >/dev/null 2>&1; do
 		ask "New passphrase for the overlay (empty: none, a key stored on this disk)" || continue
-		[ -n "$k" ] || k=$(head -c 32 /dev/urandom | hexdump -v -e '/1 "%02x"')
-		if printf %s "$k" | zfs create -o encryption=aes-128-gcm -o keyformat=passphrase -o keylocation=prompt -o canmount=off "$ds"; then
-			[ -n "$k2" ] || { unlock && printf %s "$k" > $u/key; }
-		fi
+		# empty: a random key, on disk before the dataset that needs it
+		[ -n "$k" ] || { k=$(head -c 32 /dev/urandom | hexdump -v -e '/1 "%02x"') && unlock && printf %s "$k" > $u/key && sync || continue; }
+		printf %s "$k" | zfs create -o encryption=aes-128-gcm -o keyformat=passphrase -o keylocation=prompt -o canmount=off "$ds"
 	done ;;
 load)
 	until loaded; do zfs load-key "$ds"; done ;;
