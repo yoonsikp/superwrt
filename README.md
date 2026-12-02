@@ -202,7 +202,7 @@ Every line of code outside of `./lxc/` has been thoroughly reviewed, tested, and
 The`./lxc/` folder is still under constant development, and does not have the same security guarantee.
 
 
-## Kernel vs stock OpenWrt (`kernel-config`, `diffconfig`)
+## Kernel vs stock OpenWrt
 Not in OpenWrt's kernel, now built in: dm-verity, dm-init, dm-bufio (the
 verified root, from the command line); the lockdown LSM (confidentiality
 mode, from early boot); module signing (system keyring with the build's
