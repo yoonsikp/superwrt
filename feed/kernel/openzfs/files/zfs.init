@@ -7,9 +7,24 @@
 START=45
 STOP=85
 
+# mounted DATASET TARGET: is exactly this dataset mounted at exactly this
+# target? /proc/mounts escapes space, tab, newline and backslash as \040,
+# \011, \012, \134; compared as plain strings (no patterns), the names come
+# in through the environment (awk -v would interpret backslashes)
+mounted() {
+	D=$1 T=$2 awk '
+		function dec(s) {
+			gsub(/\\040/, " ", s); gsub(/\\011/, "\t", s)
+			gsub(/\\012/, "\n", s); gsub(/\\134/, "\\", s)
+			return s
+		}
+		$3 == "zfs" && dec($1) == ENVIRON["D"] && dec($2) == ENVIRON["T"] { found = 1 }
+		END { exit !found }' /proc/mounts
+}
+
 # One "config mount" section of /etc/config/zfs: dataset, target, options
 mount_one() {
-	local cfg=$1 enabled dataset target options mp opts out
+	local cfg=$1 enabled dataset target options mp opts out p
 
 	config_get_bool enabled "$cfg" enabled 1
 	[ "$enabled" = 1 ] || return 0
@@ -26,13 +41,24 @@ mount_one() {
 		logger -t zfs "$dataset: not found (pool not imported?), $target not mounted"
 		return 0
 	}
-	grep -q "^$dataset $target zfs " /proc/mounts && return 0   # already (restart)
+	mounted "$dataset" "$target" && return 0   # already (restart)
 
 	# mount.zfs wants "zfsutil" for a dataset with its own mountpoint and
 	# refuses it for a legacy one; the target here is ours either way
 	opts=$options
 	[ "$mp" = legacy ] || opts=zfsutil${options:+,$options}
-	mkdir -p "$target"
+	# The target must be exactly this path: a symlink anywhere on the way
+	# (e.g. planted on another, unauthenticated mount) would redirect the
+	# mount, to /etc for one. Write targets without "..", "//" or a trailing /.
+	# Checked on the deepest part that exists before mkdir creates the rest
+	# (mkdir -p would follow a link too), and again on the whole path after.
+	p=$target
+	while [ ! -e "$p" ] && [ ! -L "$p" ]; do p=${p%/*}; p=${p:-/}; done
+	if [ "$(readlink -f "$p")" != "$p" ] || ! mkdir -p "$target" ||
+	   [ "$(readlink -f "$target")" != "$target" ]; then
+		logger -t zfs "$target: not a plain path (symlink?), $dataset not mounted"
+		return 0
+	fi
 	if out=$(mount.zfs ${opts:+-o "$opts"} "$dataset" "$target" 2>&1); then
 		logger -t zfs "$dataset mounted at $target"
 	else
@@ -48,7 +74,7 @@ umount_one() {
 	config_get dataset "$cfg" dataset
 	config_get target "$cfg" target
 	[ -n "$dataset" ] && [ -n "$target" ] || return 0
-	grep -q "^$dataset $target zfs " /proc/mounts || return 0
+	mounted "$dataset" "$target" || return 0
 	if [ "$(zpool list -H -o health "${dataset%%/*}" 2>/dev/null)" = SUSPENDED ]; then
 		logger -t zfs "$dataset: pool suspended, not unmounting $target"
 		return 0
