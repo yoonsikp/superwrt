@@ -1,9 +1,60 @@
 #!/bin/sh /etc/rc.common
-# Import all ZFS pools found on attached disks and mount their datasets.
-# Runs after block devices and fstab mounts (fstab is START=11).
+# Import all ZFS pools found on attached disks, then mount only the datasets
+# listed in /etc/config/zfs, where that file says (never "zfs mount -a": a
+# dataset's own mountpoint property comes from the disk, and a planted disk
+# could name /etc or /srv/lxc). Runs after fstab mounts (fstab is START=11).
 
 START=45
 STOP=85
+
+# One "config mount" section of /etc/config/zfs: dataset, target, options
+mount_one() {
+	local cfg=$1 enabled dataset target options mp opts out
+
+	config_get_bool enabled "$cfg" enabled 1
+	[ "$enabled" = 1 ] || return 0
+	config_get dataset "$cfg" dataset
+	config_get target "$cfg" target
+	config_get options "$cfg" options
+	case $target in
+		/?*) ;;
+		*) logger -t zfs "mount $cfg: needs a dataset and an absolute target"; return 0 ;;
+	esac
+	[ -n "$dataset" ] || { logger -t zfs "mount $cfg: needs a dataset"; return 0; }
+
+	mp=$(zfs get -H -o value mountpoint "$dataset" 2>/dev/null) || {
+		logger -t zfs "$dataset: not found (pool not imported?), $target not mounted"
+		return 0
+	}
+	grep -q "^$dataset $target zfs " /proc/mounts && return 0   # already (restart)
+
+	# mount.zfs wants "zfsutil" for a dataset with its own mountpoint and
+	# refuses it for a legacy one; the target here is ours either way
+	opts=$options
+	[ "$mp" = legacy ] || opts=zfsutil${options:+,$options}
+	mkdir -p "$target"
+	if out=$(mount.zfs ${opts:+-o "$opts"} "$dataset" "$target" 2>&1); then
+		logger -t zfs "$dataset mounted at $target"
+	else
+		logger -t zfs "$dataset: mount at $target failed: $out"
+	fi
+}
+
+# Unmount one listed dataset, unless its pool is suspended (the unmount
+# would wait for the pulled disk forever and hang the shutdown)
+umount_one() {
+	local cfg=$1 dataset target out
+
+	config_get dataset "$cfg" dataset
+	config_get target "$cfg" target
+	[ -n "$dataset" ] && [ -n "$target" ] || return 0
+	grep -q "^$dataset $target zfs " /proc/mounts || return 0
+	if [ "$(zpool list -H -o health "${dataset%%/*}" 2>/dev/null)" = SUSPENDED ]; then
+		logger -t zfs "$dataset: pool suspended, not unmounting $target"
+		return 0
+	fi
+	out=$(umount "$target" 2>&1) || logger -t zfs "$target: unmount failed: $out"
+}
 
 start() {
 	[ -e /dev/zfs ] || modprobe zfs 2>/dev/null || {
@@ -14,8 +65,8 @@ start() {
 	# hotplug script makes them for later ones), then import through them:
 	# a pool then remembers the links as its disk paths and survives its
 	# disk coming back under another name (README "Pulled disks").
-	# A second import picks up pools on disks without a PARTUUID.
-	# -N: import without mounting; mount below in one go
+	# A second import picks up pools on devices without a PARTUUID (device
+	# mapper, md, loop). -N: import only; mounting is below.
 	for d in /sys/class/block/*; do
 		[ -f "$d/partition" ] &&
 			ACTION=add DEVTYPE=partition DEVNAME=${d##*/} sh /etc/hotplug.d/block/20-by-partuuid
@@ -23,9 +74,12 @@ start() {
 	[ -d /dev/disk/by-partuuid ] &&
 		zpool import -a -N -o cachefile=none -d /dev/disk/by-partuuid 2>&1 | logger -t zfs
 	zpool import -a -N -o cachefile=none 2>&1 | logger -t zfs
-	zfs mount -a 2>&1 | logger -t zfs
+
+	config_load zfs
+	config_foreach mount_one mount
 }
 
 stop() {
-	zfs unmount -a 2>&1 | logger -t zfs
+	config_load zfs
+	config_foreach umount_one mount
 }

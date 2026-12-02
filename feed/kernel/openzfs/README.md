@@ -48,10 +48,11 @@ OpenWrt's `/etc/inittab` (read by procd) starts the whole init sequence:
 |-------|-------------------|----------------------------------------------------|
 | S10   | `boot`            | `kmodloader` loads `/etc/modules.d/40-zfs` (`spl`, `zfs`); then the uci-defaults run, including `90-zfs-hostid` (first boot only: creates `/etc/hostid`) |
 | S11   | `fstab`           | `block mount`: mounts the entries in `/etc/config/fstab` |
-| S45   | `zfs`             | `zpool import -a -N`, then `zfs mount -a`          |
+| S45   | `zfs`             | `zpool import -a -N`, then mounts what `/etc/config/zfs` lists |
 | S95   | `done`            | boot finished                                      |
 
-Shutdown goes the other way: `K85zfs` runs `zfs unmount -a`, before
+Shutdown goes the other way: `K85zfs` unmounts the datasets listed in
+`/etc/config/zfs` (not on a suspended pool), before
 `umount` (`K90`) unmounts everything else. Pools aren't exported: the next
 import recognizes them by `/etc/hostid`; to move a pool to another machine,
 `zpool export` it by hand first.
@@ -66,35 +67,35 @@ You don't edit `inittab` for ZFS; the init script is enabled with:
 To start something that depends on ZFS (e.g. LXC containers stored on a
 pool), give its init script a `START` above 45.
 
-## fstab and ZFS
+## fstab and ZFS: /etc/config/zfs
 
 `/etc/config/fstab` is handled by `block-mount`, which mounts **block
 devices** (by UUID, label or `/dev` path). A ZFS dataset (`tank/data`) is
-not a block device, so `fstab` doesn't mount ZFS. There are two ways:
+not a block device, so `fstab` doesn't mount ZFS. `/etc/config/zfs` does,
+in the same style:
 
-1. **Native mountpoints (recommended).** ZFS stores the mountpoint in the
-   dataset itself and the init script mounts it with `zfs mount -a`:
+```
+config mount
+	option dataset 'tank/data'
+	option target '/srv/data'
+	option options 'noatime'          # optional
+	option enabled '1'                # optional, default 1
+```
 
-   ```sh
-   zfs set mountpoint=/srv/data tank/data
-   ```
-
-   Nothing goes in `fstab`.
-
-2. **Legacy mountpoints**, if you want to mount it yourself:
-
-   ```sh
-   zfs set mountpoint=legacy tank/data
-   mount -t zfs tank/data /srv/data
-   ```
-
-   Put the `mount` line in a script started after `S45zfs`, not in
-   `fstab`: the pool isn't imported yet when `fstab` (S11) runs.
+`/etc/init.d/zfs` imports all pools (`-N`, nothing mounted), then mounts
+only the datasets listed there, at the target listed there; a dataset's
+own `mountpoint` property is never used for that (no `zfs mount -a`): it
+comes from the disk, and a planted disk could name `/etc` or `/srv/lxc`.
+Datasets with a normal mountpoint get `zfsutil` (`mount.zfs` wants it),
+legacy ones don't. Apply changes with `/etc/init.d/zfs restart`; a
+missing dataset or a failed mount is logged (`logread | grep zfs`) and
+skipped. At shutdown the listed datasets are unmounted, except on a
+suspended pool (that would hang).
 
 Ordering rule: `fstab` mounts run **before** ZFS. A ZFS dataset can be
 mounted inside an `fstab` mount, but not the other way around. Keep
-`fstab` for the boot/EFI partitions and any ext4/vfat data disks, and keep
-ZFS datasets on native mountpoints.
+`fstab` for the boot/EFI partitions and any ext4/vfat data disks, and
+`/etc/config/zfs` for ZFS datasets.
 
 The root filesystem and overlay stay on squashfs/ext4. Booting from ZFS
 (root on ZFS, extroot on ZFS) is not supported by this setup.
@@ -119,7 +120,9 @@ partition and doesn't detach ZFS mounts. Setting up a disk (erases it;
 ```sh
 zpool create -f -o ashift=12 -o failmode=wait -O compression=lz4 -O atime=off \
     -O mountpoint=none tank /dev/sdX
-zfs create -o mountpoint=/srv/lxc tank/lxc
+zfs create tank/lxc
+uci add zfs mount && uci set zfs.@mount[-1].dataset=tank/lxc \
+    && uci set zfs.@mount[-1].target=/srv/lxc && uci commit zfs
 zpool export tank && zpool import -d /dev/disk/by-partuuid tank
 ```
 

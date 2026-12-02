@@ -11,7 +11,7 @@ include $(INCLUDE_DIR)/kernel.mk
 
 PKG_NAME:=openzfs
 PKG_VERSION:=2.4.4
-PKG_RELEASE:=6
+PKG_RELEASE:=7
 
 PKG_SOURCE:=zfs-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://github.com/openzfs/zfs/releases/download/zfs-$(PKG_VERSION)
@@ -68,6 +68,7 @@ endef
 
 define Package/zfs/conffiles
 /etc/hostid
+/etc/config/zfs
 endef
 
 define Package/zfs-zdb
@@ -135,8 +136,9 @@ define Package/zfs/install
 		$(PKG_INSTALL_DIR)/usr/lib/libzfs_core.so* \
 		$(PKG_INSTALL_DIR)/usr/lib/libzfsbootenv.so* \
 		$(1)/usr/lib/
-	$(INSTALL_DIR) $(1)/etc/init.d $(1)/etc/uci-defaults $(1)/lib/upgrade/keep.d
+	$(INSTALL_DIR) $(1)/etc/init.d $(1)/etc/uci-defaults $(1)/lib/upgrade/keep.d $(1)/etc/config
 	$(INSTALL_BIN) ./files/zfs.init $(1)/etc/init.d/zfs
+	$(INSTALL_CONF) ./files/zfs.config $(1)/etc/config/zfs
 	$(INSTALL_BIN) ./files/zfs.defaults $(1)/etc/uci-defaults/90-zfs-hostid
 	$(INSTALL_DATA) ./files/zfs.keep $(1)/lib/upgrade/keep.d/zfs
 	$(INSTALL_DIR) $(1)/etc/hotplug.d/block
