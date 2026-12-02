@@ -1,9 +1,0 @@
-# nvdriver's device nodes with the mode the driver gives them (0666): procd
-# makes every new node 0600 root (hotplug.json), which a container's user
-# (an unprivileged container: host uid 200000+) can't open. The admin nodes
-# (nvidia-rsctl, nvidia-rs-<PCI address>) stay 0600.
-[ "$ACTION" = add ] || exit 0
-case $DEVNAME in
-	nvidia-rs-rmapi-ctl|nvidia-rs-rmapi-gpu[0-9]*|nvidia-rs-uvm|nvidia-rs-modeset)
-		[ -c "/dev/$DEVNAME" ] && chmod 0666 "/dev/$DEVNAME" ;;
-esac
