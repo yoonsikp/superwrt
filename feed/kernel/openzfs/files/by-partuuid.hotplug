@@ -32,7 +32,7 @@ fi
 # add/change those under another PARTUUID (a missed remove: an old PARTUUID
 # would point at whatever now has this name)
 for l in "$dir"/*; do
-	[ -L "$l" ] && [ "${l##*/}" != "$uuid" ] &&
+	[ -L "$l" ] && [ "$(basename "$l")" != "$uuid" ] &&
 		[ "$(readlink "$l")" = "../../$DEVNAME" ] && rm -f "$l"
 done
 exit 0
