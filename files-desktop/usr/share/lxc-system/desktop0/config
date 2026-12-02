@@ -8,7 +8,12 @@
 
 lxc.uts.name = desktop0
 lxc.rootfs.path = dir:/rom/usr/share/lxc-system/desktop0/rootfs
-lxc.rootfs.options = ro
+# Unprivileged: root in desktop0 is host uid/gid 300000 (display 365000,
+# audio 365001, its video group 300027). The read-only rootfs (all root's in
+# the erofs) is an idmapped mount: inside, its files belong to root as before.
+lxc.idmap = u 0 300000 65536
+lxc.idmap = g 0 300000 65536
+lxc.rootfs.options = ro,idmap=container
 lxc.init.cmd = /sbin/tini -s -- /usr/local/sbin/display-init
 
 lxc.autodev = 1
@@ -69,30 +74,34 @@ lxc.mount.entry = tmpfs dev/shm tmpfs rw,nosuid,nodev,noexec,mode=1777,create=di
 
 # Desktop slot sockets + host login bridge (/run/desktop/login/login.sock)
 # The host's /run/desktop is root-only (0700), so non-root host users
-# can't reach any slot or the login socket. desktop0 gets each folder in it
-# mounted on its own (its "display" user couldn't pass through the parent):
-# each slot's wayland/ at /run/display/N (where secctx makes wayland-0),
-# its pulse/ at /run/audio/N (below).
-lxc.mount.entry = /run/desktop/1/wayland run/display/1 none bind,create=dir 0 0
-lxc.mount.entry = /run/desktop/2/wayland run/display/2 none bind,create=dir 0 0
-lxc.mount.entry = /run/desktop/3/wayland run/display/3 none bind,create=dir 0 0
-lxc.mount.entry = /run/desktop/4/wayland run/display/4 none bind,create=dir 0 0
-lxc.mount.entry = /run/desktop/5/wayland run/display/5 none bind,create=dir 0 0
-lxc.mount.entry = /run/desktop/6/wayland run/display/6 none bind,create=dir 0 0
-lxc.mount.entry = /run/desktop/login run/display/login none bind,create=dir 0 0
+# can't reach any slot or the login socket. LXC sets up these mounts as
+# desktop0's root (host 300000), which can't pass it either: like a
+# desktop, desktop0 gets an entry point, /run/desktop-lxc/0 (300000, 0700),
+# where /etc/init.d/desktop bind-mounts each folder: each slot's wayland/
+# (N-wayland, mounted at /run/display/N, where secctx makes wayland-0), its
+# pulse/ (N-pulse, at /run/audio/N, below), login, pulse-share.
+# idmap=container: the host folders keep their owners (65000, 65001), seen
+# inside as display and audio; what display creates there is 65000's.
+lxc.mount.entry = /run/desktop-lxc/0/1-wayland run/display/1 none bind,idmap=container,create=dir 0 0
+lxc.mount.entry = /run/desktop-lxc/0/2-wayland run/display/2 none bind,idmap=container,create=dir 0 0
+lxc.mount.entry = /run/desktop-lxc/0/3-wayland run/display/3 none bind,idmap=container,create=dir 0 0
+lxc.mount.entry = /run/desktop-lxc/0/4-wayland run/display/4 none bind,idmap=container,create=dir 0 0
+lxc.mount.entry = /run/desktop-lxc/0/5-wayland run/display/5 none bind,idmap=container,create=dir 0 0
+lxc.mount.entry = /run/desktop-lxc/0/6-wayland run/display/6 none bind,idmap=container,create=dir 0 0
+lxc.mount.entry = /run/desktop-lxc/0/login run/display/login none bind,idmap=container,create=dir 0 0
 
 # The host's PulseAudio socket folder, for sec_pulse (display-init), which
 # relays it into each slot without recording; optional: no PulseAudio, no
 # mount (the folder is the host's pulse:audio(65001) 0750)
-lxc.mount.entry = /run/pulse-share run/pulse-share none bind,create=dir,optional 0 0
+lxc.mount.entry = /run/desktop-lxc/0/pulse-share run/pulse-share none bind,idmap=container,create=dir,optional 0 0
 # Each slot's pulse/, outside /run/display: sec_pulse (user audio) works
 # there, and /run/display is closed to it (display-init)
-lxc.mount.entry = /run/desktop/1/pulse run/audio/1 none bind,create=dir,optional 0 0
-lxc.mount.entry = /run/desktop/2/pulse run/audio/2 none bind,create=dir,optional 0 0
-lxc.mount.entry = /run/desktop/3/pulse run/audio/3 none bind,create=dir,optional 0 0
-lxc.mount.entry = /run/desktop/4/pulse run/audio/4 none bind,create=dir,optional 0 0
-lxc.mount.entry = /run/desktop/5/pulse run/audio/5 none bind,create=dir,optional 0 0
-lxc.mount.entry = /run/desktop/6/pulse run/audio/6 none bind,create=dir,optional 0 0
+lxc.mount.entry = /run/desktop-lxc/0/1-pulse run/audio/1 none bind,idmap=container,create=dir,optional 0 0
+lxc.mount.entry = /run/desktop-lxc/0/2-pulse run/audio/2 none bind,idmap=container,create=dir,optional 0 0
+lxc.mount.entry = /run/desktop-lxc/0/3-pulse run/audio/3 none bind,idmap=container,create=dir,optional 0 0
+lxc.mount.entry = /run/desktop-lxc/0/4-pulse run/audio/4 none bind,idmap=container,create=dir,optional 0 0
+lxc.mount.entry = /run/desktop-lxc/0/5-pulse run/audio/5 none bind,idmap=container,create=dir,optional 0 0
+lxc.mount.entry = /run/desktop-lxc/0/6-pulse run/audio/6 none bind,idmap=container,create=dir,optional 0 0
 
 # Local sway settings, editable on the host, read-only here
 lxc.mount.entry = /etc/sway/config etc/sway/local.conf none bind,ro,optional 0 0
@@ -100,7 +109,9 @@ lxc.mount.entry = /etc/sway/config etc/sway/local.conf none bind,ro,optional 0 0
 # The screen backlight: brightness writable for the display group,
 # max_brightness read-only (/etc/init.d/backlight picks the device and links
 # it at /run/backlight); the rest of /sys stays read-only. optional: no
-# backlight, no mounts
+# backlight, no mounts. Not idmapped: sysfs can't be, and LXC fails an
+# idmapped mount whose source is missing even with "optional" (LXC 6.0.5).
+# brightness belongs to host group 365000 (display's mapped group).
 lxc.mount.entry = /run/backlight/brightness run/backlight/brightness none bind,create=file,optional 0 0
 lxc.mount.entry = /run/backlight/max_brightness run/backlight/max_brightness none bind,ro,create=file,optional 0 0
 
@@ -135,5 +146,11 @@ lxc.cgroup2.devices.allow = c 226:* rwm
 lxc.cgroup2.devices.allow = c 13:* rwm
 # Make the host's GPU and input device files appear inside (optional: the
 # container still starts without them)
+# Their owners are the host's: card* and input event* group 300000
+# (desktop0's root: seatd opens them and hands them to sway), renderD*
+# group 300027 (desktop0's video group: sway renders through it itself),
+# 0660; set by /etc/init.d/desktop and, for later devices, by
+# /etc/hotplug.d/{drm,input}/50-desktop0. Root in desktop0 isn't their
+# owner, so it can't chmod or chown them.
 lxc.mount.entry = /dev/dri dev/dri none bind,optional,create=dir 0 0
 lxc.mount.entry = /dev/input dev/input none bind,optional,create=dir 0 0
