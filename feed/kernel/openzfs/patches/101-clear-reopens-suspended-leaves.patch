@@ -1,0 +1,30 @@
+zpool clear reopens the disks of a suspended pool
+
+With failmode=wait, a pool whose USB disk was unplugged and plugged back
+in stays suspended: the disk still looks healthy (the errors were ENXIO,
+and only EIO triggers ZFS's removal check), so zpool clear doesn't reopen
+it and retries the I/O on the old, dead device; reopen, online and
+offline are refused while suspended. Reopen the leaves of a suspended
+pool on clear, by path (the by-partuuid link follows the disk).
+
+--- a/module/zfs/vdev.c
++++ b/module/zfs/vdev.c
+@@ -4714,9 +4714,17 @@
+ 	 * clear the persistent state and attempt to reopen the device.  We
+ 	 * also mark the vdev config dirty, so that the new faulted state is
+ 	 * written out to disk.
++	 *
++	 * A leaf of a suspended pool is reopened too, even if it still looks
++	 * healthy: when its disk was unplugged and came back (failmode=wait),
++	 * ZFS hasn't noticed (no EIO, so no removal check), and resuming would
++	 * retry the I/O on the old, dead device. Reopening goes by path (e.g.
++	 * a /dev/disk/by-partuuid link that now points at the new device), and
++	 * the label is checked before the disk is used again.
+ 	 */
+ 	if (vd->vdev_faulted || vd->vdev_degraded ||
+-	    !vdev_readable(vd) || !vdev_writeable(vd)) {
++	    !vdev_readable(vd) || !vdev_writeable(vd) ||
++	    (spa_suspended(spa) && vd->vdev_ops->vdev_op_leaf)) {
+ 		/*
+ 		 * When reopening in response to a clear event, it may be due to
+ 		 * a fmadm repair request.  In this case, if the device is
