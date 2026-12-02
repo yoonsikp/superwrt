@@ -1,0 +1,7 @@
+# New GPU nodes for unprivileged desktop0 (/etc/init.d/desktop): card* to its
+# root's group (host 300000: seatd), renderD* to its video group (300027: sway)
+[ "$ACTION" = add ] || exit 0
+case $DEVNAME in
+	dri/card*) chgrp 300000 "/dev/$DEVNAME" && chmod 660 "/dev/$DEVNAME" ;;
+	dri/renderD*) chgrp 300027 "/dev/$DEVNAME" && chmod 660 "/dev/$DEVNAME" ;;
+esac

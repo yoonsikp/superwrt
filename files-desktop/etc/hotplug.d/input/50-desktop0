@@ -1,0 +1,4 @@
+# New input devices for unprivileged desktop0 (/etc/init.d/desktop): to its
+# root's group (host 300000), which seatd opens them as
+[ "$ACTION" = add ] || exit 0
+case $DEVNAME in input/event*) chgrp 300000 "/dev/$DEVNAME" && chmod 660 "/dev/$DEVNAME" ;; esac

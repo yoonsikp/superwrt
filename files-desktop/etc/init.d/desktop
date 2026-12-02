@@ -61,6 +61,39 @@ entry_point_down() {
 	return 0
 }
 
+# desktop0 is unprivileged (host uid/gid 300000, its config): LXC sets up its
+# mounts as that user, which can't pass the root-only /run/desktop. Its entry
+# point /run/desktop-lxc/0 (300000, 0700) holds a bind mount of each folder it
+# needs. Device nodes: card* and input event* group 300000 (its root: seatd),
+# renderD* group 300027 (its video group: sway), 0660; later ones by
+# /etc/hotplug.d/{drm,input}/50-desktop0.
+D0=/run/desktop-lxc/0
+desktop0_up() {
+	local n k f
+	mkdir -p "$D0"
+	chmod 755 /run/desktop-lxc
+	chmod 700 "$D0"
+	chown 300000:300000 "$D0"
+	for n in $SLOTS; do for k in wayland pulse; do
+		mkdir -p "$D0/$n-$k"
+		grep -q " $D0/$n-$k " /proc/mounts || mount --bind "/run/desktop/$n/$k" "$D0/$n-$k"
+	done; done
+	for k in login pulse-share; do
+		f=/run/desktop/login; [ $k = pulse-share ] && f=/run/pulse-share
+		[ -d "$f" ] || continue
+		mkdir -p "$D0/$k"
+		grep -q " $D0/$k " /proc/mounts || mount --bind "$f" "$D0/$k"
+	done
+	for f in /dev/dri/card* /dev/input/event*; do [ -c "$f" ] && chgrp 300000 "$f" && chmod 660 "$f"; done
+	for f in /dev/dri/renderD*; do [ -c "$f" ] && chgrp 300027 "$f" && chmod 660 "$f"; done
+}
+desktop0_down() {
+	local m
+	for m in $(awk -v d="$D0/" 'index($2, d) == 1 { print $2 }' /proc/mounts); do umount "$m"; done
+	rmdir "$D0"/* "$D0" 2>/dev/null
+	return 0
+}
+
 start() {
 	# umask 022 (new files rw-r--r--, folders rwxr-xr-x), the Linux default.
 	# Why: LuCI's Start/Restart buttons run this through rpcd, which uses
@@ -88,6 +121,7 @@ start() {
 		chown 65001:65001 "/run/desktop/$n/pulse"
 	done
 	/etc/init.d/login_sock start            # makes /run/desktop/login
+	desktop0_up
 
 	# Input devices for desktop0's sway: built-in only, or all with
 	# all_input=1 in /etc/config/desktop (see there); passed in for
@@ -137,6 +171,7 @@ stop() {
 	wait
 	for n in $SLOTS; do entry_point_down "$n"; done
 	running desktop0 "$SYSPATH" && lxc-stop -P "$SYSPATH" -n desktop0 -t 2
+	desktop0_down
 	# only if it runs: stopping a stopped procd service prints "Command failed: Not found"
 	if /etc/init.d/login_sock running; then /etc/init.d/login_sock stop; fi
 }
