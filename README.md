@@ -203,18 +203,6 @@ The`./lxc/` folder is still under constant development, and does not have the sa
 
 
 ## Kernel vs stock OpenWrt (`kernel-config`, `diffconfig`)
-
-Normally modules, now built in:
-
-| Option | Package (still exists, without it) | Why |
-|---|---|---|
-| `BLK_DEV_DM` (dm-mod) | `kmod-dm` | verified root at boot, no initramfs |
-| `DAX` | `kmod-dax` | device-mapper can only be built in if DAX is |
-| `CRYPTO_SHA256` | `kmod-crypto-sha256` | verity's hash, needed before any module loads |
-| `CRYPTO_SHA512`, `CRYPTO_RSA`, ASN1, MPILIB, OID_REGISTRY | `kmod-crypto-sha512`, `kmod-crypto-rsa`, library kmods | module signature checks |
-
-`kmod-dm` still carries dm-crypt, dm-mirror, dm-log and dm-region-hash.
-
 Not in OpenWrt's kernel, now built in: dm-verity, dm-init, dm-bufio (the
 verified root, from the command line); the lockdown LSM (confidentiality
 mode, from early boot); module signing (system keyring with the build's
