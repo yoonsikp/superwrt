@@ -198,6 +198,7 @@ sudo apt install qemu-user-static binfmt-support
 - ZFS LXC cloning
 - ZFS Encryption / PBKDF
 - ZFS Root?
+- FIDO2 Key support
 
 ## Code Review
 Every line of code outside of `./lxc/` has been thoroughly reviewed, tested, and is to the best of my knowledge secure.
