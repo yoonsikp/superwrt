@@ -6,13 +6,18 @@
 [ "$DEVTYPE" = partition ] && [ -n "$DEVNAME" ] || exit 0
 dir=/dev/disk/by-partuuid
 
-# Links to this partition name go first, on add too: a stale one (a missed
-# remove) would point a disk's old PARTUUID at whatever now has its name
+# add/change: (re)make the link; remove: drop it; anything else (bind, ...):
+# leave it alone. A "change" (e.g. a partition table re-read) must not drop
+# a pool's link: ZFS would then fail to reach its disk and suspend the pool.
+case $ACTION in add|change|remove) ;; *) exit 0 ;; esac
+
+# Links to this partition name go first: a stale one (a missed remove)
+# would point a disk's old PARTUUID at whatever now has its name
 for l in "$dir"/*; do
 	[ -L "$l" ] && [ "$(readlink "$l")" = "../../$DEVNAME" ] && rm -f "$l"
 done
 
-[ "$ACTION" = add ] || exit 0
+[ "$ACTION" = remove ] && exit 0
 uuid=$(blkid -s PARTUUID -o value "/dev/$DEVNAME" 2>/dev/null)
 case $uuid in
 	''|*/*|.*) exit 0 ;;               # none (or not a plain name)
