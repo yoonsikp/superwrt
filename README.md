@@ -15,6 +15,7 @@ packages.txt  - packages for image.sh (on top of the target defaults)
 docs/         - documents for upgrade, security, TODO
 feed/         - local package feed (backport hid-multitouch-custom, openzfs)
 files-boot/   - files added to every image (inittab, verified boot, sysupgrade)
+initramfs/    - the RAM layout's initramfs (/init, mkinitramfs.py)
 files-desktop/ - files for the optional compositor (desktop0, desktops, PulseAudio, backlight)
 firstboot/    - sample first-boot (uci-defaults) scripts
 patches/      - kernel patches (backport disable `kmod-fb`, kernel module signing)
@@ -25,7 +26,7 @@ lxc/          - secure compositor, desktop patches, and container builder
 ```
 sudo apt install build-essential clang flex bison g++ gawk gcc-multilib g++-multilib gettext \
 git libncurses-dev libssl-dev python3-setuptools rsync swig unzip zlib1g-dev file wget zstd \
-gdisk dosfstools mtools f2fs-tools cryptsetup-bin systemd-ukify systemd-boot-efi
+gdisk dosfstools mtools f2fs-tools cryptsetup-bin systemd-ukify systemd-boot-efi erofs-utils
 
 git clone https://github.com/yoonsikp/superwrt/ && cd superwrt
 
@@ -36,11 +37,19 @@ git clone https://github.com/yoonsikp/superwrt/ && cd superwrt
 # rebuild (up to an hour) with: sudo MESA_LLVM=1 lxc/desktop0/build-rootfs.sh ./desktop0-out
 sudo lxc/desktop0/build-rootfs.sh ./desktop0-out
 
-# Create final image with specified packages
+# Create the final images (both layouts, below) with specified packages
 ./image.sh -F ./files-boot -F ./files-desktop -F ./desktop0-out -f ./firstboot/ec25.sh ./openwrt
 ```
 
 ## Disk Layout
+
+`image.sh` makes two images from the same root filesystem (`-L disk|ram|both`, default both):
+
+- `*-uki-efi.img.gz`: p1-p3, the root filesystem on disk (below).
+- `*-uki-ram-efi.img.gz`: p1-p2, the root filesystem in RAM, the overlay on ZFS
+  ("RAM layout", below): the boot disk can be pulled without taking the root with it.
+
+Both are the same total size (64 MiB + `-r` + `-d`, 384 MiB with the defaults).
 
 ```
 disk (GPT)
@@ -81,6 +90,39 @@ disk (GPT)
   for the overlay. The UKI finds its rootfs by GUID; preinit, extroot and sysupgrade use
   partitions p1 & p3 from the same disk as `/dev/dm-0` (p2) for any operations.
   sysupgrade changes to the new build's GUIDs on p1-p3 when writing them
+
+### RAM layout
+
+```
+disk (GPT)
+├── p1  kernel   /boot/ (-r + 64 MiB): ESP (FAT32), \EFI\BOOT\BOOTX64.EFI = UKI:
+│                kernel + command line (verity root hash, this p1's GUID) + initramfs:
+│                /init and /rootfs.img = the erofs + hash tree, as in p2 above
+└── p2  data     ZFS pool sw-<p2 GUID's first 8 hex digits>, created at first boot:
+                 <pool>/overlay at /overlay/, <pool>/overlay.prev (the previous build's)
+
+/ = overlayfs:   /rom/ (the erofs, in RAM) + /overlay/ (ZFS)
+```
+
+- **Root in RAM, still verified**: the initramfs is part of the signed UKI. Its `/init`
+  (`initramfs/init`) attaches `/rootfs.img` to a read-only loop device, sets up the same
+  dm-verity as the p1-p3 layout over it (root hash from the command line) and starts
+  OpenWrt from it: `/rom` can't be changed, not even by root. RAM: the erofs stays
+  compressed in memory (the erofs' size, at most `-r`); what's read of it is cached
+  and can be dropped.
+  After boot nothing reads the boot disk except the overlay.
+- **Overlay on ZFS** (`files-boot/lib/preinit/80_mount_root`): preinit imports the pool on
+  p2 through `/dev/disk/by-partuuid` with `failmode=wait`, so a pulled boot disk only
+  pauses writes to the overlay; plugged back in, `zfs-resume` carries on (README of
+  `feed/kernel/openzfs`, "Pulled disks"). The pool must hold at least ZFS's reserve
+  (min(half the pool, 128 MiB)): `-d 128` leaves about 55 MiB for the overlay. The first
+  boot creates the pool; if it can't import its pool, the overlay is in RAM (tmpfs) until
+  the next boot, and `logread -e 'zfs overlay'` says why.
+- **Upgrades** write p1 only: p2, the pool, is kept. The new build starts a fresh
+  overlay as the p1-p3 layout does (the settings backup comes back), and keeps the
+  previous one as `<pool>/overlay.prev` until the next upgrade (`docs/UPGRADE.md`).
+- **Host tools**: `python3` (`initramfs/mkinitramfs.py`) and `fsck.erofs` (erofs-utils):
+  `/init`'s programs (busybox, losetup, dmsetup) come from the image itself.
 
 ## Build OpenWrt
 
@@ -144,7 +186,7 @@ lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,crea
 ./image.sh -n lab -f firstboot/example.sh ~/openwrt
 ./image.sh -k ~/sb-keys -F files-boot -F ~/desktop0-out ~/openwrt   # with desktop0
 ```
-Output: `*-uki-efi.img.gz` (README "Disk layout"). 
+Output: `*-uki-efi.img.gz` and `*-uki-ram-efi.img.gz` (README "Disk Layout"). 
 
 ```
 Usage: ./image.sh [options] <openwrt-dir>
@@ -159,7 +201,10 @@ Usage: ./image.sh [options] <openwrt-dir>
   -r MB      rootfs partition size in MB (default 192);
   -k DIR     sign the UKI for Secure Boot with DIR/db.key + DIR/db.crt
   -s FILE    boot logo shown by the UKI (uncompressed BMP, e.g. splash.bmp)
-  -d MB      overlay partition size in MB, 64-128 (default 128);
+  -d MB      overlay partition size in MB, 64-128 (default 128): p3, or p2 (ZFS) in the
+             RAM layout
+  -L LAYOUT  disk (p1-p3), ram (p1-p2, root in RAM, ZFS overlay) or both (default);
+             the RAM layout's p1 is -r + 64 MB
   -x         re-extract the ImageBuilder (done automatically when the
              archive is newer than the extracted copy, e.g. after a rebuild)
 

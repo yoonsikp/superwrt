@@ -1,8 +1,8 @@
 # superwrt: replaces OpenWrt's x86 79_move_config for the superwrt disk
-# layout. Same job (pick up the settings backup sysupgrade left on the ESP,
-# then bind the ESP's /boot at /boot), but the ESP is found as the partition
-# before the rootfs under /dev/dm-0, not via root=PARTUUID= (root= is
-# /dev/dm-0 here).
+# layouts. Same job (pick up the settings backup sysupgrade left on the ESP,
+# then bind the ESP's /boot at /boot), but the ESP is p1 of the boot disk
+# (export_bootdevice: the disk under /dev/dm-0, or in the RAM layout the
+# one with sw.esp=), not found via root=PARTUUID= (there's no root=).
 
 move_config() {
 	local partdev
@@ -10,7 +10,7 @@ move_config() {
 	. /lib/upgrade/common.sh
 	. /lib/upgrade/dm-verity-helper.sh
 
-	if export_verity_bootdevice && export_partdevice partdev 1; then
+	if export_bootdevice && export_partdevice partdev 1; then
 		mkdir -p /boot
 		mount -t vfat -o rw,noatime "/dev/$partdev" /boot
 		if [ -f "/boot/$BACKUP_FILE" ]; then
