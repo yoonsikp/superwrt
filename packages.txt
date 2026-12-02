@@ -254,6 +254,7 @@ kmod-md-raid456
 blkid
 lsblk
 parted
+rsync
 
 # Boot: no GRUB. The firmware starts the UKI on the ESP
 # directly (mkdisk.sh); the x86 target's default grub2-bios-setup only
