@@ -99,7 +99,7 @@ disk (GPT), one or two of them
 │                kernel + command line (verity root hash) + initramfs:
 │                /init and /rootfs.img = the erofs + hash tree, as in p2 above
 └── p2  data     ZFS pool overlay-<8 hex digits> (a mirror with two disks), made at first boot:
-                 <pool>/build-<root hash> per build, mounted at /overlay/
+                 <pool>/overlay (encrypted), <pool>/overlay/build-<root hash> per build at /overlay/
 
 / = overlayfs:   /rom/ (the erofs, in RAM) + /overlay/ (ZFS)
 ```
@@ -111,8 +111,11 @@ disk (GPT), one or two of them
 - **Overlay on ZFS** (`files-boot/lib/preinit/80_mount_root`): the pool is imported through
   `/dev/disk/by-partuuid` with `failmode=wait`: a pulled disk pauses writes to the overlay,
   and `zfs-resume` carries on when it's back. ZFS keeps min(half the pool, 128 MiB) in
-  reserve: `-d 128` leaves about 55 MiB. If the pool can't be imported, the overlay is in
-  RAM until the next boot (`dmesg`).
+  reserve: `-d 128` leaves about 55 MiB. If the pool can't be imported, preinit reboots
+  after 30 s (`dmesg`) instead of starting with default settings (no root password).
+- **Encrypted overlay** (AES-256-GCM, a passphrase): asked for at every boot, and set at
+  the first one, on the serial console and on the screen at once: preinit starts desktop0
+  from `/rom` (Ctrl+Alt+0 opens the prompt) and stops it again once the key is in.
 - **Boot disks** are the disks of the pool's ONLINE members, each with its own ESP;
   `add-boot-disk /dev/sdX` (erases it) adds one: the partitions, a copy of the ESP, p2
   attached to the pool (mirror). systemd-stub tells the system which ESP booted

@@ -49,8 +49,8 @@ platform_copy_config() {
 	if [ "$(root_layout)" = ram ]; then
 		mount -t vfat -o ro "/dev/$partdev" /mnt && ds=$(build_dataset /mnt/EFI/BOOT/BOOTX64.EFI); umount /mnt
 		export_partdevice partdev 2 && pool=$(overlay_pool "$partdev") && [ -n "$pool" ] &&
-			{ zfs list "$pool/$ds" >/dev/null 2>&1 || zfs create -o mountpoint=legacy "$pool/$ds"; } &&
-			mount.zfs "$pool/$ds" /mnt && mkdir -p /mnt/upper && cp -af "$UPGRADE_BACKUP" "/mnt/upper/$BACKUP_FILE" ||
+			{ zfs list "$pool/overlay/$ds" >/dev/null 2>&1 || zfs create -o mountpoint=legacy "$pool/overlay/$ds"; } &&
+			mount.zfs "$pool/overlay/$ds" /mnt && mkdir -p /mnt/upper && cp -af "$UPGRADE_BACKUP" "/mnt/upper/$BACKUP_FILE" ||
 			v "Can't put the settings backup into the new build's dataset"
 		umount /mnt 2>/dev/null
 		return 0

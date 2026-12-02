@@ -113,8 +113,12 @@ in-RAM image (the image file is deleted after boot; only the loop device holds
 it): a changed block is a read error, and root can't change `/rom`. `/init`
 (`initramfs/init`) has no shell: on an error it prints the reason and init
 exits (kernel panic), as a missing root does in the p1-p3 layout. The overlay
-pool on p2 is as unauthenticated as p3 (Open, below); ZFS checksums catch
-corruption, not changes.
+pool on p2 is encrypted and authenticated (AES-256-GCM, ZFS native
+encryption; dataset names and sizes are not): without the passphrase it can be
+neither read nor changed undetected. The passphrase goes from the keyboard
+through desktop0 (Ctrl+Alt+0, the path of the root login) or the serial
+console straight to `zfs load-key`. If the overlay can't be mounted, preinit
+reboots instead of starting with default settings.
 
 ### Admin access
 

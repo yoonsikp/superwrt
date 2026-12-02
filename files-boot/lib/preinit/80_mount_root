@@ -34,10 +34,11 @@ compose_rootfs_mount_options() {
 	echo $mount_options
 }
 
-# RAM layout (README "RAM layout"): the overlay is this build's dataset on the ZFS pool on the
-# boot disks' p2 (a mirror with two disks). An empty p2 gets a new pool, a new build a new dataset
+# RAM layout (README "RAM layout"): the overlay is this build's dataset under <pool>/overlay
+# (encrypted) on the ZFS pool on the boot disks' p2. An empty p2 gets a new pool, a new build a
+# new dataset. The passphrase is typed on the serial console or in desktop0 (Ctrl+Alt+0)
 zfs_overlay() {
-	local p p2 link pool ds
+	local p p2 link pool b
 	. /lib/upgrade/common.sh; . /lib/upgrade/dm-verity-helper.sh
 	modprobe efivarfs && mount -t efivarfs efivarfs /sys/firmware/efi/efivars &&
 		modprobe zfs && mknod /dev/zfs c $(tr : ' ' < /sys/class/misc/zfs/dev) || return 1
@@ -45,7 +46,7 @@ zfs_overlay() {
 		p=${p%/partition}; ACTION=add DEVTYPE=partition DEVNAME=${p##*/} sh /etc/hotplug.d/block/20-by-partuuid
 	done
 	export_verity_bootdevice && export_partdevice p2 2 || return 1
-	link=/dev/disk/by-partuuid/$(blkid -s PARTUUID -o value "/dev/$p2") ds=$(build_dataset /proc/cmdline)
+	link=/dev/disk/by-partuuid/$(blkid -s PARTUUID -o value "/dev/$p2")
 	pool=$(zpool import -d "$link" | sed -n 's/^ *pool: //p')
 	if [ -n "$pool" ]; then
 		zpool import -N -f -o cachefile=none -d /dev/disk/by-partuuid "$pool" || return 1
@@ -55,13 +56,44 @@ zfs_overlay() {
 		zpool create -f -o ashift=12 -o failmode=wait -o cachefile=none \
 			-O compression=lz4 -O atime=off -O canmount=off "$pool" "$link" || return 1
 	fi
-	zfs list "$pool/$ds" >/dev/null 2>&1 || zfs create -o mountpoint=legacy "$pool/$ds" || return 1
-	mount.zfs "$pool/$ds" /overlay && mkdir -p /overlay/upper /overlay/work && fopivot /overlay/upper /overlay/work /rom 1
+	if ! zfs list "$pool/overlay" >/dev/null 2>&1; then
+		ask_key create "$pool/overlay"
+	elif [ "$(zfs get -H -o value keystatus "$pool/overlay")" != available ]; then
+		ask_key load "$pool/overlay"
+	fi
+	b=$pool/overlay/$(build_dataset /proc/cmdline)
+	zfs list "$b" >/dev/null 2>&1 || zfs create -o mountpoint=legacy "$b" || return 1
+	mount.zfs "$b" /overlay && mkdir -p /overlay/upper /overlay/work && fopivot /overlay/upper /overlay/work /rom 1
+}
+
+# ask_key create|load DATASET: overlay-key on the serial console and, through desktop0's login
+# socket (as /etc/init.d/login_sock), on the screen; done when either has given the key
+ask_key() {
+	local d n pids
+	/usr/libexec/overlay-key "$1" "$2" </dev/console >/dev/console 2>&1 & pids=$!
+	kmodloader; sleep 3
+	for d in /sys/class/drm/card* /sys/class/drm/renderD* /sys/class/input/event*; do
+		n=$(sed -n 's/^DEVNAME=//p' "$d/uevent") && [ -n "$n" ] && [ ! -e "/dev/$n" ] &&
+			mkdir -p "/dev/${n%/*}" && mknod "/dev/$n" c $(tr : ' ' < "$d/dev")
+	done
+	mkdir -p /tmp/run/desktop/login /tmp/run/desktop/1/wayland /tmp/run/desktop/2/wayland \
+		/tmp/run/desktop/3/wayland /tmp/run/desktop/4/wayland /tmp/run/desktop/5/wayland /tmp/run/desktop/6/wayland
+	chmod 700 /tmp/run/desktop; chmod 755 /tmp/run/desktop/login
+	mount --bind / /rom
+	socat "UNIX-LISTEN:/run/desktop/login/login.sock,fork,max-children=1,unlink-early,mode=0600,user=65000" \
+		"EXEC:/usr/libexec/overlay-key $1 $2,pty,setsid,ctty,stderr,sane" & pids="$pids $!"
+	lxc-start -P /rom/usr/share/lxc-system -n desktop0 -s lxc.environment=UDEV_SEAT_ALL=1
+	echo "- overlay passphrase: serial console, or Ctrl+Alt+0 on the screen -" >/dev/console
+	until [ "$(zfs get -H -o value keystatus "$2" 2>/dev/null)" = available ]; do sleep 1; done
+	lxc-stop -P /rom/usr/share/lxc-system -n desktop0 -k
+	kill $pids 2>/dev/null
+	umount /rom
 }
 
 do_mount_root() {
 	if [ "$(. /lib/upgrade/dm-verity-helper.sh; root_layout)" = ram ]; then
-		zfs_overlay >/dev/kmsg 2>&1 || { echo "preinit: no ZFS overlay, settings in RAM until reboot" >/dev/kmsg; ramoverlay; }
+		# no overlay: reboot rather than start with default settings (no root password)
+		zfs_overlay 2>/dev/kmsg || { echo "preinit: no ZFS overlay (dmesg), rebooting in 30 s" >/dev/console; sleep 30; reboot -f; }
 	else
 	mount_root start "$(compose_rootfs_mount_options)"
 	fi

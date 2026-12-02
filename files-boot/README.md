@@ -13,5 +13,6 @@ lib/preinit/79_move_config     restores sysupgrade's settings backup from p1
 lib/preinit/80_mount_root      replaces OpenWrt's: RAM layout, the overlay on the ZFS pool in p2
 lib/upgrade/platform.sh        sysupgrade: writes p1-p3, or (RAM layout) the other boot disk's p1
 lib/upgrade/dm-verity-helper.sh  finds the boot disk (under /dev/dm-0, or the booted ESP), keeps the UEFI boot entries
+usr/libexec/overlay-key        RAM layout: the overlay passphrase prompt (preinit)
 usr/sbin/add-boot-disk         RAM layout: a second boot disk (ZFS mirror, its own ESP)
 ```
