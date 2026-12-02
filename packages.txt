@@ -226,6 +226,10 @@ luci-proto-yggdrasil
 kmod-ipt-checksum
 
 # Disks / filesystems
+# USB disks: usb-storage is built into x86's kernel; UAS (USB 3 SATA
+# adapters) is a module. Without it, usb-storage leaves a UAS adapter on a
+# USB 3 port alone and no disk appears (only "new SuperSpeed USB device")
+kmod-usb-storage-uas
 kmod-fs-ext4
 kmod-fs-exfat
 # The overlay (p3, f2fs) is mounted by extroot
