@@ -106,8 +106,11 @@ cat << 'EOF' > /etc/rc.local
 echo 1 > /sys/class/backlight/intel_backlight/brightness
 echo 0 > /sys/class/graphics/fbcon/cursor_blink
 
-if grep -q enabled /sys/class/drm/card0-HDMI-A-1/enabled; then
-    echo off > /sys/class/drm/card0-eDP-1/status
+# Any card number: with simpledrm (kernel-config) the GPU is often card1
+if grep -qs enabled /sys/class/drm/card*-HDMI-A-1/enabled; then
+    for s in /sys/class/drm/card*-eDP-1/status; do
+        [ -e "$s" ] && echo off > "$s"
+    done
 fi
 
 #chmod 666 /dev/dri/card0

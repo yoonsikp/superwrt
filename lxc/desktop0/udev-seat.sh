@@ -101,9 +101,26 @@ for ev in "$SYS"/class/input/event*; do
 	echo "input  $name -> ${types[*]}"
 done
 
+# simpledrm (the firmware framebuffer, kernel-config) is replaced when the
+# boot GPU's driver loads. If it's still there next to another card (a boot
+# GPU without a driver, e.g. NVIDIA, plus a working iGPU), it goes on a seat
+# of its own: wlroots counts a card without ID_SEAT as seat0 and would render
+# on the boot GPU's simpledrm, in software
+simpledrm() { [ "$(basename "$(readlink -f "$1/device/driver")")" = simple-framebuffer ]; }
+other_gpu=0
+for card in "$SYS"/class/drm/card[0-9]*; do
+	[[ $(basename "$card") =~ ^card[0-9]+$ ]] && [ -e "$card/dev" ] || continue
+	simpledrm "$card" || other_gpu=1
+done
+
 for card in "$SYS"/class/drm/card[0-9]*; do
 	# cardN only; skip connectors like card0-HDMI-A-1
 	[[ $(basename "$card") =~ ^card[0-9]+$ ]] && [ -e "$card/dev" ] || continue
+	if simpledrm "$card" && [ $other_gpu = 1 ]; then
+		entry "c$(cat "$card/dev")" "" ID_SEAT=seat-simpledrm
+		echo "skip   $(basename "$card") (simpledrm, another GPU is there)"
+		continue
+	fi
 	# ID_FOR_SEAT is "drm-" + udev's path tag "<bus>-<device>", e.g.
 	# pci-0000_00_02_0 or platform-fde60000_gpu (non [A-Za-z0-9-] -> _).
 	# Only used for multi-seat; left out if the GPU has no bus (virtual).

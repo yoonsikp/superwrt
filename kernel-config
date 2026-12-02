@@ -18,6 +18,17 @@
 # CONFIG_DRM_FBDEV_EMULATION is not set
 # CONFIG_FB is not set
 
+# The firmware's framebuffer (UEFI GOP) as a DRM device: every machine gets
+# a card0 for desktop0's sway, also one without a GPU driver here (NVIDIA:
+# no nouveau), with software rendering at the firmware's resolution. A real
+# GPU driver (amdgpu, i915, ...) takes over the boot GPU's framebuffer when
+# it loads, so simpledrm goes and the GPU often becomes card1;
+# udev-seat.sh keeps a remaining simpledrm (a boot GPU without a driver
+# next to a working one) out of sway's seat. A pure DRM driver: no fbdev,
+# no console.
+CONFIG_SYSFB_SIMPLEFB=y
+CONFIG_DRM_SIMPLEDRM=y
+
 # Kernel lockdown, confidentiality mode, from early boot: root (including
 # root in a privileged desktop container) can't change the running kernel:
 # no /dev/mem, /dev/kmem, /dev/port, iopl/ioperm, MSR writes, unsigned kexec,
