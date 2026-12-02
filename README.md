@@ -203,14 +203,27 @@ The`./lxc/` folder is still under constant development, and does not have the sa
 
 
 ## Kernel vs stock OpenWrt
-Not in OpenWrt's kernel, now built in: dm-verity, dm-init, dm-bufio (the
-verified root, from the command line); the lockdown LSM (confidentiality
-mode, from early boot); module signing (system keyring with the build's
-key, X.509 and PKCS#7 parsers); KASLR.
+Compared with the official v25.12.6 x86/64 kernel (Linux 6.12). Set in `kernel-config`
+unless marked `diffconfig`.
 
-Normally on, now off: VT, framebuffer, DRM's framebuffer emulation (no
-console on the screen); SysRq, kexec, crash dumps, RT group scheduling
-(`diffconfig`).
+Added, built in:
+- **Verified root**: device-mapper (a module in stock, `kmod-dm`), dm-verity and dm-init
+  (not in OpenWrt at all), with DAX and SHA-256 built in so that device-mapper can be too.
+  dm-crypt, dm-mirror and md RAID stay modules.
+- **EROFS** (the rootfs, `diffconfig`: `TARGET_ROOTFS_EROFS`); stock uses squashfs/ext4.
+- **Lockdown LSM**, confidentiality mode from early boot (stock has `CONFIG_SECURITY` off;
+  `diffconfig`: `KERNEL_SECURITY`). No other LSMs (SELinux, IPE, network hooks).
+- **Module signing**, forced (`MODULE_SIG_FORCE`), SHA-512 with the build's own RSA key;
+  brings in the system keyring and the X.509/PKCS#7 parsers. Modules are signed when
+  packaged (`patches/0002-*`).
+- **KASLR** (`RANDOMIZE_BASE`, `RANDOMIZE_MEMORY`), off in stock.
+- **simpledrm** (`SYSFB_SIMPLEFB`, `DRM_SIMPLEDRM`): a DRM device on the firmware
+  framebuffer for GPUs without a driver.
 
-The rest is stock: efivarfs, FAT/VFAT, md RAID and the watchdogs are
-modules; f2fs, squashfs, overlayfs and ext4 are built in.
+On in stock, now off:
+- **VT, fbdev (`FB`), fbcon, DRM fbdev emulation**: no console on the screen, no `/dev/fb0`
+  (needs `patches/0001-*`, as `kmod-fb` would force them back on).
+- **SysRq, kexec, crash dump, RT group scheduling, kallsyms** (`diffconfig`).
+
+Unchanged from stock: efivarfs, FAT/VFAT, md RAID and the watchdogs are modules;
+ext4, f2fs, squashfs and overlayfs are built in.
