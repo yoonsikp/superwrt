@@ -201,3 +201,28 @@ sudo apt install qemu-user-static binfmt-support
 Every line of code outside of `./lxc/` has been thoroughly reviewed, tested, and is thought to be secure.
 I am still in the process of reviewing `./lxc/` for security, but this full-setup has been tested to work.
 
+
+## Kernel vs stock OpenWrt (`kernel-config`, `diffconfig`)
+
+Normally modules, now built in:
+
+| Option | Package (still exists, without it) | Why |
+|---|---|---|
+| `BLK_DEV_DM` (dm-mod) | `kmod-dm` | verified root at boot, no initramfs |
+| `DAX` | `kmod-dax` | device-mapper can only be built in if DAX is |
+| `CRYPTO_SHA256` | `kmod-crypto-sha256` | verity's hash, needed before any module loads |
+| `CRYPTO_SHA512`, `CRYPTO_RSA`, ASN1, MPILIB, OID_REGISTRY | `kmod-crypto-sha512`, `kmod-crypto-rsa`, library kmods | module signature checks |
+
+`kmod-dm` still carries dm-crypt, dm-mirror, dm-log and dm-region-hash.
+
+Not in OpenWrt's kernel, now built in: dm-verity, dm-init, dm-bufio (the
+verified root, from the command line); the lockdown LSM (confidentiality
+mode, from early boot); module signing (system keyring with the build's
+key, X.509 and PKCS#7 parsers); KASLR.
+
+Normally on, now off: VT, framebuffer, DRM's framebuffer emulation (no
+console on the screen); SysRq, kexec, crash dumps, RT group scheduling
+(`diffconfig`).
+
+The rest is stock: efivarfs, FAT/VFAT, md RAID and the watchdogs are
+modules; f2fs, squashfs, overlayfs and ext4 are built in.
