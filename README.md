@@ -196,6 +196,9 @@ sudo apt install qemu-user-static binfmt-support
 ## TODO
 - Ephemeral ZFS LXC starts
 - ZFS LXC cloning
+- ZFS Encryption / PBKDF
+- ZFS Root?
+- FIDO2 Key support
 
 ## Code Review
 Every line of code outside of `./lxc/` has been thoroughly reviewed, tested, and is to the best of my knowledge secure.
@@ -225,5 +228,3 @@ On in stock, now off:
   (needs `patches/0001-*`, as `kmod-fb` would force them back on).
 - **SysRq, kexec, crash dump, RT group scheduling, kallsyms** (`diffconfig`).
 
-Unchanged from stock: efivarfs, FAT/VFAT, md RAID and the watchdogs are modules;
-ext4, f2fs, squashfs and overlayfs are built in.

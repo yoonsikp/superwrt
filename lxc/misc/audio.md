@@ -1,5 +1,8 @@
 # Audio
 
+## Note:
+Use pavucontrol or pulsemixer.
+
 ## Now: one PulseAudio on the host, shared through desktop0's sec_pulse
 
 One PulseAudio on the host owns the cards. Desktops reach it only through
