@@ -113,12 +113,14 @@ disk (GPT), one or two of them
   and `zfs-resume` carries on when it's back. ZFS keeps min(half the pool, 128 MiB) in
   reserve: `-d 128` leaves about 55 MiB. If the pool can't be imported, preinit reboots
   after 30 s (`dmesg`) instead of starting with default settings (no root password).
-- **Encrypted overlay** (AES-256-GCM, a passphrase): asked for at every boot, and set at
-  the first one, on the serial console and on the screen at once: preinit starts desktop0
-  from `/rom` (Ctrl+Alt+0 opens the prompt) and stops it again once the key is in.
-  `/usr/libexec/overlay-key seal <pool>/overlay` seals it to the TPM (PCR 7: Secure Boot
-  with your keys): later boots unlock by themselves, and ask again if the TPM refuses
-  (another board, Secure Boot changed). Packages: `feed/utils/tpm2-tss`, `tpm2-tools`.
+- **Encrypted overlay** (AES-256-GCM): the first boot waits for a passphrase, on the serial
+  console and on the screen at once (preinit starts desktop0 from `/rom`; Ctrl+Alt+0 opens
+  the prompt). Nothing is stored unless you choose (`/usr/libexec/overlay-key`, in
+  `<pool>/unlock`): an empty passphrase stores a random key there (no protection for a
+  stolen disk, but the overlay can be destroyed for good with that dataset); `seal` seals
+  the key to the TPM (PCR 7: Secure Boot with your keys) instead; `passphrase` sets a new
+  one and removes what's stored. A stored key unlocks by itself; when it doesn't (another
+  board, Secure Boot changed), the boot asks.
 - **Boot disks** are the disks of the pool's ONLINE members, each with its own ESP;
   `add-boot-disk /dev/sdX` (erases it) adds one: the partitions, a copy of the ESP, p2
   attached to the pool (mirror). systemd-stub tells the system which ESP booted

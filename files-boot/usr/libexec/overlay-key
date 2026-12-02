@@ -1,28 +1,43 @@
 #!/bin/sh
-# overlay-key create|load|seal|unseal POOL/overlay (README "RAM layout"):
-#   create, load  ask for the overlay's passphrase until it has its key (preinit: on the serial
-#                 console and in desktop0's Ctrl+Alt+0 terminal at once)
-#   seal          seal the passphrase to the TPM's PCR 7 (Secure Boot state), in POOL/tpm
-#   unseal        print it, if this TPM and PCR 7 still match (preinit, before asking)
-ds=$2 t=/tmp/overlay-tpm
-tpm() { mkdir -p $t && mount.zfs "${ds%%/*}/tpm" $t && tpm2_createprimary -Q -C o -c /tmp/primary.ctx; }
+# overlay-key COMMAND POOL/overlay (README "RAM layout"): the key of the encrypted overlay
+#   create      first boot: asks for a passphrase; empty: a random key, stored in POOL/unlock/key
+#   load        asks for the passphrase until the key is loaded
+#   stored      prints the stored key: POOL/unlock/key, or unsealed from the TPM (tpm_sealed.*)
+#   seal        seals the key to the TPM's PCR 7 (Secure Boot state); removes POOL/unlock/key
+#   passphrase  a new passphrase (zfs change-key); removes what POOL/unlock has
+# Preinit tries stored, then create or load on the serial console and in desktop0 (Ctrl+Alt+0)
+ds=$2 u=/tmp/overlay-unlock
+loaded() { [ "$(zfs get -H -o value keystatus "$ds" 2>/dev/null)" = available ]; }
+ask() { stty -echo; printf '%s: ' "$1" >&2; read -r k; printf '\n%s: ' "Again" >&2; read -r k2; echo >&2; stty echo; [ "$k" = "$k2" ]; }
+unlock() { mkdir -p $u && { zfs list "${ds%%/*}/unlock" >/dev/null 2>&1 || zfs create -o mountpoint=legacy "${ds%%/*}/unlock"; } &&
+	mount.zfs "${ds%%/*}/unlock" $u; }
+tpm() { tpm2_createprimary -Q -C o -c /tmp/primary.ctx; }
 case $1 in
-create|load)
-	until [ "$(zfs get -H -o value keystatus "$ds" 2>/dev/null)" = available ]; do
-		[ "$1" = create ] && echo "New passphrase for the overlay ($ds):" &&
-			zfs create -o encryption=aes-256-gcm -o keyformat=passphrase -o keylocation=prompt -o canmount=off "$ds"
-		[ "$1" = load ] && zfs load-key "$ds"
+create)
+	until loaded || zfs list "$ds" >/dev/null 2>&1; do
+		ask "New passphrase for the overlay (empty: none, a key stored on this disk)" || continue
+		[ -n "$k" ] || k=$(head -c 32 /dev/urandom | hexdump -v -e '/1 "%02x"')
+		if printf %s "$k" | zfs create -o encryption=aes-256-gcm -o keyformat=passphrase -o keylocation=prompt -o canmount=off "$ds"; then
+			[ -n "$k2" ] || { unlock && printf %s "$k" > $u/key; }
+		fi
 	done ;;
+load)
+	until loaded; do zfs load-key "$ds"; done ;;
+stored)
+	unlock && { cat $u/key 2>/dev/null || { tpm && tpm2_load -Q -C /tmp/primary.ctx -u $u/tpm_sealed.pub -r $u/tpm_sealed.priv -c /tmp/key.ctx &&
+		tpm2_unseal -c /tmp/key.ctx -p pcr:sha256:7; }; } ;;
 seal)
-	stty -echo; printf 'Passphrase of %s: ' "$ds"; read -r k; echo; stty echo
-	zfs list "${ds%%/*}/tpm" >/dev/null 2>&1 || zfs create -o mountpoint=legacy "${ds%%/*}/tpm"
-	tpm && tpm2_createpolicy -Q --policy-pcr -l sha256:7 -L /tmp/pcr7.policy &&
-		printf %s "$k" | tpm2_create -Q -C /tmp/primary.ctx -L /tmp/pcr7.policy -i - -u $t/key.pub -r $t/key.priv ;;
-unseal)
-	tpm && tpm2_load -Q -C /tmp/primary.ctx -u $t/key.pub -r $t/key.priv -c /tmp/key.ctx &&
-		tpm2_unseal -c /tmp/key.ctx -p pcr:sha256:7 ;;
+	unlock && { k=$(cat $u/key 2>/dev/null) || ask "Passphrase of $ds"; } && tpm &&
+		tpm2_createpolicy -Q --policy-pcr -l sha256:7 -L /tmp/pcr7.policy &&
+		printf %s "$k" | tpm2_create -Q -C /tmp/primary.ctx -L /tmp/pcr7.policy -i - -u $u/tpm_sealed.pub -r $u/tpm_sealed.priv &&
+		rm -f $u/key ;;
+passphrase)
+	ask "New passphrase for $ds" && [ -n "$k" ] &&
+		printf %s "$k" | zfs change-key -o keyformat=passphrase -o keylocation=prompt "$ds" && unlock && rm -f $u/key $u/tpm_sealed.* ;;
+*)
+	sed -n '2,8s/^# //p' "$0"; exit 1 ;;
 esac
 rc=$?
 rm -f /tmp/primary.ctx /tmp/key.ctx /tmp/pcr7.policy
-grep -q " $t " /proc/mounts && umount $t
+grep -q " $u " /proc/mounts && umount $u
 exit $rc
