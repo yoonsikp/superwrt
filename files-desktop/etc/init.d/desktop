@@ -137,5 +137,5 @@ stop() {
 	wait
 	for n in $SLOTS; do entry_point_down "$n"; done
 	running desktop0 "$SYSPATH" && lxc-stop -P "$SYSPATH" -n desktop0 -t 2
-	/etc/init.d/login_sock stop
+	/etc/init.d/login_sock running && /etc/init.d/login_sock stop   # (stopping a stopped procd service prints "Command failed: Not found")
 }
