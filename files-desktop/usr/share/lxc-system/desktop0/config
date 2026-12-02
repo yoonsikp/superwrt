@@ -9,7 +9,7 @@
 lxc.uts.name = desktop0
 lxc.rootfs.path = dir:/rom/usr/share/lxc-system/desktop0/rootfs
 # Unprivileged: root in desktop0 is host uid/gid 300000 (display 365000,
-# audio 365001, its video group 300027). The read-only rootfs (all root's in
+# audio 365001). The read-only rootfs (all root's in
 # the erofs) is an idmapped mount: inside, its files belong to root as before.
 lxc.idmap = u 0 300000 65536
 lxc.idmap = g 0 300000 65536
@@ -140,9 +140,9 @@ lxc.cgroup2.devices.allow = c 13:* rwm
 # Make the host's GPU and input device files appear inside (optional: the
 # container still starts without them)
 # Their owners are the host's: card* and input event* group 300000
-# (desktop0's root: seatd opens them and hands them to sway), renderD*
-# group 300027 (desktop0's video group: sway renders through it itself),
-# 0660; set by /etc/init.d/desktop and, for later devices, by
+# (desktop0's root: seatd opens them and hands them to sway), 0660;
+# renderD* 0666 (rendering only, no display control: sway and the desktops
+# render through it); set by /etc/init.d/desktop and, for later devices, by
 # /etc/hotplug.d/{drm,input}/50-desktop0. Root in desktop0 isn't their
 # owner, so it can't chmod or chown them.
 lxc.mount.entry = /dev/dri dev/dri none bind,optional,create=dir 0 0
