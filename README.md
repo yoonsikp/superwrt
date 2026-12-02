@@ -113,11 +113,14 @@ disk (GPT), one or two of them
   and `zfs-resume` carries on when it's back. ZFS keeps min(half the pool, 128 MiB) in
   reserve: `-d 128` leaves about 55 MiB. If the pool can't be imported, the overlay is in
   RAM until the next boot (`dmesg`).
-- **Second boot disk**: `add-boot-disk /dev/sdX` (erases it) copies the partitions and the
-  ESP, attaches its p2 to the pool (mirror) and adds a boot entry. Both ESPs hold a UKI;
-  systemd-stub tells the system which one booted (`LoaderDevicePartUUID`).
-- **Upgrades** (`docs/UPGRADE.md`): sysupgrade writes the new UKI to the ESP that didn't
-  boot and tries it once (`BootNext`); the running build stays the default until the new
+- **Boot disks** are the disks of the pool's ONLINE members, each with its own ESP;
+  `add-boot-disk /dev/sdX` (erases it) adds one: the partitions, a copy of the ESP, p2
+  attached to the pool (mirror). systemd-stub tells the system which ESP booted
+  (`LoaderDevicePartUUID`). Boot entries ("openwrt-uki") are remade from the pool at
+  every boot, so a firmware reset only costs a boot from the firmware's default path.
+  A removed disk: `zpool detach` it (and `efibootmgr -B` its entry).
+- **Upgrades** (`docs/UPGRADE.md`): sysupgrade writes the new UKI to another boot disk's
+  ESP and tries it once (`BootNext`); the running build stays the default until the new
   one has booted (`/etc/init.d/bootorder`). A power loss or a failed boot (`panic=10`)
   leaves the previous build and its overlay. With one disk the ESP is written in place.
 - **Host tools**: `readelf` (binutils), `cpio` and `fsck.erofs` (erofs-utils). The UKI is

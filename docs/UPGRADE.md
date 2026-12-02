@@ -28,14 +28,15 @@ everything in `packages.txt`.
   normal mounts skip the `/overlay` entry. Edit mounts for other disks
   there as usual.
 - **RAM layout** (`*-uki-ram-efi.img.gz`, README "RAM layout"):
-  1. stage 2 writes the image's p1 (the UKI) to the ESP that didn't boot (with one disk:
-     the boot disk's), with a new GUID, and makes a boot entry for it, used once
-     (`BootNext`); the running build stays first in `BootOrder`;
+  1. stage 2 writes the image's p1 (the UKI), with a new GUID, to the ESP of another
+     boot disk (an ONLINE disk of the pool, the one last in `BootOrder`: with three or
+     more disks they take turns; with one disk its own ESP), and makes a boot entry for
+     it, used once (`BootNext`); the running build stays first in `BootOrder`;
   2. the settings backup goes into `<pool>/build-<new root hash>/upper/sysupgrade.tgz`
      (ZFS, not the ESP); p2 is not written;
   3. reboot into the new build: preinit mounts its dataset and restores the backup there
-     as usual; `/etc/init.d/bootorder` (end of boot) makes it the default and deletes
-     datasets of builds that are on neither ESP.
+     as usual; `/etc/init.d/bootorder` (end of boot) makes it the default and, with all
+     boot disks there (pool ONLINE), deletes datasets of builds on none of their ESPs.
 
   If the new build doesn't come up (power loss, panic: `panic=10` reboots), the firmware
   starts the previous build, with its own dataset untouched. A hang needs a hardware

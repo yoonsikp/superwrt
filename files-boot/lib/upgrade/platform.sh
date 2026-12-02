@@ -1,5 +1,5 @@
 # superwrt sysupgrade (README "Disk layout"): same layout writes p1-p3 (p4+ kept), else the whole disk (asks first)
-# RAM layout: p1 of the other boot disk (or of this one, with one disk), tried once with BootNext;
+# RAM layout: p1 of another boot disk (or of this one, with one disk), tried once with BootNext;
 # p2 (the overlay pool) is kept, the settings backup goes into the new build's dataset
 # No GRUB (the firmware starts the UKI on p1), no fallback
 
@@ -61,12 +61,13 @@ platform_copy_config() {
 }
 
 platform_do_upgrade() {
-	local n guid part start size partdev parts="1 2 3" other
+	local n guid part start size partdev parts="1 2 3" old
 
 	export_verity_bootdevice || return 1
 	if [ "$(root_layout)" = ram ]; then
-		parts=1 other=$(efi_esps | grep -v -x "$(booted_esp)" | head -n1)
-		n=$(disk_of "$other") && use_disk "$n" || other=$(booted_esp)
+		export_partdevice partdev 2 || return 1
+		parts=1 old=$(booted_esp) n=$(oldest_disk $(pool_disks "$(overlay_pool "$partdev")" | grep -v -x "$BOOTDEV"))
+		[ -z "$n" ] || { old=$(esp_of "$n"); use_disk "$n"; }
 	fi
 	sync
 	load_partitions "$1" || return 1
@@ -98,7 +99,7 @@ platform_do_upgrade() {
 
 	# boot entry for the new p1 GUID (or by hand once booted: README "Boot entry")
 	if [ "$(root_layout)" = ram ]; then
-		efi_try_once "$other" || v "Can't set the boot entry (efibootmgr)"
+		efi_try_once "$old" || v "Can't set the boot entry (efibootmgr)"
 	else
 		efi_ensure_bootentry 1 || v "Can't set the boot entry (efibootmgr)"
 	fi

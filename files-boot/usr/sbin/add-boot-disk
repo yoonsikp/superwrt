@@ -1,6 +1,6 @@
 #!/bin/sh
 # add-boot-disk /dev/DISK: DISK (erased) becomes a second boot disk (README "RAM layout"): the boot
-# disk's partitions with new GUIDs, a copy of its ESP, its p2 as a mirror of the overlay pool, a boot entry
+# disk's partitions with new GUIDs, a copy of its ESP, its p2 as a mirror of the overlay pool, boot entries
 set -e
 . /lib/upgrade/common.sh
 . /lib/upgrade/dm-verity-helper.sh
@@ -18,6 +18,5 @@ dd if="/dev/$esp" of="/dev/$nesp" bs=1M conv=fsync
 ACTION=add DEVTYPE=partition DEVNAME=$np2 sh /etc/hotplug.d/block/20-by-partuuid
 zpool attach "$pool" "/dev/disk/by-partuuid/$(blkid -s PARTUUID -o value "/dev/$p2")" \
 	"/dev/disk/by-partuuid/$(blkid -s PARTUUID -o value "/dev/$np2")"
-efibootmgr -q -c -d "/dev/$new" -p 1 -L openwrt-uki -l '\EFI\BOOT\BOOTX64.EFI'
-efi_current_first
+/etc/init.d/bootorder boot
 zpool status "$pool"

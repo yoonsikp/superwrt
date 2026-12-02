@@ -47,27 +47,45 @@ efi_ensure_bootentry() {
 	[ -z "$order" ] || efibootmgr -q -o "$order"
 }
 
-# RAM layout: the overlay pool (the one with the boot disk's p2), and the build's dataset in it
+# RAM layout: the boot disks are the disks of the overlay pool's ONLINE members (the pool is
+# the one with the boot disk's p2; ZFS keeps its members on the disks, not in the firmware)
 overlay_pool() { local p; for p in $(zpool list -H -o name); do zpool status -P -L "$p" | grep -q "/dev/$1[[:space:]]" && echo "$p"; done; }
+pool_disks() {
+	zpool status -P -L "$1" | awk '$1 ~ /^\/dev\// && $2 == "ONLINE" { print substr($1, 6) }' |
+		while read -r p; do basename "$(readlink -f "/sys/class/block/$p/..")"; done
+}
+esp_of() { sfdisk --part-uuid "/dev/$1" 1 | tr A-F a-f; }
 build_dataset() { echo "build-$(grep -ao 'ramroot\.verity=[0-9]*:[0-9a-f]\{12\}' "$1" | head -n1 | cut -d: -f2)"; }
 
-# ESP GUIDs of the openwrt-uki boot entries (one per boot disk)
-efi_esps() { efibootmgr | sed -n "s/^Boot[0-9A-F]\{4\}\*\{0,1\} openwrt-uki${EFI_TAB}HD(1,GPT,\([^,]*\),.*/\1/p" | tr A-F a-f; }
+# Boot entries "openwrt-uki", one per boot disk, remade from the pool when missing (firmware reset)
 efi_bootnum_of() { efibootmgr | grep -i "openwrt-uki${EFI_TAB}HD(1,GPT,$1," | sed -n 's/^Boot\([0-9A-F]\{4\}\).*/\1/p'; }
+efi_entry() { [ -n "$(efi_bootnum_of "$(esp_of "$1")")" ] || efibootmgr -q -c -d "/dev/$1" -p 1 -L openwrt-uki -l '\EFI\BOOT\BOOTX64.EFI'; }
 
-# efi_current_first: the running entry (BootCurrent) first in BootOrder
-efi_current_first() {
-	local c o
-	c=$(efibootmgr | sed -n 's/^BootCurrent: //p') o=$(efibootmgr | sed -n 's/^BootOrder: //p')
-	case ",$o," in *",$c,"*) [ "${o%%,*}" = "$c" ] || efibootmgr -q -o "$c$(echo ",$o" | sed "s/,$c//")" ;; esac
+# efi_first ESP: its entry first in BootOrder
+efi_first() {
+	local n o
+	n=$(efi_bootnum_of "$1"); [ -n "$n" ] || return 0
+	o=$(efibootmgr | sed -n 's/^BootOrder: //p' | sed "s/^/,/; s/$/,/; s/,$n,/,/; s/^,//; s/,$//")
+	efibootmgr -q -o "$n${o:+,$o}"
 }
 
-# efi_try_once OLD_ESP: replace OLD_ESP's entry by one for p1 of BOOTDEV, boot it once (BootNext);
-# BootOrder keeps the running build first until the new one has booted (/etc/init.d/bootorder)
+# oldest_disk DISK...: the one whose entry is last in BootOrder (or has none): upgrades go there
+oldest_disk() {
+	local d n o pos max=-1 best=
+	o=",$(efibootmgr | sed -n 's/^BootOrder: //p'),"
+	for d in "$@"; do
+		n=$(efi_bootnum_of "$(esp_of "$d")") pos=$o
+		[ -z "$n" ] || pos=${o%%,$n,*}
+		[ ${#pos} -gt $max ] && max=${#pos} best=$d
+	done
+	echo "$best"
+}
+
+# efi_try_once OLD_ESP: OLD_ESP's entry replaced by one for p1 of BOOTDEV, booted once (BootNext);
+# the running build stays first in BootOrder until the new one has booted (/etc/init.d/bootorder)
 efi_try_once() {
 	local old
 	old=$(efi_bootnum_of "$1")
 	[ -z "$old" ] || efibootmgr -q -b "$old" -B || return 1
-	efibootmgr -q -c -d "/dev/$BOOTDEV" -p 1 -L openwrt-uki -l '\EFI\BOOT\BOOTX64.EFI' && efi_current_first &&
-		efibootmgr -q -n "$(efi_bootnum_of "$(sfdisk --part-uuid "/dev/$BOOTDEV" 1 | tr A-F a-f)")"
+	efi_entry "$BOOTDEV" && efi_first "$(booted_esp)" && efibootmgr -q -n "$(efi_bootnum_of "$(esp_of "$BOOTDEV")")"
 }
