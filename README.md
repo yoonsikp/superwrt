@@ -127,9 +127,6 @@ disk (GPT), one or two of them
   (`LoaderDevicePartUUID`). Boot entries ("openwrt-uki") are remade from the pool at
   every boot, so a firmware reset only costs a boot from the firmware's default path.
   A removed disk: `zpool detach` it (and `efibootmgr -B` its entry).
-  Other devices in the pool (`zpool attach` without `add-boot-disk`, or added mirrors) only
-  add redundancy or space; they're never written by sysupgrade. Never `zpool add` a single
-  device: without it the overlay can't be mounted, and the box reboots every 120 s.
 - **Upgrades** (`docs/UPGRADE.md`): sysupgrade writes the new UKI to another boot disk's
   ESP and tries it once (`BootNext`); the running build stays the default until the new
   one has booted (`/etc/init.d/bootorder`). A power loss or a failed boot (`panic=10`)
