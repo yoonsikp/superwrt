@@ -169,6 +169,16 @@ boot menu or editable command line.
 - [ ] **Landlock** in the kernel (`CONFIG_SECURITY_LANDLOCK`, `landlock` in
       `CONFIG_LSM`): lets programs sandbox themselves (pacman's download
       sandbox needs it). A hardening feature; check in `build.sh` too.
+- [ ] **The module signing key stays on the build host**
+      (`certs/signing_key.pem` in the kernel build folder): whoever gets it
+      can sign modules the kernel accepts. Option: ephemeral keys (as Arch,
+      Fedora, Cloudflare): `build.sh` deletes the private key after the
+      build, and before the next one cleans the kernel and the out-of-tree
+      kmods (openzfs, hid-multitouch-custom) and their old `.apk`s, so a new
+      key is made and everything is signed with it. Costs: no adding or
+      rebuilding a kmod later (each change means a new image), and a full
+      kernel and kmod rebuild every time. Or: keep the key encrypted or
+      offline between builds.
 
 ## To check on a box
 
