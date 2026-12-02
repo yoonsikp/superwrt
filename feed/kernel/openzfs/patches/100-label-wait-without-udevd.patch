@@ -1,0 +1,23 @@
+zpool create on a whole disk: wait for the partition's device node, not udev
+
+OpenWrt has no udevd; with libudev-zero, zpool_label_disk_wait() never saw
+the new partition as ready and failed after 30 s. Built with
+-DZFS_NO_UDEV_WAIT (Makefile), it waits for the node as without libudev.
+
+--- a/lib/libzutil/os/linux/zutil_import_os.c
++++ b/lib/libzutil/os/linux/zutil_import_os.c
+@@ -581,7 +581,13 @@
+ int
+ zpool_label_disk_wait(const char *path, int timeout_ms)
+ {
+-#ifdef HAVE_LIBUDEV
++/*
++ * Without udevd (OpenWrt: libudev-zero) libudev never reports a new
++ * partition ready, so "zpool create" on a whole disk gave up after 30 s
++ * ("failed to detect device partitions"). ZFS_NO_UDEV_WAIT: wait for the
++ * device node only, as without libudev; devtmpfs creates it at once.
++ */
++#if defined(HAVE_LIBUDEV) && !defined(ZFS_NO_UDEV_WAIT)
+ 	struct udev *udev;
+ 	struct udev_device *dev = NULL;
+ 	char nodepath[MAXPATHLEN];

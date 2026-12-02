@@ -117,12 +117,16 @@ partition and doesn't detach ZFS mounts. Setting up a disk (erases it;
 `tank` is the pool's name, `/srv/lxc` an example):
 
 ```sh
-sgdisk -Z -n 1:0:0 /dev/sdX                # one partition: its link appears
-ls -l /dev/disk/by-partuuid/               # find it
-zpool create -o ashift=12 -o failmode=wait -O compression=lz4 -O atime=off \
-    -O mountpoint=none tank /dev/disk/by-partuuid/<PARTUUID>
+zpool create -f -o ashift=12 -o failmode=wait -O compression=lz4 -O atime=off \
+    -O mountpoint=none tank /dev/sdX
 zfs create -o mountpoint=/srv/lxc tank/lxc
+zpool export tank && zpool import -d /dev/disk/by-partuuid tank
 ```
+
+ZFS partitions the whole disk itself (part 1 the pool, part 9 reserved;
+`patches/100-label-wait-without-udevd.patch` makes that work without
+udevd). The export and import switch the pool to its `by-partuuid` path
+right away; the init script imports that way at every boot.
 
 While the disk is out, everything touching the pool hangs (`ls /srv/lxc`
 too); if it never comes back, only a reboot ends that. `zpool status tank`

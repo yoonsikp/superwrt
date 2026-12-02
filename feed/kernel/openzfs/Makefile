@@ -11,7 +11,7 @@ include $(INCLUDE_DIR)/kernel.mk
 
 PKG_NAME:=openzfs
 PKG_VERSION:=2.4.4
-PKG_RELEASE:=3
+PKG_RELEASE:=4
 
 PKG_SOURCE:=zfs-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://github.com/openzfs/zfs/releases/download/zfs-$(PKG_VERSION)
@@ -80,6 +80,10 @@ define Package/zfs-zdb/description
  zdb, zhack and zinject for inspecting and repairing pools, zstream for
  inspecting and rewriting send streams, plus libzpool which they all use.
 endef
+
+# No udevd here: zpool create on a whole disk waits for the partition's
+# device node, not for udev (patches/100-label-wait-without-udevd.patch)
+TARGET_CFLAGS += -DZFS_NO_UDEV_WAIT
 
 # --with-config=all: kernel modules and userspace in one configure/build.
 # KERNEL_* are OpenZFS's own variables for cross-building the modules
