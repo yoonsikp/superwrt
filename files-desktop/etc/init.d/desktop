@@ -65,8 +65,8 @@ entry_point_down() {
 # mounts as that user, which can't pass the root-only /run/desktop. Its entry
 # point /run/desktop-lxc/0 (300000, 0700) holds a bind mount of each folder it
 # needs. Device nodes: card* and input event* group 300000 (its root: seatd),
-# renderD* group 300027 (its video group: sway), 0660; later ones by
-# /etc/hotplug.d/{drm,input}/50-desktop0.
+# renderD* 0666 (rendering only: sway and the desktops render through it);
+# later ones by /etc/hotplug.d/{drm,input}/50-desktop0.
 D0=/run/desktop-lxc/0
 desktop0_up() {
 	local n k f
@@ -85,7 +85,7 @@ desktop0_up() {
 		grep -q " $D0/$k " /proc/mounts || mount --bind "$f" "$D0/$k"
 	done
 	for f in /dev/dri/card* /dev/input/event*; do [ -c "$f" ] && chgrp 300000 "$f" && chmod 660 "$f"; done
-	for f in /dev/dri/renderD*; do [ -c "$f" ] && chgrp 300027 "$f" && chmod 660 "$f"; done
+	for f in /dev/dri/renderD*; do [ -c "$f" ] && chmod 666 "$f"; done
 }
 desktop0_down() {
 	local m
