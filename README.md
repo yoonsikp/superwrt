@@ -113,7 +113,7 @@ disk (GPT), one or two of them
   and `zfs-resume` carries on when it's back. ZFS keeps min(half the pool, 128 MiB) in
   reserve: `-d 128` leaves about 55 MiB. If the pool can't be imported, preinit reboots
   after 30 s (`dmesg`) instead of starting with default settings (no root password).
-- **Encrypted overlay** (AES-256-GCM): the first boot waits for a passphrase, on the serial
+- **Encrypted overlay** (AES-128-GCM): the first boot waits for a passphrase, on the serial
   console and on the screen at once (preinit starts desktop0 from `/rom`; Ctrl+Alt+0 opens
   the prompt). Nothing is stored unless you choose (`/usr/libexec/overlay-key`, in
   `<pool>/unlock`): an empty passphrase stores a random key there (no protection for a

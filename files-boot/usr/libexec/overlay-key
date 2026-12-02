@@ -17,7 +17,7 @@ create)
 	until loaded || zfs list "$ds" >/dev/null 2>&1; do
 		ask "New passphrase for the overlay (empty: none, a key stored on this disk)" || continue
 		[ -n "$k" ] || k=$(head -c 32 /dev/urandom | hexdump -v -e '/1 "%02x"')
-		if printf %s "$k" | zfs create -o encryption=aes-256-gcm -o keyformat=passphrase -o keylocation=prompt -o canmount=off "$ds"; then
+		if printf %s "$k" | zfs create -o encryption=aes-128-gcm -o keyformat=passphrase -o keylocation=prompt -o canmount=off "$ds"; then
 			[ -n "$k2" ] || { unlock && printf %s "$k" > $u/key; }
 		fi
 	done ;;
