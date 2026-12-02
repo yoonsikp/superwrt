@@ -19,6 +19,7 @@ load_partitions() {
 }
 
 platform_check_image() {
+	local partdev
 	[ "$#" -gt 1 ] && return 1
 
 	[ "$(get_image_dd "$1" bs=1 skip=512 count=8 2>/dev/null)" = "EFI PART" ] || {
@@ -29,7 +30,11 @@ platform_check_image() {
 	load_partitions "$1" || return 1
 	get_partitions "/dev/$BOOTDEV" bootdisk
 
-	[ "$(root_layout)" = ram ] && sed -i '/^1 /!d' /tmp/partmap.image   # RAM layout: p1 only
+	if [ "$(root_layout)" = ram ]; then   # p1 only; the settings backup needs room in the pool
+		sed -i '/^1 /!d' /tmp/partmap.image
+		export_partdevice partdev 2 && [ "$(zfs get -Hp -o value available "$(overlay_pool "$partdev")/overlay")" -ge 8388608 ] ||
+			{ v "Less than 8 MiB free in the overlay pool: nothing written"; return 1; }
+	fi
 	if [ -z "$(grep -F -x -v -f /tmp/partmap.bootdisk /tmp/partmap.image)" ]; then
 		v "Writing the new build's partitions of /dev/$BOOTDEV"
 	elif [ "$(root_layout)" = ram ]; then

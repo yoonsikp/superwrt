@@ -96,7 +96,7 @@ ask_key() {
 do_mount_root() {
 	if [ "$(. /lib/upgrade/dm-verity-helper.sh; root_layout)" = ram ]; then
 		# no overlay: reboot rather than start with default settings (no root password)
-		zfs_overlay 2>/dev/kmsg || { echo "preinit: no ZFS overlay (dmesg), rebooting in 30 s" >/dev/console; sleep 30; reboot -f; }
+		zfs_overlay 2>/dev/kmsg || { echo "preinit: no ZFS overlay (dmesg), rebooting in 120 s" >/dev/console; sleep 120; reboot -f; }
 	else
 	mount_root start "$(compose_rootfs_mount_options)"
 	fi
