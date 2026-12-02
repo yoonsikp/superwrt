@@ -34,25 +34,29 @@ compose_rootfs_mount_options() {
 	echo $mount_options
 }
 
-# RAM layout (README "RAM layout"): the overlay is the dataset overlay-<p2 GUID>/overlay of the
-# ZFS pool on p2 of the boot disk, imported through /dev/disk/by-partuuid with failmode=wait (a
-# pulled disk pauses writes; zfs-resume carries on). An empty p2 (first boot) gets a new pool;
-# a new build (fresh-overlay on the ESP) a fresh overlay. If that fails: tmpfs, and the log says why
+# RAM layout (README "RAM layout"): the overlay is this build's dataset on the ZFS pool on the
+# boot disks' p2 (a mirror with two disks). An empty p2 gets a new pool, a new build a new dataset
 zfs_overlay() {
-	local dev esp uuid ds
+	local p p2 link pool ds
 	. /lib/upgrade/common.sh; . /lib/upgrade/dm-verity-helper.sh
-	export_verity_bootdevice && export_partdevice dev 2 && export_partdevice esp 1 || return 1
-	uuid=$(sfdisk --part-uuid "/dev/$BOOTDEV" 2 | tr A-F a-f) ds=overlay-${uuid%%-*}/overlay
-	modprobe zfs && mknod /dev/zfs c $(tr : ' ' < /sys/class/misc/zfs/dev) &&
-		mkdir -p /dev/disk/by-partuuid && ln -s "../../$dev" "/dev/disk/by-partuuid/$uuid" || return 1
-	zpool import -N -f -o cachefile=none -d "/dev/disk/by-partuuid/$uuid" "${ds%/*}" ||
-		{ [ -z "$(blkid -o value -s TYPE "/dev/$dev")" ] && zpool create -f -o ashift=12 -o failmode=wait \
-		-o cachefile=none -O compression=lz4 -O atime=off -O canmount=off "${ds%/*}" "/dev/disk/by-partuuid/$uuid"; } || return 1
-	mkdir -p /tmp/esp && mount -t vfat "/dev/$esp" /tmp/esp || return 1
-	[ -f /tmp/esp/fresh-overlay ] && { zfs destroy -r "$ds" 2>/dev/null; rm /tmp/esp/fresh-overlay; }
-	umount /tmp/esp
-	{ zfs list "$ds" || zfs create -o mountpoint=legacy "$ds"; } && mount.zfs "$ds" /overlay &&
-		mkdir -p /overlay/upper /overlay/work && fopivot /overlay/upper /overlay/work /rom 1
+	modprobe efivarfs && mount -t efivarfs efivarfs /sys/firmware/efi/efivars &&
+		modprobe zfs && mknod /dev/zfs c $(tr : ' ' < /sys/class/misc/zfs/dev) || return 1
+	for p in /sys/class/block/*/partition; do
+		p=${p%/partition}; ACTION=add DEVTYPE=partition DEVNAME=${p##*/} sh /etc/hotplug.d/block/20-by-partuuid
+	done
+	export_verity_bootdevice && export_partdevice p2 2 || return 1
+	link=/dev/disk/by-partuuid/$(blkid -s PARTUUID -o value "/dev/$p2") ds=$(build_dataset /proc/cmdline)
+	pool=$(zpool import -d "$link" | sed -n 's/^ *pool: //p')
+	if [ -n "$pool" ]; then
+		zpool import -N -f -o cachefile=none -d /dev/disk/by-partuuid "$pool" || return 1
+	else
+		[ -z "$(blkid -s TYPE -o value "/dev/$p2")" ] || return 1
+		pool=overlay-$(echo "${link##*/}" | cut -c1-8)
+		zpool create -f -o ashift=12 -o failmode=wait -o cachefile=none \
+			-O compression=lz4 -O atime=off -O canmount=off "$pool" "$link" || return 1
+	fi
+	zfs list "$pool/$ds" >/dev/null 2>&1 || zfs create -o mountpoint=legacy "$pool/$ds" || return 1
+	mount.zfs "$pool/$ds" /overlay && mkdir -p /overlay/upper /overlay/work && fopivot /overlay/upper /overlay/work /rom 1
 }
 
 do_mount_root() {

@@ -1,0 +1,22 @@
+#!/bin/sh /etc/rc.common
+# RAM layout (README "RAM layout"): the build that booted this far becomes the default, and the
+# overlay pool keeps only the datasets of the builds on the boot disks
+
+START=99
+
+boot() {
+	local esp dev ds keep pool
+	. /lib/upgrade/dm-verity-helper.sh
+	[ "$(root_layout)" = ram ] || return 0
+	efi_current_first
+	keep=$(build_dataset /proc/cmdline) pool=$(sed -n 's|^\([^ ]*\)/build-[^ ]* /overlay zfs .*|\1|p' /proc/mounts)
+	mkdir -p /tmp/esp
+	for esp in $(efi_esps | grep -v -x "$(booted_esp)"); do
+		dev=$(readlink "/dev/disk/by-partuuid/$esp") && mount -t vfat -o ro "/dev/${dev##*/}" /tmp/esp || return 0
+		keep="$keep $(build_dataset /tmp/esp/EFI/BOOT/BOOTX64.EFI)"
+		umount /tmp/esp
+	done
+	for ds in $(zfs list -H -o name -d 1 "$pool" | grep /build-); do
+		case " $keep " in *" ${ds#*/} "*) ;; *) zfs destroy -r "$ds" ;; esac
+	done
+}

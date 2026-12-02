@@ -46,8 +46,8 @@ ROOTHASH=$(sed -n 's/^Root hash:[[:space:]]*//p' "$W/verity.txt") SALT=$(sed -n 
 # p1: the UKI and its command line, signed together (Secure Boot). disk: dm-init sets up
 # the verified root from p2, found by its GUID. ram: the erofs and its hash tree go
 # into the initramfs (/rootfs.img), and its /init sets up the same verified root
-# from RAM (initramfs/init); ramroot.esp= is this build's p1, so preinit finds the boot
-# disk; no root=: the initramfs is then tmpfs (loop direct I/O)
+# from RAM (initramfs/init). No root=: the initramfs is then tmpfs (loop direct I/O).
+# The same UKI boots from any disk's ESP; a copy goes next to the image (OUT.efi)
 if [[ $LAYOUT = disk ]]; then
 	table="vroot,,,ro,0 $((data / 512)) verity 1 PARTUUID=$SW_ROOTFS_GUID PARTUUID=$SW_ROOTFS_GUID 4096 4096 $((data / 4096)) $((data / 4096)) sha256 $ROOTHASH $SALT"
 	CMDLINE="root=/dev/dm-0 rootwait noinitrd console=ttyS0,115200n8 dm-mod.waitfor=PARTUUID=$SW_ROOTFS_GUID dm-mod.create=\"$table\"${EXTRA:+ $EXTRA}"
@@ -77,7 +77,7 @@ else
 	head -c $hashed "$W/p2.img" > "$R/rootfs.img"
 	(cd "$R" && find . | cpio -o -H newc -R 0:0 --quiet) > "$W/initrd.cpio"
 	rm -rf "$R"
-	CMDLINE="console=ttyS0,115200n8 ramroot.esp=${SW_KERNEL_GUID^^} ramroot.verity=$((data / 4096)):$ROOTHASH:$SALT${EXTRA:+ $EXTRA}"
+	CMDLINE="console=ttyS0,115200n8 panic=10 ramroot.verity=$((data / 4096)):$ROOTHASH:$SALT${EXTRA:+ $EXTRA}"
 	INITRD=(--initrd "$W/initrd.cpio")
 fi
 ukify build --linux "$KERNEL" "${INITRD[@]}" --cmdline "$CMDLINE" --stub "$STUB" ${SPLASH:+--splash "$SPLASH"} \
@@ -89,12 +89,7 @@ truncate -s $P1 "$W/p1.img"
 mkfs.fat -F 32 -n kernel "$W/p1.img" >/dev/null 2>&1 || die "mkfs.fat failed"   # lowercase like the GPT names (it warns: DOS only)
 mmd -i "$W/p1.img" ::/EFI ::/EFI/BOOT
 mcopy -i "$W/p1.img" "$W/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
-if [[ $LAYOUT = ram ]]; then
-	# a new build: preinit starts a fresh overlay
-	echo "written by mkdisk.sh: preinit starts a fresh overlay, then deletes this file" > "$W/fresh-overlay"
-	mcopy -i "$W/p1.img" "$W/fresh-overlay" ::/fresh-overlay
-	rm -f "$W/p2.img"
-fi
+[[ $LAYOUT = disk ]] || { cp "$W/BOOTX64.EFI" "${OUT%.img.gz}.efi"; rm -f "$W/p2.img"; }
 
 # disk: p3 the overlay, an empty f2fs. ram: p2 the overlay's ZFS pool, empty
 # (no host tool makes pools: preinit creates it at first boot, 80_mount_root)

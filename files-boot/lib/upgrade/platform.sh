@@ -1,8 +1,9 @@
 # superwrt sysupgrade (README "Disk layout"): same layout writes p1-p3 (p4+ kept), else the whole disk (asks first)
-# RAM layout: p1 only; p2 (the overlay's ZFS pool) keeps its GUID and contents
+# RAM layout: p1 of the other boot disk (or of this one, with one disk), tried once with BootNext;
+# p2 (the overlay pool) is kept, the settings backup goes into the new build's dataset
 # No GRUB (the firmware starts the UKI on p1), no fallback
 
-RAMFS_COPY_BIN='sfdisk efibootmgr'
+RAMFS_COPY_BIN='sfdisk efibootmgr zfs zpool mount.zfs'
 
 . /lib/upgrade/dm-verity-helper.sh
 
@@ -30,6 +31,9 @@ platform_check_image() {
 
 	if [ -z "$(grep -F -x -v -f /tmp/partmap.bootdisk /tmp/partmap.image)" ]; then
 		v "Writing the new build's partitions of /dev/$BOOTDEV"
+	elif [ "$(root_layout)" = ram ]; then
+		v "Partition layout differs: install this image with dd"
+		return 1
 	else
 		v "Partition layout has changed. Full image will be written: the whole disk is replaced (the settings backup still comes back)."
 		ask_bool 0 "Abort" && exit 1
@@ -39,19 +43,31 @@ platform_check_image() {
 }
 
 platform_copy_config() {
-	local partdev
+	local partdev ds pool
 
 	export_partdevice partdev 1 || return 0
+	if [ "$(root_layout)" = ram ]; then
+		mount -t vfat -o ro "/dev/$partdev" /mnt && ds=$(build_dataset /mnt/EFI/BOOT/BOOTX64.EFI); umount /mnt
+		export_partdevice partdev 2 && pool=$(overlay_pool "$partdev") && [ -n "$pool" ] &&
+			{ zfs list "$pool/$ds" >/dev/null 2>&1 || zfs create -o mountpoint=legacy "$pool/$ds"; } &&
+			mount.zfs "$pool/$ds" /mnt && mkdir -p /mnt/upper && cp -af "$UPGRADE_BACKUP" "/mnt/upper/$BACKUP_FILE" ||
+			v "Can't put the settings backup into the new build's dataset"
+		umount /mnt 2>/dev/null
+		return 0
+	fi
 	mount -t vfat -o rw,noatime "/dev/$partdev" /mnt
 	cp -af "$UPGRADE_BACKUP" "/mnt/$BACKUP_FILE"
 	umount /mnt
 }
 
 platform_do_upgrade() {
-	local n guid part start size partdev parts="1 2 3"
+	local n guid part start size partdev parts="1 2 3" other
 
-	[ "$(root_layout)" = ram ] && parts=1
 	export_verity_bootdevice || return 1
+	if [ "$(root_layout)" = ram ]; then
+		parts=1 other=$(efi_esps | grep -v -x "$(booted_esp)" | head -n1)
+		n=$(disk_of "$other") && use_disk "$n" || other=$(booted_esp)
+	fi
 	sync
 	load_partitions "$1" || return 1
 	get_partitions "/dev/$BOOTDEV" bootdisk
@@ -81,6 +97,10 @@ platform_do_upgrade() {
 	sync
 
 	# boot entry for the new p1 GUID (or by hand once booted: README "Boot entry")
-	efi_ensure_bootentry 1 || v "Can't set the boot entry (efibootmgr)"
+	if [ "$(root_layout)" = ram ]; then
+		efi_try_once "$other" || v "Can't set the boot entry (efibootmgr)"
+	else
+		efi_ensure_bootentry 1 || v "Can't set the boot entry (efibootmgr)"
+	fi
 	return 0
 }

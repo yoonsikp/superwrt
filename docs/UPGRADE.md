@@ -27,11 +27,19 @@ everything in `packages.txt`.
   p3 of the boot disk for its UUID (`78_overlay_device`), and
   normal mounts skip the `/overlay` entry. Edit mounts for other disks
   there as usual.
-- **RAM layout** (`*-uki-ram-efi.img.gz`, README "RAM layout"): stage 2 writes
-  only p1 (the UKI, with the root filesystem in it) and its GUID; p2, the ZFS
-  pool, is kept. The image's p1 has `fresh-overlay`: the next boot starts
-  a fresh overlay and deletes it; the settings backup comes back as usual.
-  sysupgrade stays within a layout; to change layouts, `dd` the other image.
+- **RAM layout** (`*-uki-ram-efi.img.gz`, README "RAM layout"):
+  1. stage 2 writes the image's p1 (the UKI) to the ESP that didn't boot (with one disk:
+     the boot disk's), with a new GUID, and makes a boot entry for it, used once
+     (`BootNext`); the running build stays first in `BootOrder`;
+  2. the settings backup goes into `<pool>/build-<new root hash>/upper/sysupgrade.tgz`
+     (ZFS, not the ESP); p2 is not written;
+  3. reboot into the new build: preinit mounts its dataset and restores the backup there
+     as usual; `/etc/init.d/bootorder` (end of boot) makes it the default and deletes
+     datasets of builds that are on neither ESP.
+
+  If the new build doesn't come up (power loss, panic: `panic=10` reboots), the firmware
+  starts the previous build, with its own dataset untouched. A hang needs a hardware
+  watchdog or a power cycle. sysupgrade stays within a layout: to change layouts, `dd`.
 - **Secure Boot**: create a PK, KEK and db key once (e.g. `sbctl`, or
   `openssl` + efitools), enroll them in the box's firmware (setup mode),
   build with `-k` pointing at the db key, then switch Secure Boot on and

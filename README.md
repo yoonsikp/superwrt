@@ -94,35 +94,34 @@ disk (GPT)
 ### RAM layout
 
 ```
-disk (GPT)
+disk (GPT), one or two of them
 ├── p1  kernel   /boot/ (-r + 64 MiB): ESP (FAT32), \EFI\BOOT\BOOTX64.EFI = UKI:
-│                kernel + command line (verity root hash, this p1's GUID) + initramfs:
+│                kernel + command line (verity root hash) + initramfs:
 │                /init and /rootfs.img = the erofs + hash tree, as in p2 above
-└── p2  data     ZFS pool overlay-<p2 GUID's first 8 hex digits>, created at first boot:
-                 <pool>/overlay at /overlay/
+└── p2  data     ZFS pool overlay-<8 hex digits> (a mirror with two disks), made at first boot:
+                 <pool>/build-<root hash> per build, mounted at /overlay/
 
 / = overlayfs:   /rom/ (the erofs, in RAM) + /overlay/ (ZFS)
 ```
 
-- **Root in RAM, still verified**: the initramfs is part of the signed UKI. Its `/init`
+- **Root in RAM, still verified**: the initramfs is part of the signed UKI. `/init`
   (`initramfs/init`) attaches `/rootfs.img` to a read-only loop device, sets up the same
-  dm-verity as the p1-p3 layout over it (root hash from the command line) and starts
-  OpenWrt from it: `/rom` can't be changed, not even by root. RAM: the erofs stays
-  compressed in memory (the erofs' size, at most `-r`); what's read of it is cached
-  and can be dropped.
-  After boot nothing reads the boot disk except the overlay.
-- **Overlay on ZFS** (`files-boot/lib/preinit/80_mount_root`): preinit imports the pool on
-  p2 through `/dev/disk/by-partuuid` with `failmode=wait`, so a pulled boot disk only
-  pauses writes to the overlay; plugged back in, `zfs-resume` carries on (README of
-  `feed/kernel/openzfs`, "Pulled disks"). The pool must hold at least ZFS's reserve
-  (min(half the pool, 128 MiB)): `-d 128` leaves about 55 MiB for the overlay. The first
-  boot creates the pool; if it can't import its pool (or p2 holds something else), the
-  overlay is in RAM (tmpfs) until the next boot, and `dmesg` says why.
-- **Upgrades** write p1 only: p2, the pool, is kept. The new build starts a fresh
-  overlay as the p1-p3 layout does (the settings backup comes back). sysupgrade stays
-  within a layout: to change layouts, install the other image with `dd`.
-- **Host tools**: `readelf` (binutils), `cpio` and `fsck.erofs` (erofs-utils): `/init`'s
-  programs (busybox, losetup, dmsetup) come from the image itself.
+  dm-verity as p2 above and starts OpenWrt from it: `/rom` can't be changed, not even by
+  root. After boot only the overlay is on disk.
+- **Overlay on ZFS** (`files-boot/lib/preinit/80_mount_root`): the pool is imported through
+  `/dev/disk/by-partuuid` with `failmode=wait`: a pulled disk pauses writes to the overlay,
+  and `zfs-resume` carries on when it's back. ZFS keeps min(half the pool, 128 MiB) in
+  reserve: `-d 128` leaves about 55 MiB. If the pool can't be imported, the overlay is in
+  RAM until the next boot (`dmesg`).
+- **Second boot disk**: `add-boot-disk /dev/sdX` (erases it) copies the partitions and the
+  ESP, attaches its p2 to the pool (mirror) and adds a boot entry. Both ESPs hold a UKI;
+  systemd-stub tells the system which one booted (`LoaderDevicePartUUID`).
+- **Upgrades** (`docs/UPGRADE.md`): sysupgrade writes the new UKI to the ESP that didn't
+  boot and tries it once (`BootNext`); the running build stays the default until the new
+  one has booted (`/etc/init.d/bootorder`). A power loss or a failed boot (`panic=10`)
+  leaves the previous build and its overlay. With one disk the ESP is written in place.
+- **Host tools**: `readelf` (binutils), `cpio` and `fsck.erofs` (erofs-utils). The UKI is
+  also saved next to the image (`*-uki-ram-efi.efi`).
 
 ## Build OpenWrt
 

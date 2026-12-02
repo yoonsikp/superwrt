@@ -1,0 +1,23 @@
+#!/bin/sh
+# add-boot-disk /dev/DISK: DISK (erased) becomes a second boot disk (README "RAM layout"): the boot
+# disk's partitions with new GUIDs, a copy of its ESP, its p2 as a mirror of the overlay pool, a boot entry
+set -e
+. /lib/upgrade/common.sh
+. /lib/upgrade/dm-verity-helper.sh
+new=${1#/dev/}
+[ "$(root_layout)" = ram ] && [ -b "/dev/$new" ] && export_verity_bootdevice && [ "$new" != "$BOOTDEV" ] ||
+	{ echo "usage: add-boot-disk /dev/DISK (erases DISK)" >&2; exit 1; }
+export_partdevice esp 1; export_partdevice p2 2
+pool=$(overlay_pool "$p2")
+sfdisk -d "/dev/$BOOTDEV" | grep -v -e '^label-id:' -e '^device:' -e '^last-lba:' |
+	sed 's/, *uuid=[0-9A-Fa-f-]*//' | sfdisk -q --wipe always "/dev/$new"
+use_disk "$new"
+for i in 1 2 3 4 5; do export_partdevice np2 2 && break; sleep 1; done
+export_partdevice nesp 1
+dd if="/dev/$esp" of="/dev/$nesp" bs=1M conv=fsync
+ACTION=add DEVTYPE=partition DEVNAME=$np2 sh /etc/hotplug.d/block/20-by-partuuid
+zpool attach "$pool" "/dev/disk/by-partuuid/$(blkid -s PARTUUID -o value "/dev/$p2")" \
+	"/dev/disk/by-partuuid/$(blkid -s PARTUUID -o value "/dev/$np2")"
+efibootmgr -q -c -d "/dev/$new" -p 1 -L openwrt-uki -l '\EFI\BOOT\BOOTX64.EFI'
+efi_current_first
+zpool status "$pool"

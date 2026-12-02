@@ -16,6 +16,7 @@ move_config() {
 		if [ -f "/boot/$BACKUP_FILE" ]; then
 			cp -f "/boot/$BACKUP_FILE" / && sync && rm -f "/boot/$BACKUP_FILE"   # on disk before the ESP copy goes
 		fi
+		mount -o remount,ro /boot   # only sysupgrade writes the ESP
 		[ -d /boot/boot ] && mount --bind /boot/boot /boot
 	fi
 }
