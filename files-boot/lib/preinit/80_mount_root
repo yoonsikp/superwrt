@@ -41,8 +41,9 @@ compose_rootfs_mount_options() {
 zfs_overlay() {
 	local p p2 link pool b
 	. /lib/upgrade/common.sh; . /lib/upgrade/dm-verity-helper.sh
-	modprobe efivarfs && mount -t efivarfs efivarfs /sys/firmware/efi/efivars &&
-		modprobe zfs && mknod /dev/zfs c $(tr : ' ' < /sys/class/misc/zfs/dev) || return 1
+	modprobe efivarfs; modprobe zfs
+	grep -q " /sys/firmware/efi/efivars " /proc/mounts || mount -t efivarfs efivarfs /sys/firmware/efi/efivars
+	[ -c /dev/zfs ] || mknod /dev/zfs c $(tr : ' ' < /sys/class/misc/zfs/dev) || return 1
 	for p in /sys/class/block/*/partition; do
 		p=${p%/partition}; ACTION=add DEVTYPE=partition DEVNAME=${p##*/} sh /etc/hotplug.d/block/20-by-partuuid
 	done

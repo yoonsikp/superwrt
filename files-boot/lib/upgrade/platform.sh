@@ -29,6 +29,7 @@ platform_check_image() {
 	load_partitions "$1" || return 1
 	get_partitions "/dev/$BOOTDEV" bootdisk
 
+	[ "$(root_layout)" = ram ] && sed -i '/^1 /!d' /tmp/partmap.image   # RAM layout: p1 only
 	if [ -z "$(grep -F -x -v -f /tmp/partmap.bootdisk /tmp/partmap.image)" ]; then
 		v "Writing the new build's partitions of /dev/$BOOTDEV"
 	elif [ "$(root_layout)" = ram ]; then
@@ -73,7 +74,11 @@ platform_do_upgrade() {
 	load_partitions "$1" || return 1
 	get_partitions "/dev/$BOOTDEV" bootdisk
 
-	if [ "$UPGRADE_OPT_SAVE_PARTITIONS" = "1" ] && [ -z "$(grep -F -x -v -f /tmp/partmap.bootdisk /tmp/partmap.image)" ]; then
+	[ "$parts" = 1 ] && sed -i '/^1 /!d' /tmp/partmap.image
+	if [ "$parts" = 1 ] && [ -n "$(grep -F -x -v -f /tmp/partmap.bootdisk /tmp/partmap.image)" ]; then
+		v "p1 of /dev/$BOOTDEV differs from the image's: nothing written"
+		return 1
+	elif [ "$parts" = 1 ] || { [ "$UPGRADE_OPT_SAVE_PARTITIONS" = "1" ] && [ -z "$(grep -F -x -v -f /tmp/partmap.bootdisk /tmp/partmap.image)" ]; }; then
 		# new GUIDs for p1-p3 (the UKI finds its rootfs by GUID); only the GPT changes
 		v "Setting the new build's partition GUIDs"
 		for n in $parts; do
