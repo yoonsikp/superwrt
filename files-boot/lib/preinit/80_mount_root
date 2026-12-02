@@ -1,9 +1,6 @@
 # Copyright (C) 2006 OpenWrt.org
 # Copyright (C) 2010 Vertical Communications
-# superwrt: replaces OpenWrt's 80_mount_root (v25.12.6). The p1-p3 layout is
-# unchanged (mount_root: extroot on p3). The RAM layout (README "Disk Layout")
-# puts the overlay on a dataset of the ZFS pool in p2 of the boot disk
-# instead (zfs_overlay), or on tmpfs when that fails, so the box still starts.
+# superwrt: OpenWrt's (v25.12.6) with zfs_overlay for the RAM layout
 
 missing_lines() {
 	local file1 file2 line
@@ -37,88 +34,32 @@ compose_rootfs_mount_options() {
 	echo $mount_options
 }
 
-# RAM layout: the pool "sw-<p2 GUID's first 8 hex digits>" on p2, imported
-# through /dev/disk/by-partuuid/<p2 GUID> (zfs-resume finds the disk again
-# under another name, README "Pulled disks"); failmode=wait: while the disk
-# is gone, writes to the overlay wait instead of failing. The root itself is
-# in RAM. The overlay is $pool/overlay (upper/ and work/ in it, as extroot
-# has them). A new build (p1 just written: the image's ESP has
-# superwrt-new-build) starts a fresh overlay, as the p1-p3 layout does; the
-# previous one stays as $pool/overlay.prev until the next new build.
-# The image's p2 is empty: the first boot creates the pool; after a new
-# install over an old one (p1 new, a pool of another name on p2) it replaces
-# that pool. Otherwise a p2 with another filesystem, or this pool when it
-# doesn't import, is never overwritten: then the overlay is in RAM (tmpfs),
-# and the log says why.
-# hostid: none yet (/etc/hostid is in the overlay), hence import -f; it's
-# this disk's own pool. Other pools are imported later by /etc/init.d/zfs,
-# with the overlay's /etc/hostid.
+# superwrt RAM layout (README "RAM layout"): the overlay is the dataset sw-<p2 GUID>/overlay of the
+# ZFS pool on p2 of the boot disk, imported through /dev/disk/by-partuuid with failmode=wait (a
+# pulled disk pauses writes; zfs-resume carries on). An empty p2 (first boot) gets a new pool;
+# a new build (superwrt-new-build on the ESP) a fresh overlay. If that fails: tmpfs, and the log says why
 zfs_overlay() {
-	local dev uuid pool ds esp old fresh=0 dir=/dev/disk/by-partuuid
-
-	. /lib/upgrade/common.sh
-	. /lib/upgrade/dm-verity-helper.sh
-	export_bootdevice && export_partdevice dev 2 && export_partdevice esp 1 || {
-		echo "- zfs overlay: boot disk not found (sw.esp=) -"; return 1; }
-	uuid=$(sfdisk --part-uuid "/dev/$BOOTDEV" 2 2>/dev/null | tr A-F a-f)
-	[ -n "$uuid" ] || { echo "- zfs overlay: no GUID on /dev/$dev -"; return 1; }
-	pool=sw-${uuid%%-*} ds=sw-${uuid%%-*}/overlay
-
-	[ -e /dev/zfs ] || modprobe zfs 2>/dev/null
-	[ -c /dev/zfs ] || { [ -f /sys/class/misc/zfs/dev ] &&
-		mknod /dev/zfs c $(tr : ' ' < /sys/class/misc/zfs/dev); } ||
-		{ echo "- zfs overlay: no zfs module -"; return 1; }
-	mkdir -p "$dir" && ln -sfn "../../$dev" "$dir/$uuid"
-
-	mkdir -p /tmp/esp
-	if mount -t vfat -o ro "/dev/$esp" /tmp/esp; then
-		[ -f /tmp/esp/superwrt-new-build ] && fresh=1
-		umount /tmp/esp
-	fi
-
-	if ! zpool import -N -f -o cachefile=none -d "$dir/$uuid" "$pool" 2>/dev/null; then
-		old=$(zpool import -d "$dir/$uuid" 2>/dev/null | sed -n 's/^[[:space:]]*pool: //p' | head -n1)
-		if [ $fresh = 1 ] && [ -n "$old" ] && [ "$old" != "$pool" ]; then
-			# p1 was just written with a new p2 GUID (a whole-disk install or
-			# sysupgrade): a pool of another name here is the previous install's
-			echo "- zfs overlay: /dev/$dev has the previous install's pool $old: replaced -"
-			zpool labelclear -f "$dir/$uuid" 2>/dev/null
-		elif [ -n "$(blkid -o value -s TYPE "/dev/$dev" 2>/dev/null)" ]; then
-			echo "- zfs overlay: /dev/$dev has $(blkid -o value -s TYPE "/dev/$dev")${old:+ ($old)}, but $pool doesn't import -"
-			return 1
-		fi
-		echo "- zfs overlay: creating $pool on /dev/$dev -"
-		zpool create -f -o ashift=12 -o failmode=wait -o cachefile=none \
-			-O compression=lz4 -O atime=off -O mountpoint=none -O canmount=off \
-			"$pool" "$dir/$uuid" || return 1
-	fi
-	if [ $fresh = 1 ] && zfs list -H -o name "$ds" >/dev/null 2>&1; then
-		echo "- zfs overlay: new build, previous overlay kept as $ds.prev -"
-		zfs destroy -r "$ds.prev" 2>/dev/null
-		zfs rename "$ds" "$ds.prev" || return 1
-	fi
-	zfs list -H -o name "$ds" >/dev/null 2>&1 ||
-		zfs create -o mountpoint=legacy -o canmount=on "$ds" || return 1
-	if [ $fresh = 1 ] && mount -t vfat -o rw "/dev/$esp" /tmp/esp; then
-		rm -f /tmp/esp/superwrt-new-build
-		sync
-		umount /tmp/esp
-	fi
-	mount.zfs "$ds" /overlay || return 1
-	mkdir -p /overlay/upper /overlay/work
-	fopivot /overlay/upper /overlay/work /rom 1
+	local dev esp uuid ds
+	. /lib/upgrade/common.sh; . /lib/upgrade/dm-verity-helper.sh
+	export_verity_bootdevice && export_partdevice dev 2 && export_partdevice esp 1 || return 1
+	uuid=$(sfdisk --part-uuid "/dev/$BOOTDEV" 2 | tr A-F a-f) ds=sw-${uuid%%-*}/overlay
+	modprobe zfs && mknod /dev/zfs c $(tr : ' ' < /sys/class/misc/zfs/dev) &&
+		mkdir -p /dev/disk/by-partuuid && ln -s "../../$dev" "/dev/disk/by-partuuid/$uuid" || return 1
+	zpool import -N -f -o cachefile=none -d "/dev/disk/by-partuuid/$uuid" "${ds%/*}" ||
+		{ [ -z "$(blkid -o value -s TYPE "/dev/$dev")" ] && zpool create -f -o ashift=12 -o failmode=wait \
+		-o cachefile=none -O compression=lz4 -O atime=off -O canmount=off "${ds%/*}" "/dev/disk/by-partuuid/$uuid"; } || return 1
+	mkdir -p /tmp/esp && mount -t vfat "/dev/$esp" /tmp/esp || return 1
+	[ -f /tmp/esp/superwrt-new-build ] && { zfs destroy -r "$ds" 2>/dev/null; rm /tmp/esp/superwrt-new-build; }
+	umount /tmp/esp
+	{ zfs list "$ds" || zfs create -o mountpoint=legacy "$ds"; } && mount.zfs "$ds" /overlay &&
+		mkdir -p /overlay/upper /overlay/work && fopivot /overlay/upper /overlay/work /rom 1
 }
 
 do_mount_root() {
 	if [ "$(. /lib/upgrade/dm-verity-helper.sh; sw_layout)" = ram ]; then
-		zfs_overlay || {
-			echo "- zfs overlay failed: settings are in RAM until the next boot -"
-			echo "superwrt: no ZFS overlay, using tmpfs (logread -e 'zfs overlay')" > /dev/kmsg
-			grep -q " /overlay zfs " /proc/mounts && umount /overlay
-			ramoverlay
-		}
+		zfs_overlay >/dev/kmsg 2>&1 || { echo "superwrt: no ZFS overlay, settings in RAM until reboot" >/dev/kmsg; ramoverlay; }
 	else
-		mount_root start "$(compose_rootfs_mount_options)"
+	mount_root start "$(compose_rootfs_mount_options)"
 	fi
 	boot_run_hook preinit_mount_root
 	[ -f /sysupgrade.tgz -o -f /tmp/sysupgrade.tar ] && {

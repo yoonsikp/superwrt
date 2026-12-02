@@ -15,7 +15,7 @@ packages.txt  - packages for image.sh (on top of the target defaults)
 docs/         - documents for upgrade, security, TODO
 feed/         - local package feed (backport hid-multitouch-custom, openzfs)
 files-boot/   - files added to every image (inittab, verified boot, sysupgrade)
-initramfs/    - the RAM layout's initramfs (/init, mkinitramfs.py)
+initramfs/    - the RAM layout's /init
 files-desktop/ - files for the optional compositor (desktop0, desktops, PulseAudio, backlight)
 firstboot/    - sample first-boot (uci-defaults) scripts
 patches/      - kernel patches (backport disable `kmod-fb`, kernel module signing)
@@ -26,7 +26,7 @@ lxc/          - secure compositor, desktop patches, and container builder
 ```
 sudo apt install build-essential clang flex bison g++ gawk gcc-multilib g++-multilib gettext \
 git libncurses-dev libssl-dev python3-setuptools rsync swig unzip zlib1g-dev file wget zstd \
-gdisk dosfstools mtools f2fs-tools cryptsetup-bin systemd-ukify systemd-boot-efi erofs-utils
+gdisk dosfstools mtools f2fs-tools cryptsetup-bin systemd-ukify systemd-boot-efi erofs-utils cpio
 
 git clone https://github.com/yoonsikp/superwrt/ && cd superwrt
 
@@ -99,7 +99,7 @@ disk (GPT)
 │                kernel + command line (verity root hash, this p1's GUID) + initramfs:
 │                /init and /rootfs.img = the erofs + hash tree, as in p2 above
 └── p2  data     ZFS pool sw-<p2 GUID's first 8 hex digits>, created at first boot:
-                 <pool>/overlay at /overlay/, <pool>/overlay.prev (the previous build's)
+                 <pool>/overlay at /overlay/
 
 / = overlayfs:   /rom/ (the erofs, in RAM) + /overlay/ (ZFS)
 ```
@@ -116,13 +116,13 @@ disk (GPT)
   pauses writes to the overlay; plugged back in, `zfs-resume` carries on (README of
   `feed/kernel/openzfs`, "Pulled disks"). The pool must hold at least ZFS's reserve
   (min(half the pool, 128 MiB)): `-d 128` leaves about 55 MiB for the overlay. The first
-  boot creates the pool; if it can't import its pool, the overlay is in RAM (tmpfs) until
-  the next boot, and `logread -e 'zfs overlay'` says why.
+  boot creates the pool; if it can't import its pool (or p2 holds something else), the
+  overlay is in RAM (tmpfs) until the next boot, and `dmesg` says why.
 - **Upgrades** write p1 only: p2, the pool, is kept. The new build starts a fresh
-  overlay as the p1-p3 layout does (the settings backup comes back), and keeps the
-  previous one as `<pool>/overlay.prev` until the next upgrade (`docs/UPGRADE.md`).
-- **Host tools**: `python3` (`initramfs/mkinitramfs.py`) and `fsck.erofs` (erofs-utils):
-  `/init`'s programs (busybox, losetup, dmsetup) come from the image itself.
+  overlay as the p1-p3 layout does (the settings backup comes back). sysupgrade stays
+  within a layout: to change layouts, install the other image with `dd`.
+- **Host tools**: `readelf` (binutils), `cpio` and `fsck.erofs` (erofs-utils): `/init`'s
+  programs (busybox, losetup, dmsetup) come from the image itself.
 
 ## Build OpenWrt
 

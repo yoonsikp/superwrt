@@ -1,14 +1,12 @@
 # superwrt: extroot mounts p3 of the boot disk (by name, not UUID: a clone's p3 can't be picked)
 # The image's fstab with "option device" for "option uuid", bound over it (the overlay still sees the image's)
-# p1-p3 layout only: the RAM layout's overlay is on ZFS (80_mount_root), and a p3
-# added to its disk must not end up on /overlay
 
 overlay_device() {
 	local partdev
 	. /lib/upgrade/common.sh
 	. /lib/upgrade/dm-verity-helper.sh
-	[ "$(sw_layout)" = disk ] || return 0
-	export_bootdevice && export_partdevice partdev 3 || return 0
+	[ "$(sw_layout)" = disk ] || return 0   # the RAM layout's overlay is on ZFS (80_mount_root)
+	export_verity_bootdevice && export_partdevice partdev 3 || return 0
 	sed "s|^\toption uuid .*|\toption device '/dev/$partdev'|" /etc/config/fstab > /tmp/fstab.overlay
 	mount --bind /tmp/fstab.overlay /etc/config/fstab
 }

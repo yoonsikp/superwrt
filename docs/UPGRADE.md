@@ -27,17 +27,11 @@ everything in `packages.txt`.
   p3 of the boot disk for its UUID (`78_overlay_device`), and
   normal mounts skip the `/overlay` entry. Edit mounts for other disks
   there as usual.
-- **RAM layout** (`*-uki-ram-efi.img.gz`, README "RAM layout"): the same steps,
-  but stage 2 writes only p1 (the UKI, with the root filesystem in it) and sets
-  its new GUID; p2, the ZFS pool, keeps its GUID and contents. The image's p1
-  has `superwrt-new-build`: at the next boot preinit renames the overlay to
-  `<pool>/overlay.prev` (dropping the one before), starts a fresh
-  `<pool>/overlay` and deletes the file; the settings backup comes back as
-  usual. Old files are still in the previous overlay:
-  `mount -t zfs <pool>/overlay.prev /mnt` (pool name: `zpool list`).
-  Between the layouts (either way) or with other sizes, the whole image is
-  written (asks first); the first boot then replaces the old install's pool
-  on p2 with a new one.
+- **RAM layout** (`*-uki-ram-efi.img.gz`, README "RAM layout"): stage 2 writes
+  only p1 (the UKI, with the root filesystem in it) and its GUID; p2, the ZFS
+  pool, is kept. The image's p1 has `superwrt-new-build`: the next boot starts
+  a fresh overlay and deletes it; the settings backup comes back as usual.
+  sysupgrade stays within a layout; to change layouts, `dd` the other image.
 - **Secure Boot**: create a PK, KEK and db key once (e.g. `sbctl`, or
   `openssl` + efitools), enroll them in the box's firmware (setup mode),
   build with `-k` pointing at the db key, then switch Secure Boot on and

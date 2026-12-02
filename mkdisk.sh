@@ -6,7 +6,7 @@
 #   -L ram: p1 the UKI with the erofs + hash tree in its initramfs (-e MiB), p2 the overlay's
 #           ZFS pool (-d MiB, empty: made at first boot); -B: the image's root (programs for /init)
 # Host tools: sgdisk, mkfs.fat + mtools, mkfs.f2fs, veritysetup, ukify + linuxx64.efi.stub (or SW_EFI_STUB), gzip;
-#             -L ram: python3
+#             -L ram: readelf (binutils), cpio
 set -euo pipefail
 PATH=$PATH:/usr/sbin:/sbin   # sgdisk, mkfs.* and veritysetup on Debian; none needs root for image files
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -57,10 +57,27 @@ else
 	n=$((data / 4096)) tree=0
 	while :; do n=$(( (n + 127) / 128 )); tree=$((tree + n)); (( n > 1 )) || break; done
 	hashed=$(( data + tree * 4096 ))
-	head -c $hashed "$W/p2.img" > "$W/rootfs.img"
-	python3 "$HERE/initramfs/mkinitramfs.py" "$IMGROOT" "$HERE/initramfs/init" "$W/rootfs.img" "$W/initrd.cpio"
-	rm -f "$W/rootfs.img"
-	CMDLINE="console=ttyS0,115200n8 sw.esp=$SW_KERNEL_GUID sw.verity=$((data / 4096)):$ROOTHASH:$SALT${EXTRA:+ $EXTRA}"
+	# initramfs: /init, /rootfs.img, and /init's programs with their libraries from the image (-B)
+	R=$W/initramfs; mkdir -p "$R"/{bin,dev,proc,sys,newroot}
+	add() {   # an image file with its interpreter and libraries (ELF), symlinks resolved within the image
+		local f=$1 t l d; while t=$(readlink "$IMGROOT$f"); do [[ $t = /* ]] && f=$t || f=$(realpath -ms "${f%/*}/$t"); done
+		[[ $f = "$1" || -L $R$1 ]] || { mkdir -p "$R${1%/*}"; ln -s "$f" "$R$1"; }
+		[[ -e $R$f ]] && return; mkdir -p "$R${f%/*}"; cp "$IMGROOT$f" "$R$f"
+		for l in $(readelf -dl "$R$f" 2>/dev/null | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p; s/.*interpreter: \(.*\)\]/\1/p'); do
+			[[ $l = /* ]] || for d in /lib /usr/lib -; do [[ $d = - ]] && die "$f: $l isn't in the image"
+				[[ -e $IMGROOT$d/$l || -L $IMGROOT$d/$l ]] && { l=$d/$l; break; }; done
+			add "$l"
+		done
+	}
+	for p in /bin/busybox /usr/sbin/losetup /sbin/losetup /usr/sbin/dmsetup /sbin/dmsetup; do [[ -e $IMGROOT$p || -L $IMGROOT$p ]] && add $p; done
+	[[ -e $R/bin/busybox && -n $(find "$R" -name losetup) && -n $(find "$R" -name dmsetup) ]] ||
+		die "-B $IMGROOT: needs busybox, losetup and dmsetup (the image's packages)"
+	for a in sh mount umount mkdir mknod sleep cat switch_root; do ln -s busybox "$R/bin/$a"; done
+	install -m 755 "$HERE/initramfs/init" "$R/init"
+	head -c $hashed "$W/p2.img" > "$R/rootfs.img"
+	(cd "$R" && find . | cpio -o -H newc -R 0:0 --quiet) > "$W/initrd.cpio"
+	rm -rf "$R"
+	CMDLINE="console=ttyS0,115200n8 sw.esp=${SW_KERNEL_GUID^^} sw.verity=$((data / 4096)):$ROOTHASH:$SALT${EXTRA:+ $EXTRA}"
 	INITRD=(--initrd "$W/initrd.cpio")
 fi
 ukify build --linux "$KERNEL" "${INITRD[@]}" --cmdline "$CMDLINE" --stub "$STUB" ${SPLASH:+--splash "$SPLASH"} \
@@ -73,7 +90,7 @@ mkfs.fat -F 32 -n kernel "$W/p1.img" >/dev/null 2>&1 || die "mkfs.fat failed"   
 mmd -i "$W/p1.img" ::/EFI ::/EFI/BOOT
 mcopy -i "$W/p1.img" "$W/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
 if [[ $LAYOUT = ram ]]; then
-	# a new build: preinit starts a fresh overlay (the previous one stays as overlay.prev)
+	# a new build: preinit starts a fresh overlay
 	echo "written by mkdisk.sh: preinit starts a fresh overlay, then deletes this file" > "$W/new-build"
 	mcopy -i "$W/p1.img" "$W/new-build" ::/superwrt-new-build
 	rm -f "$W/p2.img"
