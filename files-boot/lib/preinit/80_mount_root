@@ -51,7 +51,8 @@ zfs_overlay() {
 	link=/dev/disk/by-partuuid/$(blkid -s PARTUUID -o value "/dev/$p2")
 	pool=$(zpool import -d "$link" | sed -n 's/^ *pool: //p')
 	if [ -n "$pool" ]; then
-		zpool import -N -f -o cachefile=none -d /dev/disk/by-partuuid "$pool" || return 1
+		zpool import -N -f -o cachefile=none -d /dev/disk/by-partuuid "$pool" ||
+			zpool import -N -f -o cachefile=none -d /dev "$pool" || return 1
 	else
 		[ -z "$(blkid -s TYPE -o value "/dev/$p2")" ] || return 1
 		pool=overlay-$(echo "${link##*/}" | cut -c1-8)
