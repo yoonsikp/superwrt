@@ -247,6 +247,9 @@ cryptsetup
 lvm2
 kmod-dm-raid
 mdadm
+# ZFS (feed/kernel/openzfs, its README): pools on extra disks, e.g. for
+# /srv/lxc; pulls in kmod-zfs. Its kmods must come from this build (signed)
+zfs
 kmod-md-raid456
 blkid
 lsblk
