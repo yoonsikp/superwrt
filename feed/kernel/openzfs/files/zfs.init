@@ -60,8 +60,10 @@ mount_one() {
 	mounted "$dataset" "$target" && return 0   # already (restart)
 
 	# mount.zfs wants "zfsutil" for a dataset with its own mountpoint and
-	# refuses it for a legacy one; the target here is ours either way
+	# refuses it for a legacy one, and treats every snapshot (name@snap) as
+	# legacy; the target here is ours either way
 	opts=$options
+	case $dataset in *@*) mp=legacy ;; esac
 	[ "$mp" = legacy ] || opts=zfsutil${options:+,$options}
 	# The target must be exactly this path: a symlink anywhere on the way
 	# (e.g. planted on another, unauthenticated mount) would redirect the
