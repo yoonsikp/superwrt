@@ -195,6 +195,7 @@ sudo apt install qemu-user-static binfmt-support
 
 ## TODO
 - Ephemeral ZFS LXC starts
+- ZFS LXC cloning
 
 ## Code Review
 Every line of code outside of `./lxc/` has been thoroughly reviewed, tested, and is thought to be secure.
