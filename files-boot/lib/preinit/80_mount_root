@@ -36,7 +36,8 @@ compose_rootfs_mount_options() {
 
 # RAM layout (README "RAM layout"): the overlay is this build's dataset under <pool>/overlay
 # (encrypted) on the ZFS pool on the boot disks' p2. An empty p2 gets a new pool, a new build a
-# new dataset. The passphrase is typed on the serial console or in desktop0 (Ctrl+Alt+0)
+# new dataset. The passphrase comes from the TPM if sealed there (overlay-key), else it is typed
+# on the serial console or in desktop0 (Ctrl+Alt+0)
 zfs_overlay() {
 	local p p2 link pool b
 	. /lib/upgrade/common.sh; . /lib/upgrade/dm-verity-helper.sh
@@ -59,7 +60,8 @@ zfs_overlay() {
 	if ! zfs list "$pool/overlay" >/dev/null 2>&1; then
 		ask_key create "$pool/overlay"
 	elif [ "$(zfs get -H -o value keystatus "$pool/overlay")" != available ]; then
-		ask_key load "$pool/overlay"
+		/usr/libexec/overlay-key unseal "$pool/overlay" 2>/dev/null | zfs load-key "$pool/overlay" ||
+			ask_key load "$pool/overlay"
 	fi
 	b=$pool/overlay/$(build_dataset /proc/cmdline)
 	zfs list "$b" >/dev/null 2>&1 || zfs create -o mountpoint=legacy "$b" || return 1

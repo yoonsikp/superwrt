@@ -63,9 +63,9 @@ fi
 
 # 3. Packages: the list without comments, plus what the disk layouts need (README "Disk Layout"):
 #    extroot and f2fs for p3, FAT for p1, sfdisk, efibootmgr and efivarfs for sysupgrade; the
-#    RAM layout's /init: losetup and dmsetup (lvm2), its overlay: zfs, blkid
+#    RAM layout's /init: losetup and dmsetup (lvm2), its overlay: zfs, blkid, tpm2-tools
 PACKAGES="$(sed 's/#.*//' "$PKG_FILE" | xargs) block-mount kmod-fs-f2fs kmod-fs-vfat sfdisk efibootmgr kmod-fs-efivarfs"
-[[ $LAYOUTS = disk ]] || PACKAGES="$PACKAGES losetup lvm2 zfs blkid"
+[[ $LAYOUTS = disk ]] || PACKAGES="$PACKAGES losetup lvm2 zfs blkid tpm2-tools"
 
 # 4. Files: the -F dirs in order, then this build's IDs and fstab, and the first-boot script
 STAGE=$WORK/files/$NAME IDS=$WORK/ids-$NAME.sh

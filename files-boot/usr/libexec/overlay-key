@@ -1,11 +1,28 @@
 #!/bin/sh
-# overlay-key create|load DATASET: asks for the overlay's passphrase until DATASET has its key
-# (preinit, 80_mount_root: on the serial console and in desktop0's Ctrl+Alt+0 terminal at once)
-until [ "$(zfs get -H -o value keystatus "$2" 2>/dev/null)" = available ]; do
-	if [ "$1" = create ]; then
-		echo "New passphrase for the overlay ($2):"
-		zfs create -o encryption=aes-256-gcm -o keyformat=passphrase -o keylocation=prompt -o canmount=off "$2"
-	else
-		zfs load-key "$2"
-	fi
-done
+# overlay-key create|load|seal|unseal POOL/overlay (README "RAM layout"):
+#   create, load  ask for the overlay's passphrase until it has its key (preinit: on the serial
+#                 console and in desktop0's Ctrl+Alt+0 terminal at once)
+#   seal          seal the passphrase to the TPM's PCR 7 (Secure Boot state), in POOL/tpm
+#   unseal        print it, if this TPM and PCR 7 still match (preinit, before asking)
+ds=$2 t=/tmp/overlay-tpm
+tpm() { mkdir -p $t && mount.zfs "${ds%%/*}/tpm" $t && tpm2_createprimary -Q -C o -c /tmp/primary.ctx; }
+case $1 in
+create|load)
+	until [ "$(zfs get -H -o value keystatus "$ds" 2>/dev/null)" = available ]; do
+		[ "$1" = create ] && echo "New passphrase for the overlay ($ds):" &&
+			zfs create -o encryption=aes-256-gcm -o keyformat=passphrase -o keylocation=prompt -o canmount=off "$ds"
+		[ "$1" = load ] && zfs load-key "$ds"
+	done ;;
+seal)
+	stty -echo; printf 'Passphrase of %s: ' "$ds"; read -r k; echo; stty echo
+	zfs list "${ds%%/*}/tpm" >/dev/null 2>&1 || zfs create -o mountpoint=legacy "${ds%%/*}/tpm"
+	tpm && tpm2_createpolicy -Q --policy-pcr -l sha256:7 -L /tmp/pcr7.policy &&
+		printf %s "$k" | tpm2_create -Q -C /tmp/primary.ctx -L /tmp/pcr7.policy -i - -u $t/key.pub -r $t/key.priv ;;
+unseal)
+	tpm && tpm2_load -Q -C /tmp/primary.ctx -u $t/key.pub -r $t/key.priv -c /tmp/key.ctx &&
+		tpm2_unseal -c /tmp/key.ctx -p pcr:sha256:7 ;;
+esac
+rc=$?
+rm -f /tmp/primary.ctx /tmp/key.ctx /tmp/pcr7.policy
+grep -q " $t " /proc/mounts && umount $t
+exit $rc

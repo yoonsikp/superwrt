@@ -116,6 +116,9 @@ disk (GPT), one or two of them
 - **Encrypted overlay** (AES-256-GCM, a passphrase): asked for at every boot, and set at
   the first one, on the serial console and on the screen at once: preinit starts desktop0
   from `/rom` (Ctrl+Alt+0 opens the prompt) and stops it again once the key is in.
+  `/usr/libexec/overlay-key seal <pool>/overlay` seals it to the TPM (PCR 7: Secure Boot
+  with your keys): later boots unlock by themselves, and ask again if the TPM refuses
+  (another board, Secure Boot changed). Packages: `feed/utils/tpm2-tss`, `tpm2-tools`.
 - **Boot disks** are the disks of the pool's ONLINE members, each with its own ESP;
   `add-boot-disk /dev/sdX` (erases it) adds one: the partitions, a copy of the ESP, p2
   attached to the pool (mirror). systemd-stub tells the system which ESP booted
