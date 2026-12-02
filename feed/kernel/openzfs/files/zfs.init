@@ -6,6 +6,9 @@
 
 START=45
 STOP=85
+TAB=$(printf '\t')
+NL='
+'
 
 # mounted DATASET TARGET: is exactly this dataset mounted at exactly this
 # target? /proc/mounts escapes space, tab, newline and backslash as \040,
@@ -22,6 +25,18 @@ mounted() {
 		END { exit !found }' /proc/mounts
 }
 
+# The "config mount" sections of /etc/config/zfs, by target: parents before
+# what's mounted inside them (sort: a path sorts before its extensions); for
+# unmounting the other way round (sort -r)
+add_target() {
+	local t
+	config_get t "$1" target
+	printf '%s\t%s\n' "$t" "$1"
+}
+mounts_by_target() {
+	config_foreach add_target mount | sort $1 | cut -f2
+}
+
 # One "config mount" section of /etc/config/zfs: dataset, target, options
 mount_one() {
 	local cfg=$1 enabled dataset target options mp opts out p
@@ -32,6 +47,7 @@ mount_one() {
 	config_get target "$cfg" target
 	config_get options "$cfg" options
 	case $target in
+		*"$TAB"*|*"$NL"*) logger -t zfs "mount $cfg: target with a tab or newline"; return 0 ;;
 		/?*) ;;
 		*) logger -t zfs "mount $cfg: needs a dataset and an absolute target"; return 0 ;;
 	esac
@@ -102,10 +118,11 @@ start() {
 	zpool import -a -N -o cachefile=none 2>&1 | logger -t zfs
 
 	config_load zfs
-	config_foreach mount_one mount
+	for cfg in $(mounts_by_target); do mount_one "$cfg"; done
 }
 
 stop() {
+	local cfg
 	config_load zfs
-	config_foreach umount_one mount
+	for cfg in $(mounts_by_target -r); do umount_one "$cfg"; done
 }

@@ -11,16 +11,28 @@ dir=/dev/disk/by-partuuid
 # a pool's link: ZFS would then fail to reach its disk and suspend the pool.
 case $ACTION in add|change|remove) ;; *) exit 0 ;; esac
 
-# Links to this partition name go first: a stale one (a missed remove)
-# would point a disk's old PARTUUID at whatever now has its name
-for l in "$dir"/*; do
-	[ -L "$l" ] && [ "$(readlink "$l")" = "../../$DEVNAME" ] && rm -f "$l"
-done
+# add/change: the partition's link is replaced in one step (a new link,
+# renamed over the old one: never missing in between, so a pool reopening
+# its disk right then still finds it). This runs at boot from several places
+# at once (the boot-time hotplug events and /etc/init.d/zfs).
+uuid=
+if [ "$ACTION" != remove ]; then
+	uuid=$(blkid -s PARTUUID -o value "/dev/$DEVNAME" 2>/dev/null)
+	case $uuid in
+		''|*/*|.*) uuid= ;;            # none (or not a plain name)
+	esac
+fi
+if [ -n "$uuid" ] && [ "$(readlink "$dir/$uuid")" != "../../$DEVNAME" ]; then
+	mkdir -p "$dir"
+	tmp=$dir/.$uuid.$$
+	ln -s "../../$DEVNAME" "$tmp" && mv -f "$tmp" "$dir/$uuid" || rm -f "$tmp"
+fi
 
-[ "$ACTION" = remove ] && exit 0
-uuid=$(blkid -s PARTUUID -o value "/dev/$DEVNAME" 2>/dev/null)
-case $uuid in
-	''|*/*|.*) exit 0 ;;               # none (or not a plain name)
-esac
-mkdir -p "$dir"
-ln -sfn "../../$DEVNAME" "$dir/$uuid"
+# Other links to this partition name go: all of them on remove, and on
+# add/change those under another PARTUUID (a missed remove: an old PARTUUID
+# would point at whatever now has this name)
+for l in "$dir"/*; do
+	[ -L "$l" ] && [ "${l##*/}" != "$uuid" ] &&
+		[ "$(readlink "$l")" = "../../$DEVNAME" ] && rm -f "$l"
+done
+exit 0
