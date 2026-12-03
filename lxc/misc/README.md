@@ -9,9 +9,9 @@ Video/Wayland only (audio is separate).
 
 | Key (only `desktop0` handles it) | Shows |
 |---|---|
-| Ctrl+Alt+0 | workspace `SYSTEM`: the host's root login (password) |
+| Ctrl+Alt+0 | workspace `SYSTEM`: the host's root login (password), with a title bar `SYSTEM` all the time |
 | Ctrl+Alt+1 … 6 | `desktop1` … `desktop6`, fullscreen |
-| Ctrl+Alt (alone) | the desktop label: the window's title bar (`[desktopN] …`, `SYSTEM`) over the top of the screen, for 1 s; held: until 1 s after release (shown for 5 s after every switch, and when a desktop's window opens) |
+| Ctrl+Alt (alone) | the desktop label: the window's title bar (`[desktopN] …`) over the top of the screen, for 1 s; held: until 1 s after release (shown for 5 s after every switch, and when a desktop's window opens) |
 
 ```
 OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  /rom/usr/share/lxc-system/desktop0 (read-only)
@@ -755,8 +755,8 @@ state):
 | Built-in config | loads without errors |
 | A desktop's window opens | `[desktop1] …` over it, gone 5 s later; the window fullscreen, 1920×1080 |
 | Ctrl+Alt+2 | on desktop2 with `[desktop2] …` at 0.3 s; gone by 5.5 s; the window stays fullscreen, 1920×1080 |
-| Ctrl+Alt+0, no login open | the login opens on SYSTEM, marked, titled `SYSTEM`, label shown |
-| Ctrl+Alt+0 again, from desktop2 | `SYSTEM` at 0.3 s, gone 5 s later |
+| Ctrl+Alt+0, no login open | the login opens on SYSTEM, marked, with a normal title bar `SYSTEM` (not fullscreen, 1920×1049) |
+| Ctrl+Alt+0 again, from desktop2 | `SYSTEM` at 0.3 s, still there at 5.8 s; Ctrl+Alt changes nothing |
 | Ctrl+Alt tapped (Ctrl then Alt, and Alt then Ctrl) | shown at 0.3 s, gone at 1.3 s |
 | Ctrl+Alt held 2 s | shown all the time held, gone 1.3 s after release |
 | Ctrl alone | no label |
