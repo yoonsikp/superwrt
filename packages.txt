@@ -256,6 +256,14 @@ lsblk
 parted
 rsync
 
+# Memory: compressed swap in RAM (zram: half of RAM, LZO; /etc/init.d/zram
+# status). There's no disk swap: with several desktops and browsers the box
+# ran out of memory (OOM kills, stalls while the kernel dropped program code
+# from the page cache); with zram, idle memory compresses about 2x.
+# kmod-zram comes from this build (signed); zram_comp_algo, zram_size_mb in
+# /etc/config/system
+zram-swap
+
 # Boot: no GRUB. The firmware starts the UKI on the ESP
 # directly (mkdisk.sh); the x86 target's default grub2-bios-setup only
 # served GRUB
