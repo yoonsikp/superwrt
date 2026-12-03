@@ -54,8 +54,16 @@ bindsym --inhibited --passthrough Ctrl+Alt_R [workspace=__focused__] title_overl
 bindsym --inhibited --passthrough Mod1+Control_L [workspace=__focused__] title_overlay 3
 bindsym --inhibited --passthrough Mod1+Control_R [workspace=__focused__] title_overlay 3
 
-# Title bars, the label's too: centred, white on black (90 % opaque)
-font DejaVu Sans Bold 14
+# Title bars, the label's too: centred, white on black (90 % opaque).
+# "pango:" turns on Pango markup in title_format (SYSTEM's red label below).
+# Safe with desktops' titles: sway escapes every window-supplied value
+# (%title, %app_id, %sandbox_app_id, a title without title_format) before
+# markup is parsed. Not escaped: the "H[app_id ...]" titles sway builds for
+# tabbed and stacked containers (container_build_representation), which a
+# desktop could fill with markup through its app id. desktop0 never uses
+# those layouts (desktops can't run sway commands); keep it that way, or
+# turn markup off, before adding a tabbed or stacked layout.
+font pango:DejaVu Sans Bold 14
 title_align center
 client.focused #000000e6 #000000e6 #ffffffff #000000e6 #000000e6
 client.focused_inactive #000000e6 #000000e6 #ffffffff #000000e6 #000000e6
@@ -98,13 +106,14 @@ no_focus [sandbox_engine=".+"]
 assign [app_id="^system-login-shell$"] workspace SYSTEM
 
 # The genuine login window gets a mark (set by sway, clients can't set or
-# fake marks) and a title bar all the time, "SYSTEM" (title_format, set by
-# sway too; above the terminal, no side borders). Ctrl+Alt+0 focuses only
+# fake marks) and a title bar all the time, "SYSTEM" in white on a red box
+# (title_format, set by sway too; above the terminal, no side borders). Only
+# this rule can make a red title: desktops' titles are escaped (see "font"). Ctrl+Alt+0 focuses only
 # that window, never just "whatever is on SYSTEM".
 # Only a window appearing on SYSTEM gets it, and a tagged window can't be
 # there (assign rules always apply to tagged windows, and with the sway
 # patch they can't move or open elsewhere by asking for fullscreen).
-for_window [app_id="^system-login-shell$" workspace="^SYSTEM$"] mark --add system-login-shell, title_format "SYSTEM", border normal 0
+for_window [app_id="^system-login-shell$" workspace="^SYSTEM$"] mark --add system-login-shell, title_format "<span background='#c00000' foreground='#ffffff'> SYSTEM </span>", border normal 0
 
 # In case a tagged window appears on SYSTEM anyway: it never keeps the mark,
 # or the title "SYSTEM" (the rule above runs for it too). (A mark is on one
