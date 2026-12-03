@@ -199,6 +199,7 @@ sudo apt install qemu-user-static binfmt-support
 - ZFS Encryption / PBKDF
 - ZFS Root?
 - FIDO2 Key support
+- tpm2-pkcs11 (SSH key for openwrt in TPM)
 
 ## Code Review
 Every line of code outside of `./lxc/` has been thoroughly reviewed, tested, and is to the best of my knowledge secure.
