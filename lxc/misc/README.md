@@ -11,7 +11,7 @@ Video/Wayland only (audio is separate).
 |---|---|
 | Ctrl+Alt+0 | workspace `SYSTEM`: the host's root login (password) |
 | Ctrl+Alt+1 … 6 | `desktop1` … `desktop6`, fullscreen |
-| Ctrl+Alt (alone) | the desktop label: the current workspace's name at the top centre, for 1 s; held: until 1 s after release (shown for 5 s after every switch, and at start) |
+| Ctrl+Alt (alone) | the desktop label: the window's title bar (`[desktopN] …`, `SYSTEM`) over the top of the screen, for 1 s; held: until 1 s after release (shown for 5 s after every switch, and when a desktop's window opens) |
 
 ```
 OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  /rom/usr/share/lxc-system/desktop0 (read-only)
@@ -33,8 +33,8 @@ OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  /rom/usr/share/lx
 
    Alpine 3.23 (sway ≥ 1.11 is required for the tag rules), sway rebuilt
    from Alpine's source (same archive and checksum) with
-   `sway-sandboxed-placement.patch` and `sway-bind-passthrough.patch`,
-   and swaybar with `swaybar-status-align.patch`: a few minutes on x86_64, much longer
+   `sway-sandboxed-placement.patch`, `sway-bind-passthrough.patch` and
+   `sway-title-overlay.patch`: a few minutes on x86_64, much longer
    under qemu-user (e.g. on an aarch64 build host). Checked
    against the release checksum; ~294 MB, ~88 MB in the squashfs.
    `/etc/desktop0.packages` inside lists every package version.
@@ -73,14 +73,13 @@ does the reverse.
 
 | File | Role |
 |---|---|
-| `lxc/desktop0/build-rootfs.sh` | builds desktop0's root filesystem (rebuilds sway and swaybar with the patches below) |
+| `lxc/desktop0/build-rootfs.sh` | builds desktop0's root filesystem (rebuilds sway with the patches below) |
 | `lxc/desktop0/sway-sandboxed-placement.patch` | sway 1.11: tagged clients can't move their windows (fullscreen on and off only where the window is: the output they name is ignored) or put popups outside their window |
-| `lxc/desktop0/swaybar-status-align.patch` | sway 1.11: bar option `status_align right\|center`; centred, swaybar draws the status line in the middle of the output (for the desktop label) |
 | `lxc/desktop0/sway-bind-passthrough.patch` | sway 1.11: `bindsym --passthrough`: the binding runs and the key still goes to the focused window (for the label's Ctrl+Alt bindings) |
+| `lxc/desktop0/sway-title-overlay.patch` | sway 1.11: `title_overlay <seconds>`: the window's title bar drawn over its top (fullscreen, or no title bar of its own), the window keeps its size; sway's own timer hides it. With `workspace` in the same command list, the switch and the label reach the screen in the same frame (the desktop label) |
 | `lxc/desktop0/rootfs/` | desktop0's own files (copied in by the build) |
 | `…/usr/local/sbin/display-init` | desktop0's PID 1 (under `tini`): `udev-seat.sh`, seatd (`SEATD_VTBOUND=0`), sway as `display`; restarts sway, each time after stopping the old session's processes (everything running as `display`), recreating its runtime folder, and restarting seatd if it died |
-| `…/etc/sway/config` | built-in sway config: keys, slot sockets, tag rules, the desktop label's bar |
-| `…/usr/local/bin/ws-label` | the label bar's `status_command`: the focused workspace's name (built by `jq` from sway's JSON, markup off), shown at start and for 5 s after a switch or rename, and for 1 s on Ctrl+Alt (`nop ws-label` binding events; repeats while held keep it up; a switch's label stays 5 s); one process, `read -t` as the timer |
+| `…/etc/sway/config` | built-in sway config: keys, slot sockets, tag rules, the desktop label (title bars, `title_overlay` in the key bindings) |
 | `…/usr/local/bin/slot-socket` | one `secctx` per slot, restarted if it exits, stops with sway |
 | `…/usr/local/bin/login-shell` | Ctrl+Alt+0: switch to `SYSTEM`, focus the root shell there or start one (app id `system-login-shell`, assigned to `SYSTEM`); one start at a time (`flock`); foot with JetBrains Mono 11 (`monospace` for what it lacks), no middle-click paste; connects to the login 1 s after the window opens (sized by then, for `resize`) |
 | `lxc/desktop0/secctx.c` | creates a tagged socket (see below) |
@@ -553,14 +552,16 @@ fields in `get_tree`; 1.9 and 1.10 don't.
   desktop can sit side by side), and their popups stay
   inside their own window. Found by testing; also still in upstream master
   (2026-11).
-- The desktop label is drawn by swaybar, which is untagged: it is on the
-  overlay layer (above fullscreen windows, transparent to input), and
-  desktops can't use layer-shell, sway's IPC, virtual keyboards or ticks,
-  so they can't draw over it, hide it, trigger it or rename a workspace.
-  Workspace names reach it only as JSON values (`jq`, markup off): quotes,
-  backslashes, `$(…)` or Pango tags in a name are shown as text. While the
-  label is hidden a desktop can draw a look-alike in the same place: what
-  is on screen right after a switch or Ctrl+Alt is the real one.
+- The desktop label is the window's title bar, drawn by sway itself over
+  the fullscreen desktop (`title_overlay`, `sway-title-overlay.patch`):
+  desktops can't draw over it, hide it or trigger it (no sway IPC). Its
+  text is set by sway: a desktop's starts with `[desktopN]` from its
+  socket's tag (only the rest is the window's own title), and only the real
+  login window (the one with the mark) is titled `SYSTEM`. The switch and
+  the label are one transaction, so no frame shows one workspace with
+  another's label. While the label is hidden a desktop can draw a
+  look-alike in the same place: what is on screen right after a switch or
+  Ctrl+Alt is the real one.
 - **Ctrl+Alt alone:** its four bindings fire on press and use
   `--passthrough` (`sway-bind-passthrough.patch`): the label shows at once
   and the desktop still gets both keys. Without it sway would keep the
@@ -740,36 +741,47 @@ root = host 200000) and desktop3 privileged, side by side:
 Not tested: the cgroup device rules in detail, the GPU in a desktop
 (`renderD128` permissions), other distributions as desktops.
 
-Desktop label (`swaybar-status-align.patch`, `sway-bind-passthrough.patch`,
-`ws-label`, the label bar and the Ctrl+Alt bindings), in a chroot on x86_64 (headless sway, pixman; keys
-from a virtual keyboard with the `us` keymap, real keycodes and modifier
-state; `wev` as the focused app):
+Desktop label (`sway-title-overlay.patch`, `sway-bind-passthrough.patch`,
+the built-in config's key bindings and title rules), in a chroot on x86_64
+(headless sway, pixman, 1920×1080; sway built from the 1.11 source with the
+three patches in order, `build-rootfs.sh`'s meson options; desktops are foot
+windows through `slot-socket`'s `secctx` sockets, the login a stand-in bridge;
+keys from a virtual keyboard with the `us` keymap, real keycodes and modifier
+state):
 
 | Test | Result |
 |---|---|
-| `build-rootfs.sh` (`MESA_LLVM=1`) | builds; both patches apply, sway and swaybar without warnings; `jq` installed |
-| Built-in config, from the built rootfs | loads without errors; one bar `label`: overlay, `status_align center`, `ws-label` |
-| Label at start / after Ctrl+Alt+2 | shown, hidden 5 s later |
-| Ctrl+Alt tapped | shown on press, hidden 1 s later; tapped again while shown: 1 s from the last press |
-| Ctrl+Alt held 2 s, and 3 s | shown on press, all the time held, hidden 1 s after release; over 3 s: 67 binding repeats, 0 redraws, no process started by them |
-| Ctrl+Alt while a switch's label shows | stays 5 s (from the Ctrl+Alt), not cut to 1 s |
-| Ctrl+Alt, either side, either order (8 combinations) | label on press in all 8 (`us` layout) |
-| Ctrl+Alt+T, Ctrl alone, Alt alone | no label |
-| Workspace renamed while shown | new name at once |
-| Centring, 1920 and 1280 px outputs at once, short and long names | centre within 0.5 px of the output's |
-| `status_align` unset (right), patched vs Alpine's swaybar | pixel-identical |
-| `status_align middle` | refused: `Expected 'status_align right\|center'` |
-| Workspace names `a"b`, `back\slash`, `$(touch …)`, `` `touch …` ``, `%s%n%x`, Pango tags, JSON fragments, `x (focused)`, non-ASCII | valid JSON, markup off, shown as text; nothing executed |
-| `--release` bindings instead (not used) | every key reaches the app (`wev`: 4/4 for Ctrl+Alt, 6/6 for Ctrl+Alt+T); label on release |
-| Press bindings without `--passthrough` (not used) | label on press; the app gets Ctrl's key events and the Ctrl+Alt modifier state, but not Alt's key events |
-| Press bindings with `--passthrough` (used) | label on press; the app gets every press and release: Ctrl then Alt, Alt then Ctrl, right Ctrl and Alt, Ctrl+Alt+T (Ctrl, Alt, T); Ctrl alone: no label |
-| Ctrl+Alt+2 with `--passthrough` on the label bindings | switches; the app gets Ctrl and Alt, not the 2; sway built without warnings |
+| The three patches, in order | apply; sway builds without warnings |
+| Built-in config | loads without errors |
+| A desktop's window opens | `[desktop1] …` over it, gone 5 s later; the window fullscreen, 1920×1080 |
+| Ctrl+Alt+2 | on desktop2 with `[desktop2] …` at 0.3 s; gone by 5.5 s; the window stays fullscreen, 1920×1080 |
+| Ctrl+Alt+0, no login open | the login opens on SYSTEM, marked, titled `SYSTEM`, label shown |
+| Ctrl+Alt+0 again, from desktop2 | `SYSTEM` at 0.3 s, gone 5 s later |
+| Ctrl+Alt tapped (Ctrl then Alt, and Alt then Ctrl) | shown at 0.3 s, gone at 1.3 s |
+| Ctrl+Alt held 2 s | shown all the time held, gone 1.3 s after release |
+| Ctrl alone | no label |
+| Ctrl+Alt held, 2 then 0 within 30 ms, 10 times | on SYSTEM with `SYSTEM` 10/10 |
+| SYSTEM, then Ctrl+Alt+2 | `[desktop2] …` |
+| `title_overlay` 5, 0.5, 0, 3600 / 3601, -1, `nan`, `inf`, `5x`, `""`, two arguments | accepted / refused with an error; 0 hides it at once |
+| `title_overlay` on an empty workspace | "Only windows can have a title overlay" |
 
-Not tested: clicks through the label (overlay bars take no input,
-`sway-bar(5)`), nested KWin (Ctrl+Alt+T expected to arrive whole now: KWin
-gets every key event), a real keyboard and screen, the whole build with
-the third patch (`sway-bind-passthrough.patch` built and tested on top of
-the other two, from the same source).
+Ctrl+Alt bindings and key passing (`--passthrough`), same setup with `wev`
+as the focused app (the bindings' command then `nop`; it doesn't affect
+which keys pass):
+
+| Test | Result |
+|---|---|
+| `--release` bindings instead (not used) | every key reaches the app (`wev`: 4/4 for Ctrl+Alt, 6/6 for Ctrl+Alt+T); binding on release |
+| Press bindings without `--passthrough` (not used) | binding on press; the app gets Ctrl's key events and the Ctrl+Alt modifier state, but not Alt's key events |
+| Press bindings with `--passthrough` (used) | binding on press; the app gets every press and release: Ctrl then Alt, Alt then Ctrl, right Ctrl and Alt, Ctrl+Alt+T (Ctrl, Alt, T); Ctrl alone: no binding |
+| Ctrl+Alt, either side, either order (8 combinations) | binding on press in all 8 (`us` layout) |
+| Ctrl+Alt+2 with `--passthrough` on the Ctrl+Alt bindings | switches; the app gets Ctrl and Alt, not the 2 |
+
+Not tested: a real keyboard and screen, nested KWin (Ctrl+Alt+T expected
+to arrive whole: KWin gets every key event), direct scanout (the headless
+backend has none; while the label shows, sway draws the frame itself), the
+whole `build-rootfs.sh` with the three patches (the patch chain built on
+its own, from the same source).
 
 ## Open points
 

@@ -30,14 +30,14 @@ EXTRA_CA=${EXTRA_CA:-}
 MESA_LLVM=${MESA_LLVM:-}
 ARCH=x86_64
 # bash: udev-seat.sh is a bash script (Alpine only has busybox sh)
-# jq: the desktop label (ws-label) builds its status line with it
 # font-jetbrains-mono-vf: the Ctrl+Alt+0 login terminal's font (login-shell)
-PACKAGES="sway seatd foot mesa-dri-gallium libinput font-dejavu font-jetbrains-mono-vf socat tini bash jq"
+PACKAGES="sway seatd foot mesa-dri-gallium libinput font-dejavu font-jetbrains-mono-vf socat tini bash"
 BUILD_DEPS="build-base wayland-dev wayland-protocols pkgconf"
-# sway and swaybar are rebuilt with sway-sandboxed-placement.patch,
-# swaybar-status-align.patch and sway-bind-passthrough.patch (see there). Same source and checksum as
-# Alpine's package (aports community/sway, 3.23); the build stops if
-# Alpine's sway is another version (patches not checked).
+# sway is rebuilt with sway-sandboxed-placement.patch,
+# sway-bind-passthrough.patch and sway-title-overlay.patch (see there).
+# Same source and checksum as Alpine's package (aports community/sway,
+# 3.23); the build stops if Alpine's sway is another version (patches not
+# checked).
 SWAY_VERSION=1.11
 SWAY_URL=https://github.com/swaywm/sway/archive/$SWAY_VERSION/sway-$SWAY_VERSION.tar.gz
 SWAY_SHA512=${SWAY_SHA512:-7366b494308b8773e6051a67286e7abe422bb390f58def8df143d6334b949ef4c5df7e8086332053ff57ec65518f5b04f11a2c31bb57a31dd234eda82457aed5}
@@ -136,12 +136,12 @@ run "apk add -q --no-cache --virtual .secctx-build $BUILD_DEPS &&
 # 4b. sway, rebuilt with the patch for sandboxed (tagged) clients: they
 # can't move their windows to other workspaces (fullscreen only where they
 # are) or put popups outside their window (sway-sandboxed-placement.patch);
-# and swaybar, with the bar option status_align center for the desktop
-# label (swaybar-status-align.patch; sway parses the option); and
-# bindsym --passthrough, so the label's Ctrl+Alt bindings don't keep the
-# key from the desktops (sway-bind-passthrough.patch).
-# Installed over Alpine's binaries; build tools removed again.
-log "building sway $SWAY_VERSION with sway-sandboxed-placement.patch, swaybar-status-align.patch and sway-bind-passthrough.patch"
+# bindsym --passthrough, so the desktop label's Ctrl+Alt bindings don't
+# keep the key from the desktops (sway-bind-passthrough.patch); and the
+# title_overlay command, the desktop label itself: the window's title bar
+# over it, in the same frame as the switch (sway-title-overlay.patch).
+# Installed over Alpine's binary; build tools removed again.
+log "building sway $SWAY_VERSION with sway-sandboxed-placement.patch, sway-bind-passthrough.patch and sway-title-overlay.patch"
 installed=$(run "apk info -e sway >/dev/null && apk list -I sway 2>/dev/null" | sed -n 's/^sway-\([0-9.]*\)-r.*/\1/p')
 [ "$installed" = "$SWAY_VERSION" ] ||
 	die "Alpine's sway is '$installed', the patch is for $SWAY_VERSION: check and update it"
@@ -150,23 +150,21 @@ else fetch "$SWAY_URL" "$WORK/sway.tar.gz"; fi
 echo "$SWAY_SHA512  $WORK/sway.tar.gz" | sha512sum -c - >/dev/null || die "checksum mismatch for the sway source"
 mkdir -p "$ROOT/tmp/sway"
 tar -xzf "$WORK/sway.tar.gz" -C "$ROOT/tmp/sway" --strip-components=1
-cp "$HERE/sway-sandboxed-placement.patch" "$HERE/swaybar-status-align.patch" \
-	"$HERE/sway-bind-passthrough.patch" "$ROOT/tmp/sway/"
-# Like Alpine's build: /usr, /etc, sd-bus via basu; only the sway and
-# swaybar binaries are replaced (swaymsg, swaynag stay Alpine's). No file
-# capability (Alpine's cap_sys_nice): real-time comes from
-# lxc.prlimit.rtprio in desktop0's config.
+cp "$HERE/sway-sandboxed-placement.patch" "$HERE/sway-bind-passthrough.patch" \
+	"$HERE/sway-title-overlay.patch" "$ROOT/tmp/sway/"
+# Like Alpine's build: /usr, /etc, sd-bus via basu; only the sway binary is
+# replaced (swaybar, swaynag stay Alpine's). No file capability (Alpine's
+# cap_sys_nice): real-time comes from lxc.prlimit.rtprio in desktop0's config.
 run "apk add -q --no-cache --virtual .sway-build $SWAY_BUILD_DEPS &&
 	cd /tmp/sway && patch -s -p1 < sway-sandboxed-placement.patch &&
-	patch -s -p1 < swaybar-status-align.patch &&
 	patch -s -p1 < sway-bind-passthrough.patch &&
+	patch -s -p1 < sway-title-overlay.patch &&
 	{ meson setup build --prefix=/usr --sysconfdir=/etc -Dbuildtype=release \
-		-Db_lto=false -Dsd-bus-provider=basu -Dswaybar=true -Dswaynag=false \
+		-Db_lto=false -Dsd-bus-provider=basu -Dswaybar=false -Dswaynag=false \
 		-Dman-pages=disabled -Ddefault-wallpaper=false &&
-	  meson compile -C build sway/sway swaybar/swaybar; } >/tmp/sway-build.log 2>&1 ||
+	  meson compile -C build sway/sway; } >/tmp/sway-build.log 2>&1 ||
 	{ tail -30 /tmp/sway-build.log; exit 1; }
 	install -m 755 build/sway/sway /usr/bin/sway &&
-	install -m 755 build/swaybar/swaybar /usr/bin/swaybar &&
 	cd / && apk del -q .sway-build"
 run 'sway --version'
 
@@ -242,7 +240,7 @@ rm -rf "$ROOT/var/cache/apk/"* "$ROOT/root/.ash_history"
 {
 	echo "# desktop0 root filesystem, built $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 	echo "# Alpine $(cat "$ROOT/etc/alpine-release") $ARCH, $(run 'sway --version')"
-	echo "# sway, swaybar rebuilt from $SWAY_VERSION source with sway-sandboxed-placement.patch, swaybar-status-align.patch, sway-bind-passthrough.patch"
+	echo "# sway rebuilt from $SWAY_VERSION source with sway-sandboxed-placement.patch, sway-bind-passthrough.patch, sway-title-overlay.patch"
 	if [ "$MESA_LLVM" = 1 ]; then echo "# Mesa: Alpine's, with LLVM (MESA_LLVM=1)"
 	else echo "# Mesa rebuilt from $MESA_VERSION source without LLVM (radeonsi, iris, crocus, softpipe)"; fi
 	awk '/^P:/ { p = substr($0, 3) } /^V:/ { print p "-" substr($0, 3) }' \

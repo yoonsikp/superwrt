@@ -3,7 +3,7 @@ sway 1.11: bindsym/bindcode --passthrough
 A press binding with --passthrough runs and still sends its key to the
 focused window. For desktop0's Ctrl+Alt label bindings: without it the
 desktops lose the second key (nested KWin gets Ctrl+Alt+T as Ctrl+T).
-Applied after the other two patches. Base: sway 1.11.
+Applied after sway-sandboxed-placement.patch. Base: sway 1.11.
 diff --git a/include/sway/config.h b/include/sway/config.h
 index f835e4f..e5197de 100644
 --- a/include/sway/config.h

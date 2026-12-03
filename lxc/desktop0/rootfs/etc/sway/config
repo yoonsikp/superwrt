@@ -12,55 +12,47 @@ xwayland disable
 default_border none
 default_floating_border none
 focus_on_window_activation urgent
-show_marks yes
+# Marks (the login window's) stay out of the title bars: those are the label
+show_marks no
 
 # Trusted keys: handled only here, desktops can't block them (--inhibited;
 # tagged clients also can't request shortcut inhibition).
 #   Ctrl+Alt+0     host root shell on workspace SYSTEM
 #   Ctrl+Alt+1..6  desktop1..desktop6
-bindsym --inhibited Ctrl+Alt+0 exec /usr/local/bin/login-shell
-bindsym --inhibited Ctrl+Alt+1 workspace desktop1
-bindsym --inhibited Ctrl+Alt+2 workspace desktop2
-bindsym --inhibited Ctrl+Alt+3 workspace desktop3
-bindsym --inhibited Ctrl+Alt+4 workspace desktop4
-bindsym --inhibited Ctrl+Alt+5 workspace desktop5
-bindsym --inhibited Ctrl+Alt+6 workspace desktop6
+# Each switch also shows the desktop label (below) for 5 s, in the same
+# command list: sway applies it in one transaction, so the new workspace and
+# its label reach the screen in the same frame. (Criteria only after a ";";
+# a desktop with no window yet just shows none.)
+bindsym --inhibited Ctrl+Alt+0 workspace SYSTEM; [con_mark="^system-login-shell$"] title_overlay 5; exec /usr/local/bin/login-shell
+bindsym --inhibited Ctrl+Alt+1 workspace desktop1; [sandbox_app_id="^desktop1$"] title_overlay 5
+bindsym --inhibited Ctrl+Alt+2 workspace desktop2; [sandbox_app_id="^desktop2$"] title_overlay 5
+bindsym --inhibited Ctrl+Alt+3 workspace desktop3; [sandbox_app_id="^desktop3$"] title_overlay 5
+bindsym --inhibited Ctrl+Alt+4 workspace desktop4; [sandbox_app_id="^desktop4$"] title_overlay 5
+bindsym --inhibited Ctrl+Alt+5 workspace desktop5; [sandbox_app_id="^desktop5$"] title_overlay 5
+bindsym --inhibited Ctrl+Alt+6 workspace desktop6; [sandbox_app_id="^desktop6$"] title_overlay 5
 
-# Desktop label: the focused workspace's name at the top centre, above the
-# fullscreen desktops, drawn by swaybar (untagged: desktops can't draw over
-# it or hide it). Shown at start, for 5 s after each switch, and for 1 s
-# on Ctrl+Alt alone (kept up while held: the binding repeats, each repeat
-# restarts the time). nop: sway reports the binding on IPC, where ws-label
-# listens; no process is started, even for repeats.
+# Desktop label: the window's own title bar ("[desktopN] title", "SYSTEM"),
+# drawn by sway over the top of the fullscreen desktop (sway-title-overlay.patch:
+# title_overlay; the window keeps its size). Desktops can't draw over it or
+# hide it. Shown when a desktop's window opens, for 5 s after each switch,
+# and for 1 s on Ctrl+Alt alone (kept up while held: the binding repeats,
+# each repeat moves the end; never cuts a switch's 5 s short).
 # --passthrough (sway-bind-passthrough.patch): the key still goes to the
 # desktop. Without it sway would keep the second key of the two (Alt after
 # Ctrl, or Ctrl after Alt), and nested KWin (KDE), which tracks modifiers
 # from key events only, would get Ctrl+Alt+T as Ctrl+T. Not on the switch
 # keys above: their 0..6 stays with sway.
-bindsym --inhibited --passthrough Ctrl+Alt_L nop ws-label
-bindsym --inhibited --passthrough Ctrl+Alt_R nop ws-label
-bindsym --inhibited --passthrough Mod1+Control_L nop ws-label
-bindsym --inhibited --passthrough Mod1+Control_R nop ws-label
+bindsym --inhibited --passthrough Ctrl+Alt_L [workspace=__focused__] title_overlay 1
+bindsym --inhibited --passthrough Ctrl+Alt_R [workspace=__focused__] title_overlay 1
+bindsym --inhibited --passthrough Mod1+Control_L [workspace=__focused__] title_overlay 1
+bindsym --inhibited --passthrough Mod1+Control_R [workspace=__focused__] title_overlay 1
 
-bar {
-	id label
-	position top
-	# overlay: above fullscreen windows, takes no input, reserves no space
-	mode overlay
-	workspace_buttons no
-	binding_mode_indicator no
-	tray_output none
-	font DejaVu Sans Bold 14
-	status_align center
-	status_padding 0
-	status_edge_padding 0
-	status_command /usr/local/bin/ws-label
-	colors {
-		background #00000000
-		statusline #ffffffff
-		separator #00000000
-	}
-}
+# Title bars, the label's too: centred, white on black (90 % opaque)
+font DejaVu Sans Bold 14
+title_align center
+client.focused #000000e6 #000000e6 #ffffffff #000000e6 #000000e6
+client.focused_inactive #000000e6 #000000e6 #ffffffff #000000e6 #000000e6
+client.unfocused #000000e6 #000000e6 #ffffffff #000000e6 #000000e6
 
 # One tagged socket per slot: /run/display/N/wayland-0
 exec /usr/local/bin/slot-socket 1 2 3 4 5 6
@@ -77,7 +69,7 @@ assign [sandbox_app_id="^desktop3$"] workspace desktop3
 assign [sandbox_app_id="^desktop4$"] workspace desktop4
 assign [sandbox_app_id="^desktop5$"] workspace desktop5
 assign [sandbox_app_id="^desktop6$"] workspace desktop6
-for_window [sandbox_app_id="^desktop[1-6]$"] fullscreen enable
+for_window [sandbox_app_id="^desktop[1-6]$"] fullscreen enable, title_overlay 5
 for_window [sandbox_engine=".+" workspace="^SYSTEM$"] move container to scratchpad
 
 # A tagged window that isn't one of desktop1..6 would open on whatever workspace is focused
@@ -99,15 +91,17 @@ no_focus [sandbox_engine=".+"]
 assign [app_id="^system-login-shell$"] workspace SYSTEM
 
 # The genuine login window gets a mark (set by sway, clients can't set or
-# fake marks); Ctrl+Alt+0 focuses only that window, never just "whatever is
-# on SYSTEM". Only a window appearing on SYSTEM gets it, and a tagged window
-# can't be there (assign rules always apply to tagged windows, and with the
-# sway patch they can't move or open elsewhere by asking for fullscreen).
-for_window [app_id="^system-login-shell$" workspace="^SYSTEM$"] mark --add system-login-shell
+# fake marks) and "SYSTEM" as its label (title_format, set by sway too);
+# Ctrl+Alt+0 focuses only that window, never just "whatever is on SYSTEM".
+# Only a window appearing on SYSTEM gets it, and a tagged window can't be
+# there (assign rules always apply to tagged windows, and with the sway
+# patch they can't move or open elsewhere by asking for fullscreen).
+for_window [app_id="^system-login-shell$" workspace="^SYSTEM$"] mark --add system-login-shell, title_format "SYSTEM", title_overlay 5
 
-# In case a tagged window appears on SYSTEM anyway: it never keeps the mark.
-# (A mark is on one window only, so a fake one would have taken it from the
-# real login; with none, Ctrl+Alt+0 opens a fresh real login.)
-for_window [sandbox_engine=".+" workspace="^SYSTEM$"] unmark system-login-shell
+# In case a tagged window appears on SYSTEM anyway: it never keeps the mark,
+# or the title "SYSTEM" (the rule above runs for it too). (A mark is on one
+# window only, so a fake one would have taken it from the real login; with
+# none, Ctrl+Alt+0 opens a fresh real login.)
+for_window [sandbox_engine=".+" workspace="^SYSTEM$"] unmark system-login-shell, title_format "[%sandbox_app_id] %title"
 
 workspace desktop1
