@@ -37,13 +37,13 @@ lxc.cap.keep = chown kill setuid setgid
 # refused; sway carries on at normal priority.)
 #
 # Instead, a larger CPU share: every container is its own cgroup, and the
-# kernel shares the CPU between them by weight (default 100 each). At 1000,
-# desktop0 (sway and its helpers) gets about 10x a desktop's share while the
-# CPU is contended, so sway isn't held up behind several busy desktops; it
+# kernel shares the CPU between them by weight (default 100 each). At 200,
+# desktop0 (sway and its helpers) gets twice a desktop's share while the
+# CPU is contended (1000, 10x, was tried first), so sway isn't held up behind several busy desktops; it
 # can still be delayed, so it can't starve them as real-time could. Idle
 # CPU time is still anyone's. Check (on the host):
-#   cat /sys/fs/cgroup/lxc.payload.desktop0/cpu.weight   (1000)
-lxc.cgroup2.cpu.weight = 1000
+#   cat /sys/fs/cgroup/lxc.payload.desktop0/cpu.weight   (200)
+lxc.cgroup2.cpu.weight = 200
 
 # At most 512 tasks (processes and threads) in desktop0, so a desktop can't
 # use up the host's: about 20 for its own programs, sway's and Mesa's
