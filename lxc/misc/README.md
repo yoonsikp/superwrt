@@ -111,6 +111,8 @@ Capabilities: only `chown kill setuid setgid` (`lxc.cap.keep`): what
 root needs no `dac_override`). Root inside can't mount, change the network,
 trace processes etc. sway runs at normal priority: real-time sway
 (`lxc.prlimit.rtprio = 1`) was tried and dropped, see desktop0's config.
+desktop0 has 10x a desktop's CPU weight instead (`lxc.cgroup2.cpu.weight =
+1000`), so sway keeps up while several desktops are busy.
 Not kept: `sys_admin` (seatd is first to open the display device, so it
 becomes DRM master without it; if sway can't get the display on a box, add
 it first). The compositor user `display` is uid/gid 65000, not 1000: in
