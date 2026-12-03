@@ -82,7 +82,7 @@ does the reverse.
 | `…/etc/sway/config` | built-in sway config: keys, slot sockets, tag rules, the desktop label's bar |
 | `…/usr/local/bin/ws-label` | the label bar's `status_command`: the focused workspace's name (built by `jq` from sway's JSON, markup off), shown at start and for 5 s after a switch or rename, and for 1 s on Ctrl+Alt (`nop ws-label` binding events; repeats while held keep it up; a switch's label stays 5 s); one process, `read -t` as the timer |
 | `…/usr/local/bin/slot-socket` | one `secctx` per slot, restarted if it exits, stops with sway |
-| `…/usr/local/bin/login-shell` | Ctrl+Alt+0: switch to `SYSTEM`, focus the root shell there or start one (app id `system-login-shell`, assigned to `SYSTEM`); one start at a time (`flock`); foot with JetBrains Mono 11 (`monospace` for what it lacks), no middle-click paste |
+| `…/usr/local/bin/login-shell` | Ctrl+Alt+0: switch to `SYSTEM`, focus the root shell there or start one (app id `system-login-shell`, assigned to `SYSTEM`); one start at a time (`flock`); foot with JetBrains Mono 11 (`monospace` for what it lacks), no middle-click paste; connects to the login 1 s after the window opens (sized by then, for `resize`) |
 | `lxc/desktop0/secctx.c` | creates a tagged socket (see below) |
 | `lxc/desktop0/sec_pulse.c` | PulseAudio proxy per slot: playback yes, recording no ([audio.md](audio.md)) |
 | `lxc/desktop0/Makefile` | builds `secctx` and `sec_pulse` (inside the build) |
