@@ -86,6 +86,14 @@ It's a race against the kernel's commit work waking up: more often under load
 (video decoding) and at 120 Hz. The same symptom was reported elsewhere as
 swaywm/sway#9179.
 
+The check and the fake commit are generic DRM code, but in practice only
+i915 hits it, as it completes the fake commit late. The core's default
+`drm_atomic_helper_commit_tail()` calls `hw_done` right after programming the
+planes, before waiting for the vblank; amdgpu calls it right after programming
+too, then `wait_for_flip_done()`. Both are normally done before the flip's
+event reaches userspace. The AMD machine that showed bug 1 had no frozen
+frames.
+
 **Ruled out / tried:**
 - desktop1, OpenWrt: a desktop only has `renderD128` (no display access).
 - i915 power saving off (`enable_psr=0 enable_fbc=0 enable_dc=0
