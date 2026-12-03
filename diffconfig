@@ -1,7 +1,7 @@
 # superwrt changes to the stock config (downloads.openwrt.org .../x86/64/config.buildinfo)
 # Left out: BUILDBOT, MAKE_TOOLCHAIN, SDK, SDK_LLVM_BPF, COLLECT_KERNEL_DEBUG, JSON_CYCLONEDX_SBOM
 
-# Image and build: erofs only (mkdisk.sh), no GRUB, OpenZFS from feed/, no failsafe
+# Image and build: erofs only (mkdisk.sh), no GRUB, OpenZFS and tpm2-tools from feed/, no failsafe
 CONFIG_TARGET_ROOTFS_EROFS=y
 # CONFIG_TARGET_ROOTFS_EXT4FS is not set
 # CONFIG_TARGET_ROOTFS_SQUASHFS is not set
@@ -11,6 +11,7 @@ CONFIG_TARGET_ROOTFS_EROFS=y
 # CONFIG_IB_STANDALONE is not set
 CONFIG_PACKAGE_zfs=m
 CONFIG_PACKAGE_zfs-zdb=m
+CONFIG_PACKAGE_tpm2-tools=m
 CONFIG_PREINITOPT=y
 CONFIG_TARGET_PREINIT_DISABLE_FAILSAFE=y
 

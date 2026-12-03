@@ -27,6 +27,27 @@ everything in `packages.txt`.
   p3 of the boot disk for its UUID (`78_overlay_device`), and
   normal mounts skip the `/overlay` entry. Edit mounts for other disks
   there as usual.
+- **RAM layout** (`*-uki-ram-efi.img.gz`, README "RAM layout"):
+  1. stage 2 puts the settings backup into `<pool>/overlay/build-<new root hash>/upper/`
+     (ZFS, not the ESP); if it can't, nothing is written;
+  2. it writes the image's p1 (the UKI), with the image's GUID, to the ESP of another boot disk
+     (the one that already has that GUID, else the one last in `BootOrder`, not one the
+     firmware couldn't boot; with none, its own ESP, said first), makes a boot entry for it
+     used once (`BootNext`) and records the trial (`org.openwrt:trial` on the pool); p2 is not
+     written. A dataset of that build from before (a rollback, or the running image again) is
+     renamed `...-old`: the new build starts from the backup only;
+  3. the new build's preinit restores the backup as usual; `/etc/init.d/bootorder` (end of
+     boot) makes it the default and, with all boot disks there (pool ONLINE), deletes
+     datasets of builds on none of their ESPs.
+
+  If the new build doesn't come up (power loss, panic: `panic=10` reboots, firmware that
+  can't boot that disk), the firmware starts the previous build with its own dataset;
+  `bootorder` reports it and tries the new build again at the next reboot, 3 times. A disk
+  that never started the new build in 3 tries is skipped by upgrades (`org.openwrt:noboot`)
+  until it boots once; a build that started but didn't finish is only reported. A hang needs
+  a hardware watchdog or a power cycle. To go back after a successful upgrade:
+  `efibootmgr -n <previous openwrt-uki entry>` and `reboot`. sysupgrade stays within a
+  layout: to change layouts, `dd`.
 - **Secure Boot**: create a PK, KEK and db key once (e.g. `sbctl`, or
   `openssl` + efitools), enroll them in the box's firmware (setup mode),
   build with `-k` pointing at the db key, then switch Secure Boot on and

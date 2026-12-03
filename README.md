@@ -15,6 +15,7 @@ packages.txt  - packages for image.sh (on top of the target defaults)
 docs/         - documents for upgrade, security, TODO
 feed/         - local package feed (backport hid-multitouch-custom, openzfs)
 files-boot/   - files added to every image (inittab, verified boot, sysupgrade)
+initramfs/    - the RAM layout's /init
 files-desktop/ - files for the optional compositor (desktop0, desktops, PulseAudio, backlight)
 firstboot/    - sample first-boot (uci-defaults) scripts
 patches/      - kernel patches (backport disable `kmod-fb`, kernel module signing)
@@ -25,7 +26,7 @@ lxc/          - secure compositor, desktop patches, and container builder
 ```
 sudo apt install build-essential clang flex bison g++ gawk gcc-multilib g++-multilib gettext \
 git libncurses-dev libssl-dev python3-setuptools rsync swig unzip zlib1g-dev file wget zstd \
-gdisk dosfstools mtools f2fs-tools cryptsetup-bin systemd-ukify systemd-boot-efi
+gdisk dosfstools mtools f2fs-tools cryptsetup-bin systemd-ukify systemd-boot-efi erofs-utils cpio
 
 git clone https://github.com/yoonsikp/superwrt/ && cd superwrt
 
@@ -36,11 +37,19 @@ git clone https://github.com/yoonsikp/superwrt/ && cd superwrt
 # rebuild (up to an hour) with: sudo MESA_LLVM=1 lxc/desktop0/build-rootfs.sh ./desktop0-out
 sudo lxc/desktop0/build-rootfs.sh ./desktop0-out
 
-# Create final image with specified packages
+# Create the final images (both layouts, below) with specified packages
 ./image.sh -F ./files-boot -F ./files-desktop -F ./desktop0-out -f ./firstboot/ec25.sh ./openwrt
 ```
 
 ## Disk Layout
+
+`image.sh` makes two images from the same root filesystem (`-L disk|ram|both`, default both):
+
+- `*-uki-efi.img.gz`: p1-p3, the root filesystem on disk (below).
+- `*-uki-ram-efi.img.gz`: p1-p2, the root filesystem in RAM, the overlay on ZFS
+  ("RAM layout", below): the boot disk can be pulled without taking the root with it.
+
+Both are the same total size (64 MiB + `-r` + `-d`, 384 MiB with the defaults).
 
 ```
 disk (GPT)
@@ -81,6 +90,64 @@ disk (GPT)
   for the overlay. The UKI finds its rootfs by GUID; preinit, extroot and sysupgrade use
   partitions p1 & p3 from the same disk as `/dev/dm-0` (p2) for any operations.
   sysupgrade changes to the new build's GUIDs on p1-p3 when writing them
+
+### RAM layout
+
+```
+disk (GPT), one or two of them
+├── p1  kernel   /boot/ (-r + 64 MiB): ESP (FAT32), \EFI\BOOT\BOOTX64.EFI = UKI:
+│                kernel + command line (verity root hash) + initramfs:
+│                /init and /rootfs.img = the erofs + hash tree, as in p2 above
+└── p2  data     ZFS pool overlay-<8 hex digits> (a mirror with two disks), made at first boot:
+                 <pool>/overlay (encrypted), <pool>/overlay/build-<root hash> per build at /overlay/
+
+/ = overlayfs:   /rom/ (the erofs, in RAM) + /overlay/ (ZFS)
+```
+
+- **Root in RAM, still verified**: the initramfs is part of the signed UKI. `/init`
+  (`initramfs/init`) attaches `/rootfs.img` to a read-only loop device, sets up the same
+  dm-verity as p2 above and starts OpenWrt from it: `/rom` can't be changed, not even by
+  root. After boot only the overlay is on disk.
+- **Overlay on ZFS** (`files-boot/lib/preinit/80_mount_root`): the pool is imported through
+  `/dev/disk/by-partuuid` with `failmode=wait`: a pulled disk pauses writes to the overlay,
+  and `zfs-resume` carries on when it's back. ZFS keeps min(half the pool, 128 MiB) in
+  reserve: `-d 128` leaves about 55 MiB. If the pool can't be imported, preinit reboots
+  after 120 s (`dmesg`) instead of starting with default settings (no root password).
+- **Encrypted overlay** (AES-128-GCM): the first boot waits for a passphrase, on the serial
+  console and on the screen at once (preinit starts desktop0 from `/rom`; Ctrl+Alt+0 opens
+  the prompt). Nothing is stored unless you choose (`/usr/libexec/overlay-key`, in
+  `<pool>/unlock`): an empty passphrase stores a random key there (no protection for a
+  stolen disk, but the overlay can be destroyed for good with that dataset); `seal` seals
+  the key to the TPM (PCR 7: Secure Boot with your keys) instead; `passphrase` sets a new
+  one and removes what's stored. A stored key unlocks by itself; when it doesn't (another
+  board, Secure Boot changed), the boot asks.
+- **Boot disks** are the pool's ONLINE members on p2 of a disk whose ESP holds a superwrt UKI;
+  systemd-stub tells the system which one booted (`LoaderDevicePartUUID`). `add-boot-disk
+  /dev/sdX` adds one (asks before erasing a disk with data, refuses one in use): partitions, a
+  copy of the ESP, p2 attached to the pool (mirror). On a disk already in the pool it only
+  restores the ESP. Boot entries ("openwrt-uki") are remade from the pool at the end of every
+  boot (a firmware reset only costs one boot from the firmware's default path), entries of
+  present disks that aren't boot disks are removed, and pool disks without a UKI are named in
+  the log. Devices the firmware can't boot (a microSD, some USB) belong in the pool as plain
+  mirrors (`zpool attach`), not as boot disks. Never `zpool add` a single device: without it
+  the pool can't be imported and the box reboots every 120 s.
+- **Fresh install**: only a fresh image (its ESP has `fresh-install`) may make a pool. If
+  exactly one other overlay pool is there (the surviving half of a mirror, e.g. on a
+  microSD), it's taken over and mirrored onto the new disk: settings and passphrase are the
+  old ones; afterwards `zpool detach` the dead disk. `add-boot-disk` on a new disk offers to
+  replace a missing pool member. Two disks with the same ESP GUID (a clone, or one image `dd`'d twice) stop the boot.
+- **Upgrades** (`docs/UPGRADE.md`): the settings go into the new build's dataset first, then
+  sysupgrade writes the new UKI to another boot disk's ESP and tries it once (`BootNext`); the
+  running build stays the default until the new one has booted (`/etc/init.d/bootorder`). A
+  power loss or a failed boot (`panic=10`) leaves the previous build and its overlay, and the
+  new one is tried again at the next reboot (3 times); a disk the firmware never started it
+  from is skipped by upgrades until it boots once. Preinit that can't mount the overlay
+  reboots into the next boot disk. With
+  one disk the ESP is written in place (said before writing). Pools are created with the
+  `openzfs-2.4` feature set, so `zpool upgrade` can't lock older builds out. All the cases
+  considered: `docs/RAM-LAYOUT-SCENARIOS.md`.
+- **Host tools**: `readelf` (binutils), `cpio` and `fsck.erofs` (erofs-utils). The UKI is
+  also saved next to the image (`*-uki-ram-efi.efi`).
 
 ## Build OpenWrt
 
@@ -144,7 +211,7 @@ lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,crea
 ./image.sh -n lab -f firstboot/example.sh ~/openwrt
 ./image.sh -k ~/sb-keys -F files-boot -F ~/desktop0-out ~/openwrt   # with desktop0
 ```
-Output: `*-uki-efi.img.gz` (README "Disk layout"). 
+Output: `*-uki-efi.img.gz` and `*-uki-ram-efi.img.gz` (README "Disk Layout"). 
 
 ```
 Usage: ./image.sh [options] <openwrt-dir>
@@ -159,7 +226,10 @@ Usage: ./image.sh [options] <openwrt-dir>
   -r MB      rootfs partition size in MB (default 192);
   -k DIR     sign the UKI for Secure Boot with DIR/db.key + DIR/db.crt
   -s FILE    boot logo shown by the UKI (uncompressed BMP, e.g. splash.bmp)
-  -d MB      overlay partition size in MB, 64-128 (default 128);
+  -d MB      overlay partition size in MB, 64-128 (default 128): p3, or p2 (ZFS) in the
+             RAM layout
+  -L LAYOUT  disk (p1-p3), ram (p1-p2, root in RAM, ZFS overlay) or both (default);
+             the RAM layout's p1 is -r + 64 MB
   -x         re-extract the ImageBuilder (done automatically when the
              archive is newer than the extracted copy, e.g. after a rebuild)
 

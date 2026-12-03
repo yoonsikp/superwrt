@@ -1,0 +1,62 @@
+#!/bin/sh /etc/rc.common
+# RAM layout (README "RAM layout"), at the end of every boot: gives every boot disk (the overlay
+# pool's) a boot entry and no other disk one, checks the last upgrade's trial, makes the build
+# that booted this far the default, and keeps only the datasets of the boot disks' builds
+
+START=99
+
+warn() { logger -p daemon.warn -t bootorder "$*"; echo "bootorder: $*" >/dev/console; }
+
+boot() {
+	local d g p t keep nb pool me bd
+	. /lib/upgrade/dm-verity-helper.sh
+	[ "$(root_layout)" = ram ] || return 0
+	pool=$(sed -n 's|^\([^ /]*\)/overlay/build-[^ ]* /overlay zfs .*|\1|p' /proc/mounts)
+	me=$(disk_of "$(booted_esp)")
+
+	for d in $(pool_members "$pool"); do
+		has_uki "$d" || warn "/dev/$d is in the pool, but its ESP has no UKI: add-boot-disk /dev/$d restores it"
+	done
+	bd=" $(pool_disks "$pool" | xargs) "
+	for d in $bd; do efi_entry "$d"; done
+	for g in $(efibootmgr | sed -n "s/^Boot[0-9A-F]\{4\}\*\{0,1\} openwrt-uki${EFI_TAB}HD(1,GPT,\([^,]*\),.*/\1/p" | tr A-F a-f); do
+		if d=$(disk_of "$g"); then
+			case $bd in *" $d "*) ;; *) efibootmgr -q -b "$(efi_bootnum_of "$g")" -B ;; esac
+		elif [ "$(zpool list -H -o health "$pool")" = ONLINE ]; then   # every member is here: a disk gone for good
+			efibootmgr -q -b "$(efi_bootnum_of "$g")" -B
+		fi
+	done
+
+	# the last upgrade's trial (ESP:try[:started]): tried again at the next reboot, 3 tries; one that
+	# never started is a disk this firmware doesn't boot: upgrades skip it until it boots once
+	t=$(zprop trial "$pool") nb=" $(zprop noboot "$pool") "
+	set -- $(echo "$t" | tr : ' ')
+	if [ -n "$t" ] && [ "$1" != "$(booted_esp)" ] && d=$(disk_of "$1"); then
+		if [ "${2:-3}" -lt 3 ] && efibootmgr -q -n "$(efi_bootnum_of "$1")"; then
+			warn "the new build on /dev/$d didn't finish booting (try $2 of 3): it's tried again at the next reboot"
+			zfs set "org.openwrt:trial=$1:$(($2 + 1))" "$pool"; t=
+		elif [ -z "$3" ]; then
+			warn "the new build on /dev/$d never started (3 tries): still on this build; upgrades skip /dev/$d until it boots once"
+			nb="$nb$(p2_of "$d") "
+		else
+			warn "the new build on /dev/$d started but never finished booting (3 tries): still on this build"
+		fi
+	fi
+	nb=$(echo "$nb" | sed "s/ $(p2_of "$me") / /g" | xargs)
+	if [ -n "$nb" ]; then zfs set "org.openwrt:noboot=$nb" "$pool"; else zfs inherit org.openwrt:noboot "$pool"; fi
+	[ -z "$t" ] || zfs inherit org.openwrt:trial "$pool"
+	efi_first "$(booted_esp)"
+
+	[ "$(zpool list -H -o health "$pool")" = ONLINE ] || return 0
+	keep=$(build_dataset /proc/cmdline)
+	mkdir -p /tmp/esp
+	for d in $bd; do
+		[ "$d" != "$me" ] || continue
+		p=$(readlink "/dev/disk/by-partuuid/$(esp_of "$d")") && mount -t vfat -o ro "/dev/${p##*/}" /tmp/esp || return 0
+		keep="$keep $(build_dataset /tmp/esp/EFI/BOOT/BOOTX64.EFI)"
+		umount /tmp/esp
+	done
+	for d in $(zfs list -H -o name -d 1 "$pool/overlay" | grep /build-); do
+		case " $keep " in *" ${d##*/} "*) ;; *) zfs destroy -r "$d" ;; esac
+	done
+}

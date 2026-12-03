@@ -104,6 +104,22 @@ The desktops (`/etc/init.d/desktop`, desktop0, Ctrl+Alt+0…6):
   when a LUKS disk is opened); `kernel.modules_disabled=1` would stop that
   too, but is off for now.
 
+### RAM layout (README "RAM layout")
+
+The root filesystem is in the UKI's initramfs: Secure Boot checks it with the
+kernel and the command line. At runtime it's the same erofs with the same
+dm-verity as on p2 in the p1-p3 layout, over a read-only loop device of the
+in-RAM image (the image file is deleted after boot; only the loop device holds
+it): a changed block is a read error, and root can't change `/rom`. `/init`
+(`initramfs/init`) has no shell: on an error it prints the reason and init
+exits (kernel panic), as a missing root does in the p1-p3 layout. The overlay
+pool on p2 is encrypted and authenticated (AES-128-GCM, ZFS native
+encryption; dataset names and sizes are not): without the passphrase it can be
+neither read nor changed undetected. The passphrase goes from the keyboard
+through desktop0 (Ctrl+Alt+0, the path of the root login) or the serial
+console straight to `zfs load-key`. If the overlay can't be mounted, preinit
+reboots instead of starting with default settings.
+
 ### Admin access
 
 SSH, the serial console, Ctrl+Alt+0 in desktop0 (all ask for the root
@@ -112,7 +128,7 @@ boot menu or editable command line.
 
 ## Open
 
-- [ ] **The overlay can replace system files.** p3 isn't verified: whoever
+- [ ] **The overlay can replace system files.** p3 (or the RAM layout's p2 pool) isn't verified: whoever
       can write to it (the disk in hand, or root planting something lasting)
       can shadow any file of the verified root, e.g. `/etc/init.d/desktop`,
       `/etc/rc.common` or `/usr/bin/lxc-start`. desktop0's config and rootfs
@@ -130,7 +146,9 @@ boot menu or editable command line.
         any kernel signed with our db key, survives upgrades) or entered at
         boot; unlocked in preinit (`tpm2-tools`, `cryptsetup`), no
         initramfs needed. Check what OpenWrt 25.12 offers (TPM kernel
-        module, `tpm2-tools`, `cryptsetup` with integrity).
+        module, `tpm2-tools`, `cryptsetup` with integrity). RAM layout:
+        ZFS native encryption (AES-GCM, authenticated) of `<pool>/overlay`,
+        with the same key sources.
 - [ ] **The root login runs through desktop0** (Ctrl+Alt+0): the compositor
       sees every key typed into it, so a compromised desktop0 gets the
       host's root password. Move root login out of desktop0 (serial or SSH

@@ -1,0 +1,48 @@
+#!/bin/sh
+# add-boot-disk /dev/DISK (README "RAM layout"):
+#   DISK's p2 already in the overlay pool: its ESP is restored from the running one (a repair)
+#   any other disk not in use: erased (asks first if it holds data); the boot disk's partitions
+#   with new GUIDs, a copy of its ESP, its p2 replacing a missing pool member (asks) or attached
+#   to the overlay pool (mirror)
+# Then boot entries (/etc/init.d/bootorder)
+set -e
+. /lib/upgrade/common.sh
+. /lib/upgrade/dm-verity-helper.sh
+new=${1#/dev/}
+[ "$(root_layout)" = ram ] && [ -b "/dev/$new" ] && export_verity_bootdevice && [ "$new" != "$BOOTDEV" ] ||
+	{ echo "usage: add-boot-disk /dev/DISK" >&2; exit 1; }
+boot=$BOOTDEV; export_partdevice esp 1; export_partdevice p2 2
+pool=$(overlay_pool "$p2")
+
+if pool_members "$pool" | grep -qx "$new"; then
+	use_disk "$new"; export_partdevice nesp 1
+	[ "$(cat "/sys/class/block/$nesp/size")" = "$(cat "/sys/class/block/$esp/size")" ] ||
+		{ echo "/dev/$nesp isn't the size of /dev/$esp" >&2; exit 1; }
+	dd if="/dev/$esp" of="/dev/$nesp" bs=1M conv=fsync
+	/etc/init.d/bootorder boot
+	echo "ESP of /dev/$new restored"; exit 0
+fi
+
+! grep -q "^/dev/$new" /proc/mounts && ! zpool status -P -L 2>/dev/null | grep -q "/dev/$new" ||
+	{ echo "/dev/$new is in use (mounted or in a pool)" >&2; exit 1; }
+if blkid -o value -s TYPE /dev/$new /dev/$new?* 2>/dev/null | grep -q .; then
+	echo "/dev/$new ($(($(cat "/sys/block/$new/size") / 2048)) MiB) holds data:"; blkid /dev/$new /dev/$new?* 2>/dev/null || true
+	printf 'Erase it? Type %s: ' "$new"; read -r a; [ "$a" = "$new" ] || exit 1
+fi
+sfdisk -d "/dev/$BOOTDEV" | grep -v -e '^label-id:' -e '^device:' -e '^last-lba:' |
+	sed 's/, *uuid=[0-9A-Fa-f-]*//' | sfdisk -q --wipe always "/dev/$new"
+use_disk "$new"
+for i in 1 2 3 4 5; do export_partdevice np2 2 && break; sleep 1; done
+export_partdevice nesp 1
+dd if="/dev/$esp" of="/dev/$nesp" bs=1M conv=fsync
+ACTION=add DEVTYPE=partition DEVNAME=$np2 sh /etc/hotplug.d/block/20-by-partuuid
+link=/dev/disk/by-partuuid/$(p2_of "$new")
+gone=$(zpool status -P "$pool" | awk '$2 ~ /^(UNAVAIL|FAULTED|REMOVED|OFFLINE)$/ { print $1 " (" $2 ")"; exit }')
+if [ -n "$gone" ]; then   # the disk this one replaces (yes), or one that comes back (no)
+	printf 'Pool member %s: replace it with /dev/%s? [Y/n] ' "$gone" "$new"; read -r a
+	case $a in [nN]*) gone= ;; esac
+fi
+if [ -n "$gone" ]; then zpool replace "$pool" "${gone% (*}" "$link"
+else zpool attach "$pool" "/dev/disk/by-partuuid/$(p2_of "$boot")" "$link"; fi
+/etc/init.d/bootorder boot
+zpool status "$pool"
