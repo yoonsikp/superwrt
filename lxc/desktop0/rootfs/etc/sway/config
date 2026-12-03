@@ -12,8 +12,7 @@ xwayland disable
 default_border none
 default_floating_border none
 focus_on_window_activation urgent
-# Marks (the login window's) stay out of the title bars: those are the label
-show_marks no
+show_marks yes
 
 # Trusted keys: handled only here, desktops can't block them (--inhibited;
 # tagged clients also can't request shortcut inhibition).
