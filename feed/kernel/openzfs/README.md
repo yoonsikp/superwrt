@@ -109,9 +109,9 @@ back. The package does the rest:
 
 | Script | When | What |
 |---|---|---|
-| `/etc/hotplug.d/block/20-by-partuuid` | a partition appears / goes | keeps `/dev/disk/by-partuuid/<PARTUUID>` pointing at it (OpenWrt has no udev to make these) |
-| `/etc/init.d/zfs` (S45) | boot | makes the links for the partitions already there, imports through them (`-d /dev/disk/by-partuuid`): the pool remembers the links as its disk paths |
-| `/etc/hotplug.d/block/90-zfs-resume` | a partition appears | `zpool clear` for every suspended pool: it reopens its disk through the link, whatever `sdX` name the disk came back with |
+| `/etc/hotplug.d/block/20-by-partuuid` | a partition appears / goes | keeps `/dev/disk/by-partuuid/<PARTUUID>` pointing at it (OpenWrt has no udev to make these). On add, `blkid` (a read from the disk) runs in the background, so the event returns at once even on a card that stops answering; a remove (no disk access) drops the links right away, records the PARTUUIDs as gone (for `90-zfs-resume`) and voids a pending add; a partition already gone is never linked |
+| `/etc/init.d/zfs` (S45) | boot | makes the links for the partitions already there (synchronously: `BY_PARTUUID_SYNC=1`), imports through them (`-d /dev/disk/by-partuuid`): the pool remembers the links as its disk paths |
+| `/etc/hotplug.d/block/90-zfs-resume` | a partition appears / goes | a pool's disk is back: debounced per partition (each add restarts its 2 s timer, a remove cancels it; a flapping card gives one action). Then, in the background: `blkid` reads the partition's ZFS label (pool name, pool GUID); if that pool is imported here with that GUID, a suspended pool gets `zpool clear` (reopens its disks, `patches/101-*`; fails at once while the disk is still missing, `patches/102-*`), an `ONLINE` one `zpool reopen`, but only if that disk really went away before (`20-by-partuuid` records each removed PARTUUID; not for the add events replayed at boot or a partition table re-read: reopening a healthy pool pauses its I/O for nothing) (ZFS may not have noticed the disk was gone: a pulled disk gives `ENXIO`, only `EIO` makes ZFS check, so the pool stays `ONLINE` on the dead device and piles up errors). One action per pool at a time (a disk arriving meanwhile gets one more round). The event itself does no disk reads and no `zpool` commands: hotplug runs its scripts one after another, and a card that stops answering would hold up every later event. A failed clear is logged, not retried: the disk's next add tries again |
 
 `block` (`10-mount`) leaves ZFS alone: it can't mount a `zfs_member`
 partition and doesn't detach ZFS mounts. Setting up a disk (erases it;
@@ -132,8 +132,22 @@ udevd). The export and import switch the pool to its `by-partuuid` path
 right away; the init script imports that way at every boot.
 
 While the disk is out, everything touching the pool hangs (`ls /srv/lxc`
-too); if it never comes back, only a reboot ends that. `zpool status tank`
-shows `SUSPENDED` meanwhile; `logread | grep zfs` shows the resume.
+too); if it never comes back, only a reboot ends that. `zpool clear` while
+the disk is still missing fails ("no such device or address") instead of
+hanging (`patches/102-*`: without it, the clear retried the stuck I/O,
+which suspended the pool again, and waited for it forever).
+
+None of this can rescue a pool that holds the root filesystem (not a
+superwrt setup: its root is the verified erofs image): with that pool
+suspended, `hotplug-call`, `sh`, `blkid` and `zpool` can't be loaded from
+it, unless still in memory. A root pool belongs on disks that don't drop
+out, mirrored. `zpool status tank`
+shows `SUSPENDED` meanwhile, but can hang itself (and then holds ZFS's lock,
+so later `zpool` commands wait too). Hang-free: `cat
+/proc/spl/kstat/zfs/tank/state` (`ONLINE`, `SUSPENDED`, ...). `logread | grep
+zfs` shows the resume, or why it gave up. A suspended pool can't be exported
+and usually stops a normal shutdown: `reboot -f` (no `sync` first: it would
+hang on the pool).
 `zpool version` fails with "zfs_version_kernel() failed": OpenWrt's kernel
 strips module versions (`CONFIG_MODULE_STRIPPED`), ZFS itself works.
 

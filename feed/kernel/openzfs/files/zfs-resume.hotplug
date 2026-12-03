@@ -1,10 +1,137 @@
-# A suspended pool (disk pulled, failmode=wait) carries on once its disk is
-# back: runs after 20-by-partuuid, so the pool's link already points at the
-# disk's new name. The disk's own add event comes before its partitions';
-# only a partition's add can bring a pool's disk back.
-[ "$ACTION" = add ] && [ "$DEVTYPE" = partition ] || exit 0
-for p in $(zpool list -H -o name,health 2>/dev/null | awk '$2 == "SUSPENDED" { print $1 }'); do
-	if zpool clear "$p" 2>/dev/null; then
-		logger -t zfs "pool $p resumed ($DEVNAME is back)"
-	fi
+# A pool's disk is back (pulled and plugged in again, or a card or connector
+# that dropped out): reopen it.
+#   - pool suspended (writes were pending, failmode=wait): zpool clear,
+#     which reopens its disks (patches/101-clear-reopens-suspended-leaves);
+#     with the disk still missing it fails at once instead of hanging
+#     (patches/102-clear-fails-while-disk-missing)
+#   - pool ONLINE, and this disk really went away before (20-by-partuuid
+#     saw its remove): ZFS may not have noticed (a pulled disk gives ENXIO,
+#     and only EIO makes ZFS check for removal), so it would keep using the
+#     old, dead device and pile up errors while still showing ONLINE:
+#     zpool reopen. Not for an add without a remove before it (the add
+#     events replayed at boot, a partition table re-read): reopening a
+#     healthy pool pauses its I/O for nothing, and a reopen that fails
+#     marks the disk unusable.
+#
+# With the pool holding the root filesystem this can't help: if it's
+# suspended, hotplug-call, sh, blkid and zpool can't even be loaded from it
+# (unless still in memory). That would need these tools copied to RAM at
+# boot; a root pool belongs on disks that don't drop out (a mirror).
+#
+# Debounced per partition: a card or a loose connector can drop out and
+# come back several times in a second. Every add of a partition restarts
+# its timer, a remove cancels it; DEBOUNCE seconds after its last add, the
+# partition is looked at. The timer goes by the kernel's name for the
+# partition (mmcblk1p1), which the event carries: the PARTUUID isn't in it,
+# and reading it, or the ZFS label, needs the disk. This part does no disk
+# reads and no zpool commands: hotplug runs its scripts one after another,
+# and a card that stops answering mid-read would hold up every later event.
+case $ACTION in add|remove) ;; *) exit 0 ;; esac
+[ "$DEVTYPE" = partition ] || exit 0
+case $DEVNAME in ''|*[!A-Za-z0-9_-]*) exit 0 ;; esac
+DIR=${ZFS_RESUME_DIR:-/var/run/zfs-resume}
+PARTUUIDS=${PARTUUIDS:-/dev/disk/by-partuuid}
+
+# remove: cancel the partition's pending timer
+if [ "$ACTION" = remove ]; then
+	rm -f "$DIR/dev.$DEVNAME"
+	exit 0
+fi
+
+# No pool imported: nothing to do (ZFS's per-pool kstats; no ZFS lock)
+KSTAT=${KSTAT:-/proc/spl/kstat/zfs}
+GONE=${BY_PARTUUID_DIR:-/var/run/by-partuuid}
+set -- "$KSTAT"/*/state
+[ -e "$1" ] || exit 0
+
+# add: (re)start the partition's timer. A new token; an older timer for the
+# same partition finds a newer token (or none: removed) and does nothing.
+mkdir -p "$DIR"
+token=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || date +%s%N)
+echo "$token" > "$DIR/dev.$DEVNAME"
+
+KSTAT=$KSTAT DIR=$DIR PARTUUIDS=$PARTUUIDS GONE=$GONE DEBOUNCE=${DEBOUNCE:-2} \
+DEVNAME=$DEVNAME token=$token \
+sh <<'EOF' >/dev/null 2>&1 &
+sleep "$DEBOUNCE"
+read -r tok < "$DIR/dev.$DEVNAME" 2>/dev/null
+[ "$tok" = "$token" ] || exit 0          # added again, or removed, since
+rm -f "$DIR/dev.$DEVNAME"
+
+# Which pool is this partition part of: its own ZFS label (blkid: TYPE
+# zfs_member, LABEL the pool's name, UUID the pool's GUID). The label is
+# data from the disk: a name ZFS allows, the pool imported here, and its
+# GUID must match (an old disk of another pool with the same name: no).
+# One blkid call (each one reads the disk), its KEY=value lines read as
+# text, never evaluated.
+type= pool= guid= uuid=
+while IFS='=' read -r k v; do
+	case $k in
+		TYPE) type=$v ;; LABEL) pool=$v ;; UUID) guid=$v ;; PARTUUID) uuid=$v ;;
+	esac
+done <<EOB
+$(blkid -o export "/dev/$DEVNAME" 2>/dev/null)
+EOB
+[ "$type" = zfs_member ] || exit 0
+case $pool in ''|*[!A-Za-z0-9_.:-]*) exit 0 ;; esac
+case $guid in ''|*[!0-9]*) exit 0 ;; esac
+[ -d "$KSTAT/$pool" ] || exit 0          # that pool isn't imported
+[ "$(zpool get -H -p -o value guid "$pool" 2>/dev/null)" = "$guid" ] || {
+	logger -t zfs "$DEVNAME carries a label for pool $pool, but not the imported one (GUID $guid): left alone"
+	exit 0
+}
+
+# ZFS reopens the disk by its by-partuuid link, which 20-by-partuuid makes
+# in the background (its own blkid): wait for it, a few seconds at most
+case $uuid in ''|*[!0-9A-Za-z-]*) exit 0 ;; esac
+i=0
+until [ "$(readlink "$PARTUUIDS/$uuid" 2>/dev/null)" = "../../$DEVNAME" ]; do
+	[ $i -lt 5 ] || {
+		logger -t zfs "pool $pool: $DEVNAME has no $PARTUUIDS/$uuid link yet; not reopened"
+		exit 0
+	}
+	sleep 1; i=$((i + 1))   # whole seconds: BusyBox's sleep may lack fractions
 done
+
+# Anything to do? A suspended pool: yes. An ONLINE one: only if this disk
+# really went away before (its PARTUUID recorded as gone by 20-by-partuuid).
+read -r state < "$KSTAT/$pool/state" 2>/dev/null || exit 0
+[ "$state" = SUSPENDED ] || [ -e "$GONE/gone.$uuid" ] || exit 0
+rm -f "$GONE/gone.$uuid"
+
+# One action per pool at a time (a mirror's disks coming back together):
+# a disk that needs its pool handled while it's being handled already asks
+# the running action for one more round, which covers it.
+lock=$DIR/pool.$pool
+if ! mkdir "$lock" 2>/dev/null; then
+	touch "$lock.again"
+	pid=$(cat "$lock/pid" 2>/dev/null)
+	[ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && exit 0
+	rm -f "$lock/pid"; rmdir "$lock" 2>/dev/null   # its action is gone
+	mkdir "$lock" 2>/dev/null || exit 0
+fi
+echo $$ > "$lock/pid"
+trap 'rm -f "$lock/pid"; rmdir "$lock" 2>/dev/null' EXIT
+
+# A clear that fails isn't retried here: it's logged, and the disk's next
+# add (it came back properly) tries again
+what="$DEVNAME, PARTUUID $uuid,"
+while :; do
+	rm -f "$lock.again"
+	read -r state < "$KSTAT/$pool/state" 2>/dev/null || exit 0
+	if [ "$state" = SUSPENDED ]; then
+		if zpool clear "$pool" 2>/dev/null; then
+			logger -t zfs "pool $pool resumed ($what back)"
+		else
+			logger -t zfs "pool $pool: resume failed ($what back); still suspended (zpool clear $pool by hand once its disk is back, or reboot)"
+		fi
+	elif zpool reopen -n "$pool" 2>/dev/null; then
+		logger -t zfs "pool $pool: reopened its disks ($what back); check zpool status -v $pool for errors"
+	else
+		logger -t zfs "pool $pool: reopen failed ($what back)"
+	fi
+	[ -e "$lock.again" ] || break
+	what="another of its disks"
+done
+EOF
+exit 0

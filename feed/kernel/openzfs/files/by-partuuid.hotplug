@@ -2,37 +2,81 @@
 # (OpenWrt has no udev). Pools imported through these links remember them as
 # their disk paths, so a disk that comes back under another name (sdd -> sde)
 # is still found (zfs-resume, README "Pulled disks").
-# Also run by /etc/init.d/zfs for the partitions already there at boot.
-[ "$DEVTYPE" = partition ] && [ -n "$DEVNAME" ] || exit 0
-dir=/dev/disk/by-partuuid
+# Also run by /etc/init.d/zfs for the partitions already there at boot, with
+# BY_PARTUUID_SYNC=1: it imports through the links right after.
+[ "$DEVTYPE" = partition ] || exit 0
+case $DEVNAME in ''|*[!A-Za-z0-9_-]*) exit 0 ;; esac
+dir=${PARTUUIDS:-/dev/disk/by-partuuid}
+state=${BY_PARTUUID_DIR:-/var/run/by-partuuid}
+sysblock=${SYSBLOCK:-/sys/class/block}
 
 # add/change: (re)make the link; remove: drop it; anything else (bind, ...):
 # leave it alone. A "change" (e.g. a partition table re-read) must not drop
 # a pool's link: ZFS would then fail to reach its disk and suspend the pool.
 case $ACTION in add|change|remove) ;; *) exit 0 ;; esac
 
-# add/change: the partition's link is replaced in one step (a new link,
-# renamed over the old one: never missing in between, so a pool reopening
-# its disk right then still finds it). This runs at boot from several places
-# at once (the boot-time hotplug events and /etc/init.d/zfs).
-uuid=
-if [ "$ACTION" != remove ]; then
-	uuid=$(blkid -s PARTUUID -o value "/dev/$DEVNAME" 2>/dev/null)
-	case $uuid in
-		''|*/*|.*) uuid= ;;            # none (or not a plain name)
-	esac
-fi
-if [ -n "$uuid" ] && [ "$(readlink "$dir/$uuid")" != "../../$DEVNAME" ]; then
-	mkdir -p "$dir"
-	tmp=$dir/.$uuid.$$
-	ln -s "../../$DEVNAME" "$tmp" && mv -f "$tmp" "$dir/$uuid" || rm -f "$tmp"
+# Links to this partition name, except the one under PARTUUID $1 (none: all)
+drop_links() {
+	for l in "$dir"/*; do
+		[ -L "$l" ] && [ "${l##*/}" != "$1" ] &&
+			[ "$(readlink "$l")" = "../../$DEVNAME" ] && rm -f "$l"
+	done
+}
+
+# remove: no disk access needed: drop the partition's links now, and void a
+# pending add of it (its job finds another token and links nothing). Each
+# PARTUUID it had is recorded as gone: 90-zfs-resume reopens an ONLINE pool
+# only for a disk that really went away (not for every add: the boot-time
+# replay of add events, a partition table re-read).
+if [ "$ACTION" = remove ]; then
+	mkdir -p "$state" && echo removed > "$state/dev.$DEVNAME"
+	for l in "$dir"/*; do
+		[ -L "$l" ] && [ "$(readlink "$l")" = "../../$DEVNAME" ] &&
+			: > "$state/gone.${l##*/}"
+	done
+	drop_links
+	exit 0
 fi
 
-# Other links to this partition name go: all of them on remove, and on
-# add/change those under another PARTUUID (a missed remove: an old PARTUUID
-# would point at whatever now has this name)
-for l in "$dir"/*; do
-	[ -L "$l" ] && [ "$(basename "$l")" != "$uuid" ] &&
-		[ "$(readlink "$l")" = "../../$DEVNAME" ] && rm -f "$l"
-done
+# add/change: the PARTUUID needs a read from the disk (blkid), which can
+# stall on a card that stops answering. Hotplug runs its scripts one after
+# another, so that read runs in the background: the event returns at once.
+# A token per partition: a remove, or a newer add, while blkid runs voids
+# this job's result. The partition must still exist when it's linked.
+link() {
+	uuid=$(blkid -s PARTUUID -o value "/dev/$DEVNAME" 2>/dev/null)
+	case $uuid in ''|*[!0-9A-Za-z-]*) uuid= ;; esac  # none, or not a plain name
+	current() {
+		[ -z "$token" ] && return 0
+		read -r t < "$state/dev.$DEVNAME" 2>/dev/null && [ "$t" = "$token" ] &&
+			[ -e "$sysblock/$DEVNAME" ]
+	}
+	current || return 0
+	# The link is replaced in one step (a new link, renamed over the old
+	# one: never missing in between, so a pool reopening its disk right
+	# then still finds it)
+	if [ -n "$uuid" ] && [ "$(readlink "$dir/$uuid")" != "../../$DEVNAME" ]; then
+		mkdir -p "$dir"
+		tmp=$dir/.$uuid.${token:-$$}
+		ln -s "../../$DEVNAME" "$tmp" && mv -f "$tmp" "$dir/$uuid" || rm -f "$tmp"
+	fi
+	# Other links to this name (a missed remove: an old PARTUUID would point
+	# at whatever now has this name)
+	drop_links "$uuid"
+	# Removed while linking: take the link back
+	current || { [ -n "$uuid" ] && [ "$(readlink "$dir/$uuid")" = "../../$DEVNAME" ] &&
+		rm -f "$dir/$uuid"; }
+	return 0
+}
+
+if [ "$BY_PARTUUID_SYNC" = 1 ]; then
+	token=
+	link
+	exit 0
+fi
+mkdir -p "$state"
+token=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || date +%s%N)
+echo "$token" > "$state/dev.$DEVNAME"
+( link; [ "$(cat "$state/dev.$DEVNAME" 2>/dev/null)" = "$token" ] &&
+	rm -f "$state/dev.$DEVNAME" ) >/dev/null 2>&1 &
 exit 0
