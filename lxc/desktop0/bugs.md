@@ -7,8 +7,8 @@ from the containers, a desktop or OpenWrt: plain sway on this laptop has both.
 
 ## 1. Broken frames with direct scan-out
 
-**Status:** worked around by turning off direct scan-out in desktop0, tested
-on the box but not in the image yet (`display-init` doesn't set it).
+**Status:** gone with bug 2's kernel patch (first version), direct scan-out
+on: most likely a side effect of bug 2, not a bug of its own. Watch for it.
 
 **Symptoms:** small sparkles around blocks in fullscreen video (YouTube in
 Brave), each time sway starts showing the desktop's frames directly.
@@ -26,13 +26,22 @@ Brave), each time sway starts showing the desktop's frames directly.
   better. The same in desktop0's sway: no artifacts.
 - A similar fault was seen on AMD.
 
-**Theory (unproven):** the screen shows a frame the desktop hasn't finished
+**With bug 2's kernel patch** (first version, `display-init` unchanged, so
+direct scan-out on): no sparkles. During fullscreen video the primary plane
+showed FB 148/149/151 (`AB24`, the desktop's buffers), after leaving
+fullscreen FB 144/153 (`XR24`, sway's own), so scan-out did happen and the
+plane's format changed at each switch. Neither the format change (a FIFO
+underrun at the plane's reconfiguration was a suspect) nor scan-out itself
+causes it, then. Most likely: refused commits (bug 2) around the switch,
+where the buffers change, so the screen briefly showed a mix of old and new.
+
+**Earlier theory (unproven, from before the patch):** the screen shows a frame the desktop hasn't finished
 drawing, or one it's drawing again because the buffer was reported free too
 early. Half-drawn blocks show as sparkles when compressed, black strips when
 not. Seen on two GPU vendors, so most likely in wlroots' direct scan-out path,
 not in a driver.
 
-**Workaround:** `WLR_SCENE_DISABLE_DIRECT_SCANOUT=1` for desktop0's sway, on
+**Workaround, if it comes back:** `WLR_SCENE_DISABLE_DIRECT_SCANOUT=1` for desktop0's sway, on
 the `export` line in `rootfs/usr/local/sbin/display-init`. Costs one
 full-screen copy per frame of fullscreen video. To try it on the box until the
 next reboot:
