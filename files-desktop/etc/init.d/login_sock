@@ -19,9 +19,8 @@ SOCK=/run/desktop/login/login.sock
 # password, but only within its own connection; without the limit something
 # controlling desktop0 could guess the root password in parallel.
 # ixon=0: no XON/XOFF, so Ctrl+S doesn't stop the terminal (sane turns it on).
-# nonblock (here and in desktop0's login-shell): a full pty or socket doesn't
-# block socat's write. Limit: more than ~4 KB of input nobody reads (a big
-# paste during long output) can still stall it, and long output is slower.
+# Limit: more than ~4 KB of input nobody reads (a big paste during long output)
+# blocks socat's write to the pty, and with it the output: a deadlock.
 # TERM for the login's terminal (desktop0's foot): set on the service, socat
 # passes it on, and BusyBox's login keeps TERM when it clears the rest.
 
@@ -31,8 +30,8 @@ start_service() {
 	chmod 755 /run/desktop/login           # desktop0's display user passes it
 	procd_open_instance
 	procd_set_param command socat \
-		"UNIX-LISTEN:$SOCK,fork,max-children=1,unlink-early,mode=0600,user=65000,nonblock" \
-		"EXEC:/bin/login,pty,setsid,ctty,stderr,sane,ixon=0,nonblock"
+		"UNIX-LISTEN:$SOCK,fork,max-children=1,unlink-early,mode=0600,user=65000" \
+		"EXEC:/bin/login,pty,setsid,ctty,stderr,sane,ixon=0"
 	procd_set_param env TERM=xterm-256color
 	procd_set_param respawn
 	procd_close_instance
