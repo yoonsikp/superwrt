@@ -134,7 +134,7 @@ disk (GPT), one or two of them
 - **Fresh install**: only a fresh image (its ESP has `fresh-install`) may make a pool. If
   exactly one other overlay pool is there (the surviving half of a mirror, e.g. on a
   microSD), it's taken over and mirrored onto the new disk: settings and passphrase are the
-  old ones. Two disks with the same ESP GUID (a clone, or one image `dd`'d twice) stop the boot.
+  old ones; afterwards `zpool detach` the dead disk. Two disks with the same ESP GUID (a clone, or one image `dd`'d twice) stop the boot.
 - **Upgrades** (`docs/UPGRADE.md`): the settings go into the new build's dataset first, then
   sysupgrade writes the new UKI to another boot disk's ESP and tries it once (`BootNext`); the
   running build stays the default until the new one has booted (`/etc/init.d/bootorder`). A

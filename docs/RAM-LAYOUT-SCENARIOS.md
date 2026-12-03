@@ -1,7 +1,7 @@
 # RAM layout: what can happen to disks, ZFS and boot
 
 Each scenario: what the code does, and the outcome. **OK**: handled. **GAP**: wrong or unsafe
-behaviour in the code as of commit 66da912 (fix: "Changes" below). **LIMIT**: inherent, documented.
+behaviour in the code as of commit 66da912 (fixed since: "Changes" below). **LIMIT**: inherent, documented.
 "Tested" means run in QEMU (OVMF, swtpm); everything else is read from the code.
 
 ## Install and first boot
@@ -26,8 +26,8 @@ behaviour in the code as of commit 66da912 (fix: "Changes" below). **LIMIT**: in
 | 11 | Normal boot, passphrase typed | Unlocks, overlay mounted, settings kept | OK (tested) |
 | 12 | Wrong passphrase | `zfs load-key` asks again, endlessly, on both prompts | OK |
 | 13 | Forgotten passphrase, nothing stored | Boot waits for ever | LIMIT (encryption) |
-| 14 | Key sealed to the TPM, same board | Unlocks unattended | OK (test pending) |
-| 15 | TPM cleared, replaced, or another board | Unseal fails: asks the passphrase | OK (test pending) |
+| 14 | Key sealed to the TPM, same board | Unlocks unattended | OK (tested) |
+| 15 | TPM cleared, replaced, or another board | Unseal fails: asks the passphrase | OK (tested) |
 | 16 | Secure Boot turned off, keys or firmware changed (PCR 7 differs) | Unseal fails: asks | OK |
 | 17 | No TPM at all | `tpm2_*` fails: asks | OK |
 | 18 | Empty-passphrase key file deleted (`<pool>/unlock`) | Asks for a passphrase that never existed | LIMIT (crypto-erase; must be said loudly) |
@@ -67,7 +67,7 @@ behaviour in the code as of commit 66da912 (fix: "Changes" below). **LIMIT**: in
 
 | # | Scenario | What happens | Outcome |
 |---|---|---|---|
-| 45 | Pool mirrored to a microSD (or USB stick) the firmware can't boot; the main disk dies | The pool and settings survive on the microSD, but nothing can boot. A new disk with the image gets a new, empty pool (#9) | **GAP**: a fresh install should take over the surviving pool and mirror onto the new disk |
+| 45 | Pool mirrored to a microSD (or USB stick) the firmware can't boot; the main disk dies | The pool and settings survive on the microSD, but nothing can boot. A new disk with the image gets a new, empty pool (#9) | Fixed: a fresh install takes the surviving pool over and mirrors it onto the new disk (tested: old passphrase and settings, new disk resilvered); then `zpool detach` the dead disk |
 | 46 | `add-boot-disk` on a disk the firmware can't boot | It becomes a boot disk; upgrades try it and silently fail (#43) | **GAP** (#38); README should say: data-only mirrors with `zpool attach` |
 | 47 | `zpool attach` of a non-boot device (no ESP, or not ours) | Extra mirror; never written by sysupgrade | OK |
 | 48 | `add-boot-disk` on a disk already in the pool | Repartitions a live pool member before failing at `zpool attach` | **GAP**: must refuse; a disk whose ESP is damaged needs a repair mode instead |
@@ -138,6 +138,12 @@ behaviour in the code as of commit 66da912 (fix: "Changes" below). **LIMIT**: in
 | 98 | Box moved to another board | Different TPM: asks; boot entries remade | OK |
 | 99 | RAM: root (~125 MB) plus ZFS ARC on a 1 GB box | Works; ARC shrinks under pressure | OK |
 | 100 | Two boot disks both fail | Nothing to boot; the pool is gone | LIMIT |
+
+## Found by testing
+
+| # | Scenario | What happened | Outcome |
+|---|---|---|---|
+| 101 | Any RAM-layout sysupgrade | Stage 2's RAM root lacked `tr` and `readlink`: the boot disk wasn't found, nothing was written, and upstream's stage 2 still said "Upgrade completed" | Fixed (copied into stage 2; the failure is said) |
 
 ## Changes (from the GAPs above)
 
