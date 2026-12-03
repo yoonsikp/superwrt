@@ -27,8 +27,9 @@ Tested (Debian sid chroot, headless): a headless sway at
 | Debian 0.20.2-1 | 1276x693 | 1.0 (stretched: blurry) |
 | 0.20.2-1 + this patch | 1920x1080 | 1.5 (sharp) |
 
-Not tested yet: on the box (desktop1, Debian sid sway 1.11 with
-`libwlroots-0.20`).
+On the box: desktop1 (Debian sid, sway with `libwlroots-0.20`), desktop0
+at `scale 1.5`: the nested sway is sharp with the patched package,
+blurry without.
 
 ## Build Debian's package with the patch (Debian sid)
 
