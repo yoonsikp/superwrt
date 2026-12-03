@@ -1,22 +1,9 @@
 sway 1.11: bindsym/bindcode --passthrough
 
-A key that runs a press binding is kept from the focused window: it gets
-neither that key's press nor its release. With --passthrough the key is
-still sent on, as if no binding had matched, and the command runs too.
-For desktop0's Ctrl+Alt label bindings (Ctrl+Alt_L, Mod1+Control_L, ...:
-"nop ws-label"): without it the desktops lose the second of the two
-keys, and nested KWin, which tracks modifiers from key events only, gets
-Ctrl+Alt+T as Ctrl+T. Only those four bindings use it; the desktop
-switches (Ctrl+Alt+1..6, Ctrl+Alt+0) still keep their key.
-
-Keyboard bindings only, not part of what makes two bindings the same
-(like --no-repeat). No effect with --release, which never keeps keys.
-Binding repeats while held are unchanged (sway's, as before; the window
-gets the key's press once, and does its own repeat, if any).
-
-Built by build-rootfs.sh, after sway-sandboxed-placement.patch and
-swaybar-status-align.patch (different files except include/sway/config.h,
-different hunks). Base: sway 1.11.
+A press binding with --passthrough runs and still sends its key to the
+focused window. For desktop0's Ctrl+Alt label bindings: without it the
+desktops lose the second key (nested KWin gets Ctrl+Alt+T as Ctrl+T).
+Applied after the other two patches. Base: sway 1.11.
 diff --git a/include/sway/config.h b/include/sway/config.h
 index f835e4f..e5197de 100644
 --- a/include/sway/config.h
