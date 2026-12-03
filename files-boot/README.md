@@ -5,6 +5,7 @@ disk layouts, p1-p3 and the RAM layout (README "Disk Layout"); one root filesyst
 
 ```
 etc/inittab                    login on the serial console only (no VTs)
+run -> var/run                 /run from the start (OpenWrt links it at S10): preinit's desktop0 and LXC need it
 etc/init.d/bootorder           RAM layout: trial check, boot entries, a build that booted becomes the default
 etc/init.d/efivarfs            mounts efivarfs for efibootmgr (the boot entry)
 lib/preinit/30_failsafe_wait   replaces OpenWrt's: failsafe is off, so no wait at boot

@@ -92,12 +92,13 @@ ask_key() {
 	kmodloader   # then up to 10 s for a keyboard (desktop0 has no input hotplug)
 	for d in 1 2 3 4 5 6 7 8 9 10; do grep -qsx 120013 /sys/class/input/input*/capabilities/ev && break; sleep 1; done
 	for d in /sys/class/drm/card* /sys/class/drm/renderD* /sys/class/input/event*; do
-		n=$(sed -n 's/^DEVNAME=//p' "$d/uevent") && [ -n "$n" ] && [ ! -e "/dev/$n" ] &&
+		n=$(sed -n 's/^DEVNAME=//p' "$d/uevent" 2>/dev/null) && [ -n "$n" ] && [ ! -e "/dev/$n" ] &&
 			mkdir -p "/dev/${n%/*}" && mknod "/dev/$n" c $(tr : ' ' < "$d/dev")
 	done
-	mkdir -p /tmp/run/desktop/login /tmp/run/desktop/1/wayland /tmp/run/desktop/2/wayland \
-		/tmp/run/desktop/3/wayland /tmp/run/desktop/4/wayland /tmp/run/desktop/5/wayland /tmp/run/desktop/6/wayland
-	chmod 700 /tmp/run/desktop; chmod 755 /tmp/run/desktop/login
+	mkdir -p /tmp/run   # /run is /var/run in the image (files-boot/run), /var is /tmp
+	mkdir -p /run/desktop/login /run/desktop/1/wayland /run/desktop/2/wayland \
+		/run/desktop/3/wayland /run/desktop/4/wayland /run/desktop/5/wayland /run/desktop/6/wayland
+	chmod 700 /run/desktop; chmod 755 /run/desktop/login
 	mount --bind / /rom
 	socat "UNIX-LISTEN:/run/desktop/login/login.sock,fork,max-children=1,unlink-early,mode=0600,user=65000" \
 		"EXEC:/usr/libexec/overlay-key $1 $2,pty,setsid,ctty,stderr,sane" & pids="$pids $!"
