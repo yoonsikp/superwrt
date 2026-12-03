@@ -8,7 +8,7 @@ behaviour in the code as of commit 66da912 (fixed since: "Changes" below). **LIM
 
 | # | Scenario | What happens | Outcome |
 |---|---|---|---|
-| 1 | Fresh `dd` install, first boot | p2 empty: pool created, passphrase asked (serial and desktop0) | OK (tested) |
+| 1 | Fresh `dd` install, first boot | p2 empty: pool created, passphrase asked (serial and desktop0) | OK (tested, on serial and on the screen) |
 | 2 | Power loss during `zpool create` at first boot | p2 holds a half-written pool: import fails, `blkid` sees `zfs_member`, nothing is created: reboot loop | **GAP**: a fresh install can't recover without a new `dd` |
 | 3 | Power loss after the overlay dataset is created with an empty passphrase, before the key file is written | The overlay exists, its random key is lost: every boot asks for a passphrase nobody knows | **GAP**: key must be stored before the dataset is created |
 | 4 | Power loss after the passphrase is set, before the build dataset is created | Next boot: asks the passphrase, creates the dataset | OK |
@@ -55,7 +55,7 @@ behaviour in the code as of commit 66da912 (fixed since: "Changes" below). **LIM
 | 35 | NVRAM reset (boot entries gone) | Firmware boots a disk's default path; `bootorder` remakes the entries | OK (tested) |
 | 36 | Firmware reorders `BootOrder` | `bootorder` puts the running build first again | OK |
 | 37 | Firmware deletes entries of missing disks | Remade when the disk is back | OK |
-| 38 | Firmware ignores `BootNext` | The old build boots; the new build is never tried; next upgrade writes the same disk again | **GAP**: silent; an upgrade that never boots must be reported |
+| 38 | Firmware ignores `BootNext` | The old build boots; the new build is never tried; next upgrade writes the same disk again | Fixed: reported, disk skipped until it boots (tested with a UKI the firmware can't load) |
 | 39 | Firmware without writable NVRAM | `efibootmgr` fails; upgrades still write; boots by firmware default | **GAP** (as #38) |
 | 40 | Secure Boot keys reset / only Microsoft keys | UKI refused | LIMIT (re-enrol keys) |
 | 41 | UKI corrupted on the first disk in `BootOrder`, Secure Boot on | Firmware refuses it and tries the next entry | OK |
@@ -70,9 +70,9 @@ behaviour in the code as of commit 66da912 (fixed since: "Changes" below). **LIM
 | 45 | Pool mirrored to a microSD (or USB stick) the firmware can't boot; the main disk dies | The pool and settings survive on the microSD, but nothing can boot. A new disk with the image gets a new, empty pool (#9) | Fixed: a fresh install takes the surviving pool over and mirrors it onto the new disk (tested: old passphrase and settings, new disk resilvered); then `zpool detach` the dead disk |
 | 46 | `add-boot-disk` on a disk the firmware can't boot | It becomes a boot disk; upgrades try it and silently fail (#43) | **GAP** (#38); README should say: data-only mirrors with `zpool attach` |
 | 47 | `zpool attach` of a non-boot device (no ESP, or not ours) | Extra mirror; never written by sysupgrade | OK |
-| 48 | `add-boot-disk` on a disk already in the pool | Repartitions a live pool member before failing at `zpool attach` | **GAP**: must refuse; a disk whose ESP is damaged needs a repair mode instead |
+| 48 | `add-boot-disk` on a disk already in the pool | Repartitions a live pool member before failing at `zpool attach` | Fixed: restores its ESP only (tested) |
 | 49 | `add-boot-disk` on a disk holding other data (another pool, a filesystem) | Erased without asking | **GAP**: refuse disks in use; ask before erasing one with data |
-| 50 | `add-boot-disk` on the running boot disk | Refused | OK |
+| 50 | `add-boot-disk` on the running boot disk | Refused | OK (tested) |
 | 51 | `add-boot-disk` on a too small disk | `sfdisk` fails before anything else | OK |
 | 52 | Power loss during `add-boot-disk`, before `zpool attach` | New disk has partitions (and maybe the ESP), isn't in the pool: ignored; rerun works | OK |
 | 53 | Power loss during the resilver after `zpool attach` | ZFS resumes it | OK |
@@ -82,16 +82,16 @@ behaviour in the code as of commit 66da912 (fixed since: "Changes" below). **LIM
 | 57 | Disks change ports or names | Everything by GUID | OK |
 | 58 | A third boot disk | Upgrades rotate (the disk last in `BootOrder`) | OK |
 | 59 | Pull the only boot disk while running | Root in RAM keeps running; overlay writes wait; replug: `zfs-resume` | OK (test pending) |
-| 60 | Pull a mirror half while running, replug | Pool degraded; whether ZFS takes it back by itself without zed is unknown | **test pending** (fix 3) |
+| 60 | Pull a mirror half while running, replug | Stayed REMOVED (no zed) | Fixed: `zfs-resume` brings it back online and resilvers (tested) |
 | 61 | Grow p2 and `zpool online -e` | Upgrades compare p1 only | OK |
 | 62 | `zpool add` of a single device | ZFS wants `-f`; the device isn't a boot disk | OK / LIMIT (#28) |
-| 63 | A boot disk's ESP reformatted or damaged | No UKI: not a boot disk any more, no entry, never written; single disk: unbootable | **GAP**: should be reported, with a repair (`add-boot-disk` repair mode) |
+| 63 | A boot disk's ESP reformatted or damaged | No UKI: not a boot disk any more, no entry, never written; single disk: unbootable | Fixed: named in the log, `add-boot-disk` restores it (tested) |
 
 ## Upgrades (sysupgrade)
 
 | # | Scenario | What happens | Outcome |
 |---|---|---|---|
-| 64 | Two disks, normal upgrade | Writes the other ESP, `BootNext`, settings to the new dataset; new build becomes default | OK (test pending) |
+| 64 | Two disks, normal upgrade | Writes the other ESP, `BootNext`, settings to the new dataset; new build becomes default | OK (tested) |
 | 65 | Power loss while writing the other ESP | Running disk untouched; old build boots; the half-written ESP has no UKI (#63) | OK, but **GAP** #63 |
 | 66 | Power loss after the ESP and `BootNext` are written, before the settings are copied | The new build boots with an empty overlay: default settings, **no root password** | **GAP**: settings must be in place before p1 and `BootNext` |
 | 67 | Settings can't be copied (any error) | Upgrade carries on; new build starts unconfigured | **GAP**: same; must stop before writing |
@@ -144,6 +144,9 @@ behaviour in the code as of commit 66da912 (fixed since: "Changes" below). **LIM
 | # | Scenario | What happened | Outcome |
 |---|---|---|---|
 | 101 | Any RAM-layout sysupgrade | Stage 2's RAM root lacked `tr` and `readlink`: the boot disk wasn't found, nothing was written, and upstream's stage 2 still said "Upgrade completed" | Fixed (copied into stage 2; the failure is said) |
+| 102 | Any RAM-layout sysupgrade | `get_partitions` indents its table: the p1 filter emptied it, so the layout check always passed and the settings step failed (nothing written) | Fixed |
+| 103 | Passphrase on the screen (first boot) | `/run` doesn't exist in preinit (OpenWrt links it at S10): LXC and the login socket failed | Fixed: the image has `/run -> var/run` (tested: typed in desktop0, booted) |
+| 104 | A sway binding on F13-F18 | xkb maps them to XF86Tools/XF86Launch5.. keysyms: `bindsym F14` never fires | Note: bind those keys with `bindcode` (test images only; Ctrl+Alt+0 unchanged) |
 
 ## Changes (from the GAPs above)
 
