@@ -227,6 +227,12 @@ Added, built in:
   the pointer hidden, i915 refused sway's next frame ("cursor A busy with a previous
   commit") and the screen kept its old picture until something else changed.
 
+Changed:
+- **Pre-emption**: full (`PREEMPT`, switchable at boot with `preempt=` through
+  `PREEMPT_DYNAMIC`); stock has `PREEMPT_NONE`, the server model.
+- **Transparent huge pages**, `madvise` by default (changeable in
+  `/sys/kernel/mm/transparent_hugepage/enabled`); off in stock.
+
 On in stock, now off:
 - **VT, fbdev (`FB`), fbcon, DRM fbdev emulation**: no console on the screen, no `/dev/fb0`
   (needs `patches/0001-*`, as `kmod-fb` would force them back on).
