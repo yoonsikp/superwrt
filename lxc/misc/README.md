@@ -11,7 +11,7 @@ Video/Wayland only (audio is separate).
 |---|---|
 | Ctrl+Alt+0 | workspace `SYSTEM`: the host's root login (password) |
 | Ctrl+Alt+1 … 6 | `desktop1` … `desktop6`, fullscreen |
-| Ctrl+Alt (alone) | the desktop label: the current workspace's name at the top centre, for 5 s; held: until 5 s after release (also shown for 5 s after every switch, and at start) |
+| Ctrl+Alt (alone) | the desktop label: the current workspace's name at the top centre, for 1 s; held: until 1 s after release (shown for 5 s after every switch, and at start) |
 
 ```
 OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  /rom/usr/share/lxc-system/desktop0 (read-only)
@@ -79,7 +79,7 @@ does the reverse.
 | `lxc/desktop0/rootfs/` | desktop0's own files (copied in by the build) |
 | `…/usr/local/sbin/display-init` | desktop0's PID 1 (under `tini`): `udev-seat.sh`, seatd (`SEATD_VTBOUND=0`), sway as `display`; restarts sway, each time after stopping the old session's processes (everything running as `display`), recreating its runtime folder, and restarting seatd if it died |
 | `…/etc/sway/config` | built-in sway config: keys, slot sockets, tag rules, the desktop label's bar |
-| `…/usr/local/bin/ws-label` | the label bar's `status_command`: the focused workspace's name (built by `jq` from sway's JSON, markup off), shown at start, for 5 s after a switch or rename, and on Ctrl+Alt (`nop ws-label` binding events; repeats while held keep it up); one process, `read -t 5` as the timer |
+| `…/usr/local/bin/ws-label` | the label bar's `status_command`: the focused workspace's name (built by `jq` from sway's JSON, markup off), shown at start and for 5 s after a switch or rename, and for 1 s on Ctrl+Alt (`nop ws-label` binding events; repeats while held keep it up; a switch's label stays 5 s); one process, `read -t` as the timer |
 | `…/usr/local/bin/slot-socket` | one `secctx` per slot, restarted if it exits, stops with sway |
 | `…/usr/local/bin/login-shell` | Ctrl+Alt+0: switch to `SYSTEM`, focus the root shell there or start one (app id `system-login-shell`, assigned to `SYSTEM`); one start at a time (`flock`) |
 | `lxc/desktop0/secctx.c` | creates a tagged socket (see below) |
@@ -749,7 +749,10 @@ state; `wev` as the focused app):
 | `build-rootfs.sh` (`MESA_LLVM=1`) | builds; both patches apply, sway and swaybar without warnings; `jq` installed |
 | Built-in config, from the built rootfs | loads without errors; one bar `label`: overlay, `status_align center`, `ws-label` |
 | Label at start / after Ctrl+Alt+2 | shown, hidden 5 s later |
-| Ctrl+Alt held 2 s, and 3 s | shown on press, all the time held, hidden 5 s after release; over 3 s: 67 binding repeats, 0 redraws, no process started by them |
+| Ctrl+Alt tapped | shown on press, hidden 1 s later; tapped again while shown: 1 s from the last press |
+| Ctrl+Alt held 2 s, and 3 s | shown on press, all the time held, hidden 1 s after release; over 3 s: 67 binding repeats, 0 redraws, no process started by them |
+| Ctrl+Alt while a switch's label shows | stays 5 s (from the Ctrl+Alt), not cut to 1 s |
+| Ctrl+Alt, either side, either order (8 combinations) | label on press in all 8 (`us` layout) |
 | Ctrl+Alt+T, Ctrl alone, Alt alone | no label |
 | Workspace renamed while shown | new name at once |
 | Centring, 1920 and 1280 px outputs at once, short and long names | centre within 0.5 px of the output's |

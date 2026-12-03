@@ -28,9 +28,9 @@ bindsym --inhibited Ctrl+Alt+6 workspace desktop6
 
 # Desktop label: the focused workspace's name at the top centre, above the
 # fullscreen desktops, drawn by swaybar (untagged: desktops can't draw over
-# it or hide it). Shown at start, for 5 s after each switch, and on
-# Ctrl+Alt alone (kept up while held: the binding repeats, each repeat
-# restarts the 5 s). nop: sway reports the binding on IPC, where ws-label
+# it or hide it). Shown at start, for 5 s after each switch, and for 1 s
+# on Ctrl+Alt alone (kept up while held: the binding repeats, each repeat
+# restarts the time). nop: sway reports the binding on IPC, where ws-label
 # listens; no process is started, even for repeats.
 # TODO: add --passthrough to these four (a sway patch, not written yet).
 # Without it sway keeps the second key of the two (Alt after Ctrl, or Ctrl
