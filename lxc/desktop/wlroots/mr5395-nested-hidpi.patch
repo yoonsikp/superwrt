@@ -1,0 +1,491 @@
+diff --git a/backend/wayland/backend.c b/backend/wayland/backend.c
+index 0d294b5437900947f599759b9db6eab9a921ae5f..24edd259adadf2415b12797cd5766c2a98d1101c 100644
+--- a/backend/wayland/backend.c
++++ b/backend/wayland/backend.c
+@@ -30,6 +30,7 @@
+ #include "tablet-v2-client-protocol.h"
+ #include "relative-pointer-unstable-v1-client-protocol.h"
+ #include "viewporter-client-protocol.h"
++#include "fractional-scale-v1-client-protocol.h"
+ 
+ struct wlr_wl_linux_dmabuf_feedback_v1 {
+ 	struct wlr_wl_backend *backend;
+@@ -419,6 +420,9 @@ static void registry_global(void *data, struct wl_registry *registry,
+ 	} else if (strcmp(iface, wp_linux_drm_syncobj_manager_v1_interface.name) == 0) {
+ 		wl->drm_syncobj_manager_v1 = wl_registry_bind(registry, name,
+ 			&wp_linux_drm_syncobj_manager_v1_interface, 1);
++	} else if (strcmp(iface, wp_fractional_scale_manager_v1_interface.name) == 0) {
++		wl->fractional_scale_manager = wl_registry_bind(registry, name,
++			&wp_fractional_scale_manager_v1_interface, 1);
+ 	}
+ }
+ 
+@@ -553,6 +557,9 @@ static void backend_destroy(struct wlr_backend *backend) {
+ 	if (wl->viewporter) {
+ 		wp_viewporter_destroy(wl->viewporter);
+ 	}
++	if (wl->fractional_scale_manager) {
++		wp_fractional_scale_manager_v1_destroy(wl->fractional_scale_manager);
++	}
+ 	free(wl->drm_render_name);
+ 	free(wl->activation_token);
+ 	xdg_wm_base_destroy(wl->xdg_wm_base);
+diff --git a/backend/wayland/meson.build b/backend/wayland/meson.build
+index b606a9bb9b059bd2130e6d212e96df4ae8bdf44c..cc786aed3a6c00ca3c9d90cafc8ed9690895952c 100644
+--- a/backend/wayland/meson.build
++++ b/backend/wayland/meson.build
+@@ -13,6 +13,7 @@ wlr_files += files(
+ 
+ client_protos = [
+ 	'drm',
++	'fractional-scale-v1',
+ 	'linux-dmabuf-v1',
+ 	'linux-drm-syncobj-v1',
+ 	'pointer-gestures-unstable-v1',
+diff --git a/backend/wayland/output.c b/backend/wayland/output.c
+index c3442f4110dbe2ef0a9f75b86db0e1019a61afd2..dd184488e57f17a6ce4d4a7a1d37f962bd5f1886 100644
+--- a/backend/wayland/output.c
++++ b/backend/wayland/output.c
+@@ -1,4 +1,5 @@
+ #include <assert.h>
++#include <math.h>
+ #include <stdint.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+@@ -27,6 +28,7 @@
+ #include "xdg-activation-v1-client-protocol.h"
+ #include "xdg-decoration-unstable-v1-client-protocol.h"
+ #include "xdg-shell-client-protocol.h"
++#include "fractional-scale-v1-client-protocol.h"
+ 
+ static const uint32_t SUPPORTED_OUTPUT_STATE =
+ 	WLR_OUTPUT_STATE_BACKEND_OPTIONAL |
+@@ -41,6 +43,8 @@ static size_t last_output_num = 0;
+ 
+ static const char *surface_tag = "wlr_wl_output";
+ 
++static const struct wlr_addon_interface output_layer_addon_impl;
++
+ static struct wlr_wl_output *get_wl_output_from_output(
+ 		struct wlr_output *wlr_output) {
+ 	assert(wlr_output_is_wl(wlr_output));
+@@ -61,6 +65,139 @@ struct wlr_wl_output *get_wl_output_from_surface(struct wlr_wl_backend *wl,
+ 	return output;
+ }
+ 
++static int32_t ceil_scale(float scale) {
++	return (int32_t)ceilf(scale);
++}
++
++static int32_t output_get_main_buffer_scale(struct wlr_wl_output *output) {
++	if (output->fractional_scale != NULL) {
++		// Fractional scale v1 requires that wl_surface buffer scale be set to 1.
++		return 1;
++	}
++	return ceil_scale(output->scale);
++}
++
++static void output_set_main_surface_scale(struct wlr_wl_output *output) {
++	wl_surface_set_buffer_scale(output->surface, output_get_main_buffer_scale(output));
++}
++
++static void output_set_viewport(struct wlr_wl_output *output) {
++	struct wlr_wl_backend *backend = output->backend;
++	if (backend->viewporter == NULL) {
++		return;
++	}
++
++	if (output->viewport == NULL) {
++		output->viewport = wp_viewporter_get_viewport(backend->viewporter,
++			output->surface);
++	}
++
++	// With fractional scale the viewport maps the buffer
++	// back to the parent compositor's logical size.
++	if (output->fractional_scale != NULL) {
++		wp_viewport_set_destination(output->viewport,
++			output->logical_width, output->logical_height);
++	} else if (output->viewport != NULL) {
++		wp_viewport_set_destination(output->viewport, -1, -1);
++	}
++}
++
++static void output_request_state(struct wlr_wl_output *output) {
++	float scale = output->scale;
++	int32_t buffer_width = (int32_t)roundf(output->logical_width * scale);
++	int32_t buffer_height = (int32_t)roundf(output->logical_height * scale);
++
++	struct wlr_output_state state;
++	wlr_output_state_init(&state);
++	wlr_output_state_set_custom_mode(&state, buffer_width, buffer_height, 0);
++	wlr_output_state_set_scale(&state, scale);
++	wlr_output_send_request_state(&output->wlr_output, &state);
++	wlr_output_state_finish(&state);
++}
++
++static void output_set_scale(struct wlr_wl_output *output, float scale) {
++	output->scale = scale;
++
++	output_set_main_surface_scale(output);
++	output_set_viewport(output);
++	output_request_state(output);
++}
++
++static void output_handle_preferred_buffer_scale(void *data,
++		struct wl_surface *surface, int32_t factor) {
++	struct wlr_wl_output *output = data;
++	if (output->backend->fractional_scale_manager != NULL) {
++		return; // Fractional scale v1 override this.
++	}
++	output_set_scale(output, (float)factor);
++}
++
++static void output_handle_preferred_buffer_transform(void *data,
++		struct wl_surface *surface, uint32_t transform) {
++	// TODO: relay transform in the same way we relay scale.
++}
++
++static const struct wl_surface_listener surface_listener = {
++	.preferred_buffer_scale = output_handle_preferred_buffer_scale,
++	.preferred_buffer_transform = output_handle_preferred_buffer_transform,
++};
++
++static void output_handle_fractional_scale_preferred_scale(void *data,
++		struct wp_fractional_scale_v1 *fractional_scale, uint32_t scale) {
++	struct wlr_wl_output *output = data;
++	output_set_scale(output, (float)scale / 120.0f);
++}
++
++static const struct wp_fractional_scale_v1_listener fractional_scale_listener = {
++	.preferred_scale = output_handle_fractional_scale_preferred_scale,
++};
++
++static void cursor_set_scale(struct wlr_wl_output *output, float scale) {
++	output->cursor.scale = scale;
++
++	if (output->cursor.fractional_scale != NULL) {
++		wl_surface_set_buffer_scale(output->cursor.surface, 1);
++		if (output->cursor.viewport != NULL && output->cursor.buffer_width > 0) {
++			int32_t dest_w = (int32_t)roundf(output->cursor.buffer_width / scale);
++			int32_t dest_h = (int32_t)roundf(output->cursor.buffer_height / scale);
++			wp_viewport_set_destination(output->cursor.viewport, dest_w, dest_h);
++		}
++	} else {
++		wl_surface_set_buffer_scale(output->cursor.surface, ceil_scale(scale));
++	}
++
++	update_wl_output_cursor(output);
++}
++
++static void cursor_handle_preferred_buffer_scale(void *data,
++		struct wl_surface *surface, int32_t factor) {
++	struct wlr_wl_output *output = data;
++	if (output->cursor.fractional_scale != NULL) {
++		return;
++	}
++	cursor_set_scale(output, (float)factor);
++}
++
++static void cursor_handle_preferred_buffer_transform(void *data,
++		struct wl_surface *surface, uint32_t transform) {
++	// TODO
++}
++
++static const struct wl_surface_listener cursor_surface_listener = {
++	.preferred_buffer_scale = cursor_handle_preferred_buffer_scale,
++	.preferred_buffer_transform = cursor_handle_preferred_buffer_transform,
++};
++
++static void cursor_handle_fractional_scale_preferred_scale(void *data,
++		struct wp_fractional_scale_v1 *fractional_scale, uint32_t scale) {
++	struct wlr_wl_output *output = data;
++	cursor_set_scale(output, (float)scale / 120.0f);
++}
++
++static const struct wp_fractional_scale_v1_listener cursor_fractional_scale_listener = {
++	.preferred_scale = cursor_handle_fractional_scale_preferred_scale,
++};
++
+ static void surface_frame_callback(void *data, struct wl_callback *cb,
+ 		uint32_t time) {
+ 	struct wlr_wl_output *output = data;
+@@ -914,6 +1051,21 @@ static bool output_set_cursor(struct wlr_output *wlr_output,
+ 	if (output->cursor.surface == NULL) {
+ 		output->cursor.surface =
+ 			wl_compositor_create_surface(backend->compositor);
++		output->cursor.scale = 1.0;
++		wl_surface_add_listener(output->cursor.surface,
++			&cursor_surface_listener, output);
++		if (backend->fractional_scale_manager != NULL && backend->viewporter != NULL) {
++			output->cursor.fractional_scale = wp_fractional_scale_manager_v1_get_fractional_scale(
++				backend->fractional_scale_manager, output->cursor.surface);
++			wp_fractional_scale_v1_add_listener(output->cursor.fractional_scale,
++				&cursor_fractional_scale_listener, output);
++			wl_surface_set_buffer_scale(output->cursor.surface, 1);
++			output->cursor.viewport = wp_viewporter_get_viewport(
++				backend->viewporter, output->cursor.surface);
++		} else {
++			wl_surface_set_buffer_scale(output->cursor.surface,
++				ceil_scale(output->cursor.scale));
++		}
+ 	}
+ 	struct wl_surface *surface = output->cursor.surface;
+ 
+@@ -924,14 +1076,30 @@ static bool output_set_cursor(struct wlr_output *wlr_output,
+ 			return false;
+ 		}
+ 
++		output->cursor.buffer_width = wlr_buffer->width;
++		output->cursor.buffer_height = wlr_buffer->height;
+ 		wl_surface_attach(surface, buffer->wl_buffer, 0, 0);
+ 		wl_surface_damage_buffer(surface, 0, 0, INT32_MAX, INT32_MAX);
+ 		wl_surface_commit(surface);
+ 	} else {
++		output->cursor.buffer_width = 0;
++		output->cursor.buffer_height = 0;
+ 		wl_surface_attach(surface, NULL, 0, 0);
+ 		wl_surface_commit(surface);
+ 	}
+ 
++	if (output->cursor.viewport != NULL) {
++		if (wlr_buffer != NULL) {
++			int32_t dest_w = (int32_t)roundf(output->cursor.buffer_width /
++				output->cursor.scale);
++			int32_t dest_h = (int32_t)roundf(output->cursor.buffer_height /
++				output->cursor.scale);
++			wp_viewport_set_destination(output->cursor.viewport, dest_w, dest_h);
++		} else {
++			wp_viewport_set_destination(output->cursor.viewport, -1, -1);
++		}
++	}
++
+ 	update_wl_output_cursor(output);
+ 	wl_display_flush(backend->remote_display);
+ 	return true;
+@@ -958,6 +1126,12 @@ static void output_destroy(struct wlr_output *wlr_output) {
+ 
+ 	wl_list_remove(&output->link);
+ 
++	if (output->cursor.viewport) {
++		wp_viewport_destroy(output->cursor.viewport);
++	}
++	if (output->cursor.fractional_scale) {
++		wp_fractional_scale_v1_destroy(output->cursor.fractional_scale);
++	}
+ 	if (output->cursor.surface) {
+ 		wl_surface_destroy(output->cursor.surface);
+ 	}
+@@ -979,6 +1153,12 @@ static void output_destroy(struct wlr_output *wlr_output) {
+ 	if (output->drm_syncobj_surface_v1) {
+ 		wp_linux_drm_syncobj_surface_v1_destroy(output->drm_syncobj_surface_v1);
+ 	}
++	if (output->viewport) {
++		wp_viewport_destroy(output->viewport);
++	}
++	if (output->fractional_scale) {
++		wp_fractional_scale_v1_destroy(output->fractional_scale);
++	}
+ 	if (output->zxdg_toplevel_decoration_v1) {
+ 		zxdg_toplevel_decoration_v1_destroy(output->zxdg_toplevel_decoration_v1);
+ 	}
+@@ -1005,10 +1185,14 @@ void update_wl_output_cursor(struct wlr_wl_output *output) {
+ 		assert(pointer->output == output);
+ 		assert(output->enter_serial);
+ 
++		// Hotspot must be in logical coordinates when buffer_scale is set.
++		float scale = output->cursor.scale;
++		int32_t hotspot_x = ceil_scale((float)output->cursor.hotspot_x / scale);
++		int32_t hotspot_y = ceil_scale((float)output->cursor.hotspot_y / scale);
++
+ 		struct wlr_wl_seat *seat = pointer->seat;
+ 		wl_pointer_set_cursor(seat->wl_pointer, output->enter_serial,
+-			output->cursor.surface, output->cursor.hotspot_x,
+-			output->cursor.hotspot_y);
++			output->cursor.surface, hotspot_x, hotspot_y);
+ 	}
+ }
+ 
+@@ -1036,17 +1220,20 @@ static void xdg_surface_handle_configure(void *data,
+ 	struct wlr_wl_output *output = data;
+ 	assert(output && output->xdg_surface == xdg_surface);
+ 
+-	int32_t req_width = output->wlr_output.width;
+-	int32_t req_height = output->wlr_output.height;
++	int32_t logical_width = output->logical_width;
++	int32_t logical_height = output->logical_height;
+ 	if (output->requested_width > 0) {
+-		req_width = output->requested_width;
++		logical_width = output->requested_width;
+ 		output->requested_width = 0;
+ 	}
+ 	if (output->requested_height > 0) {
+-		req_height = output->requested_height;
++		logical_height = output->requested_height;
+ 		output->requested_height = 0;
+ 	}
+ 
++	output->logical_width = logical_width;
++	output->logical_height = logical_height;
++
+ 	if (output->unmap_callback != NULL) {
+ 		return;
+ 	}
+@@ -1061,11 +1248,7 @@ static void xdg_surface_handle_configure(void *data,
+ 		return;
+ 	}
+ 
+-	struct wlr_output_state state;
+-	wlr_output_state_init(&state);
+-	wlr_output_state_set_custom_mode(&state, req_width, req_height, 0);
+-	wlr_output_send_request_state(&output->wlr_output, &state);
+-	wlr_output_state_finish(&state);
++	output_set_scale(output, output->scale);
+ }
+ 
+ static const struct xdg_surface_listener xdg_surface_listener = {
+@@ -1108,9 +1291,15 @@ static struct wlr_wl_output *output_create(struct wlr_wl_backend *backend,
+ 	}
+ 	struct wlr_output *wlr_output = &output->wlr_output;
+ 
++	// Default logical dimensions.
++	output->logical_width = 1280;
++	output->logical_height = 720;
++	output->scale = 1.0f;
++
+ 	struct wlr_output_state state;
+ 	wlr_output_state_init(&state);
+-	wlr_output_state_set_custom_mode(&state, 1280, 720, 0);
++	wlr_output_state_set_custom_mode(&state, output->logical_width,
++		output->logical_height, 0);
+ 
+ 	wlr_output_init(wlr_output, &backend->backend, &output_impl,
+ 		backend->event_loop, &state);
+@@ -1173,6 +1362,15 @@ struct wlr_output *wlr_wl_output_create(struct wlr_backend *wlr_backend) {
+ 		return NULL;
+ 	}
+ 
++	wl_surface_add_listener(output->surface, &surface_listener, output);
++	if (backend->fractional_scale_manager != NULL) {
++		output->fractional_scale =
++			wp_fractional_scale_manager_v1_get_fractional_scale(
++			backend->fractional_scale_manager, output->surface);
++		wp_fractional_scale_v1_add_listener(output->fractional_scale,
++			&fractional_scale_listener, output);
++	}
++
+ 	output->own_surface = true;
+ 
+ 	output->xdg_surface =
+@@ -1243,6 +1441,15 @@ struct wlr_output *wlr_wl_output_create_from_surface(struct wlr_backend *wlr_bac
+ 		return NULL;
+ 	}
+ 
++	wl_surface_add_listener(output->surface, &surface_listener, output);
++	if (backend->fractional_scale_manager != NULL) {
++		output->fractional_scale =
++			wp_fractional_scale_manager_v1_get_fractional_scale(
++			backend->fractional_scale_manager, output->surface);
++		wp_fractional_scale_v1_add_listener(output->fractional_scale,
++			&fractional_scale_listener, output);
++	}
++
+ 	output_start(output);
+ 
+ 	return &output->wlr_output;
+diff --git a/backend/wayland/pointer.c b/backend/wayland/pointer.c
+index b61e32cd0760daef0149a95e9cc183e3fcfe33a0..ebd4d591d651bc84b97c1efbfc3e5474192c4659 100644
+--- a/backend/wayland/pointer.c
++++ b/backend/wayland/pointer.c
+@@ -88,12 +88,13 @@ static void pointer_handle_motion(void *data, struct wl_pointer *wl_pointer,
+ 		return;
+ 	}
+ 
+-	struct wlr_output *wlr_output = &pointer->output->wlr_output;
++	// Parent compositor sends coordinates in logical (unscaled) space.
++	struct wlr_wl_output *output = pointer->output;
+ 	struct wlr_pointer_motion_absolute_event event = {
+ 		.pointer = &pointer->wlr_pointer,
+ 		.time_msec = time,
+-		.x = wl_fixed_to_double(sx) / wlr_output->width,
+-		.y = wl_fixed_to_double(sy) / wlr_output->height,
++		.x = wl_fixed_to_double(sx) / output->logical_width,
++		.y = wl_fixed_to_double(sy) / output->logical_height,
+ 	};
+ 	wl_signal_emit_mutable(&pointer->wlr_pointer.events.motion_absolute, &event);
+ }
+diff --git a/backend/wayland/seat.c b/backend/wayland/seat.c
+index f178d9baf9aa1a59f4319f775d4dec82bc2a09ea..bb79bd3116869e3c5ff928dfe24ac9aeb5c95894 100644
+--- a/backend/wayland/seat.c
++++ b/backend/wayland/seat.c
+@@ -121,8 +121,9 @@ static void touch_coordinates_to_absolute(struct wlr_wl_seat *seat,
+ 	 */
+ 	struct wlr_wl_output *output, *tmp;
+ 	wl_list_for_each_safe(output, tmp, &seat->backend->outputs, link) {
+-		*sx = wl_fixed_to_double(x) / output->wlr_output.width;
+-		*sy = wl_fixed_to_double(y) / output->wlr_output.height;
++		// Parent compositor sends coordinates in logical (unscaled) space.
++		*sx = wl_fixed_to_double(x) / output->logical_width;
++		*sy = wl_fixed_to_double(y) / output->logical_height;
+ 		return; // Choose the first output in the list
+ 	}
+ 
+diff --git a/backend/wayland/tablet_v2.c b/backend/wayland/tablet_v2.c
+index 3f6a16eed0d3fcd36e18c7f11cbf61abb63aa96c..41f2fd8dc369e1e7d9a084bcb2206d46b27d775e 100644
+--- a/backend/wayland/tablet_v2.c
++++ b/backend/wayland/tablet_v2.c
+@@ -534,8 +534,9 @@ static void handle_tablet_tool_motion(void *data, struct zwp_tablet_tool_v2 *id,
+ 	struct wlr_wl_output *output = tool->output;
+ 	assert(output);
+ 
+-	tool->x = wl_fixed_to_double(x) / output->wlr_output.width;
+-	tool->y = wl_fixed_to_double(y) / output->wlr_output.height;
++	// Parent compositor sends coordinates in logical (unscaled) space.
++	tool->x = wl_fixed_to_double(x) / output->logical_width;
++	tool->y = wl_fixed_to_double(y) / output->logical_height;
+ }
+ 
+ static void handle_tablet_tool_pressure(void *data,
+diff --git a/include/backend/wayland.h b/include/backend/wayland.h
+index e24eb9fdfb2660d819eb4ff3e499da1a0c5f5097..947e90f1853be6eeedb822cea46da21bfac97ab6 100644
+--- a/include/backend/wayland.h
++++ b/include/backend/wayland.h
+@@ -53,6 +53,7 @@ struct wlr_wl_backend {
+ 	struct xdg_activation_v1 *activation_v1;
+ 	struct wl_subcompositor *subcompositor;
+ 	struct wp_viewporter *viewporter;
++	struct wp_fractional_scale_manager_v1 *fractional_scale_manager;
+ 	char *drm_render_name;
+ };
+ 
+@@ -99,6 +100,11 @@ struct wlr_wl_output {
+ 	struct wlr_wl_backend *backend;
+ 	struct wl_list link;
+ 
++	// From parent compositor, unscaled.
++	int32_t logical_width, logical_height;
++	// Preferred scale from parent compositor.
++	float scale;
++
+ 	struct wl_surface *surface;
+ 	bool own_surface;
+ 	struct wl_callback *frame_callback;
+@@ -106,6 +112,8 @@ struct wlr_wl_output {
+ 	struct xdg_toplevel *xdg_toplevel;
+ 	struct zxdg_toplevel_decoration_v1 *zxdg_toplevel_decoration_v1;
+ 	struct wp_linux_drm_syncobj_surface_v1 *drm_syncobj_surface_v1;
++	struct wp_viewport *viewport;
++	struct wp_fractional_scale_v1 *fractional_scale;
+ 	struct wl_list presentation_feedbacks;
+ 
+ 	char *title;
+@@ -130,6 +138,10 @@ struct wlr_wl_output {
+ 		struct wlr_wl_pointer *pointer;
+ 		struct wl_surface *surface;
+ 		int32_t hotspot_x, hotspot_y;
++		float scale;
++		struct wp_fractional_scale_v1 *fractional_scale;
++		struct wp_viewport *viewport;
++		int32_t buffer_width, buffer_height;
+ 	} cursor;
+ };
+ 
