@@ -103,7 +103,7 @@ ask_key() {
 	chmod 700 /run/desktop; chmod 755 /run/desktop/login
 	mount --bind / /rom
 	socat "UNIX-LISTEN:/run/desktop/login/login.sock,fork,max-children=1,unlink-early,mode=0600,user=65000" \
-		"EXEC:/usr/libexec/overlay-key $1 $2,pty,setsid,ctty,stderr,sane" & pids="$pids $!"
+		"EXEC:/usr/libexec/overlay-key $1 $2,pty,setsid,ctty,stderr,sane,ixon=0" & pids="$pids $!"
 	lxc-start -P /rom/usr/share/lxc-system -n desktop0 -s lxc.environment=UDEV_SEAT_ALL=1
 	echo "- overlay passphrase: serial console, or Ctrl+Alt+0 on the screen -" >/dev/console
 	until [ "$(zfs get -H -o value keystatus "$2" 2>/dev/null)" = available ]; do sleep 1; done
