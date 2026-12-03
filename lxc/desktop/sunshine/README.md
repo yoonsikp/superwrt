@@ -55,7 +55,8 @@ Patch base: libvirtualhid `45443d6` (master, 23 Nov 2026); also applies to
 and builds at `dd8153d`, the commit Sunshine `433c876` pins.
 
 Sunshine `433c876` built with it by these instructions (Debian 13.8
-chroot, gcc 14): `sunshine_2026.1123.0-superwrt1_amd64.deb`, 20 MB. On a
+chroot, gcc 14; built again the same way on 3 Dec 2026):
+`sunshine_2026.1123.0-superwrt1_amd64.deb`, 20 MB. On a
 fresh minimal trixie it installs from Debian's repositories, all libraries
 found. Run under a headless sway 1.10 (Debian's) with `capture = wlr` and
 no `/dev/uinput`: screen capture finds the output, libvirtualhid creates
@@ -185,3 +186,51 @@ apt install -y ./build/cpack_artifacts/sunshine_*.deb
   `swaymsg -t get_inputs | grep identifier` should list
   `wlr_virtual_pointer_v1` and `wlr_virtual_keyboard_v1`, not Sunshine's
   uinput devices (`beef:dead`).
+
+## In a KDE Plasma desktop (KWin nested)
+
+Works on Debian **sid** (KWin 6.7), not on Debian 13: there input only
+reaches X11 programs (below). Tested on the box with this package.
+
+**Capture:** KWin's own screencast (`kwingrab`, chosen by itself; no
+`capture` setting). It sends the frames over PipeWire, so the desktop needs
+PipeWire running (`pipewire`, `wireplumber`; not masked, unlike the sound
+servers in `desktop-session.service`'s notes). Without it: `[kwingrab]
+Failed to create PipeWire context`, then every encoder fails ("Unable to
+find display or encoder"). KWin allows the screencast to Sunshine through
+the package's `dev.lizardbyte.app.Sunshine.kwin.desktop` (only
+`zkde_screencast_unstable_v1`). The desktop portal isn't needed.
+
+**Input:** KWin offers neither `zwlr_virtual_pointer_manager_v1` nor
+`zwp_virtual_keyboard_manager_v1` (`wayland-info`), so the patch's Wayland
+path fails and libvirtualhid falls back to XTest, into Xwayland
+(`DISPLAY=:0`; start Sunshine from the Plasma session). What happens there
+depends on Xwayland:
+
+| Desktop | Xwayland | Input from Moonlight |
+|---|---|---|
+| sid, KWin 6.7 | built with libei (needs `libei1`) | everywhere: KWin starts Xwayland with a libei connection (`LIBEI_SOCKET=/proc/self/fd/N` in its environment), takes the XTest events through it and delivers them to all windows, after asking once (KWin's own prompt) |
+| Debian 13, KWin 6.3 | without libei | X11 programs only: the events stay in Xwayland; no prompt |
+| Debian 13 or sid, nested sway | not involved | everywhere, through the patch's Wayland path |
+
+Not used: KWin's fake input (the permission file doesn't grant it), the
+desktop portal's RemoteDesktop (only with `capture = portal`). LizardByte's
+own Debian package (2026.914) set up no input at all in a KDE desktop
+without uinput; use this build.
+
+**Other packages** a minimal Plasma install (`--no-install-recommends`)
+leaves out:
+
+- `avahi-daemon` (and `systemctl enable --now avahi-daemon`): Sunshine
+  announces itself through it ("Failed to create client: Daemon not
+  running" without it, and Moonlight doesn't list the desktop; it can
+  still be added by IP).
+- `intel-media-va-driver` (Intel) for `vaapi` encoding; `vainfo --display
+  drm --device /dev/dri/renderD128` should list `VAEntrypointEncSlice`
+  (`EncSliceLP` on Apollo Lake) for `VAProfileH264*`. Apollo Lake encodes
+  H.264 only (no HEVC, AV1).
+
+**Sound** isn't streamed: Sunshine records the monitor of its own
+`sink-sunshine-stereo`, which desktop0's `sec_pulse` refuses ("pa_simple_new()
+failed: Access denied"; see `../../misc/audio.md`, `full_audio` for a
+desktop that may record).
