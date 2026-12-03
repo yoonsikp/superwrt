@@ -82,7 +82,7 @@ does the reverse.
 | `…/etc/sway/config` | built-in sway config: keys, slot sockets, tag rules, the desktop label's bar |
 | `…/usr/local/bin/ws-label` | the label bar's `status_command`: the focused workspace's name (built by `jq` from sway's JSON, markup off), shown at start and for 5 s after a switch or rename, and for 1 s on Ctrl+Alt (`nop ws-label` binding events; repeats while held keep it up; a switch's label stays 5 s); one process, `read -t` as the timer |
 | `…/usr/local/bin/slot-socket` | one `secctx` per slot, restarted if it exits, stops with sway |
-| `…/usr/local/bin/login-shell` | Ctrl+Alt+0: switch to `SYSTEM`, focus the root shell there or start one (app id `system-login-shell`, assigned to `SYSTEM`); one start at a time (`flock`) |
+| `…/usr/local/bin/login-shell` | Ctrl+Alt+0: switch to `SYSTEM`, focus the root shell there or start one (app id `system-login-shell`, assigned to `SYSTEM`); one start at a time (`flock`); foot with JetBrains Mono 11 (`monospace` for what it lacks), no middle-click paste |
 | `lxc/desktop0/secctx.c` | creates a tagged socket (see below) |
 | `lxc/desktop0/sec_pulse.c` | PulseAudio proxy per slot: playback yes, recording no ([audio.md](audio.md)) |
 | `lxc/desktop0/Makefile` | builds `secctx` and `sec_pulse` (inside the build) |
@@ -96,6 +96,7 @@ does the reverse.
 | `files-desktop/etc/sway/config` | **local sway settings** (outputs, keyboard layout), edited on the host |
 | `files-desktop/etc/init.d/desktop` | starts/stops desktop0 and the desktops |
 | `files-desktop/etc/init.d/login_sock` | Ctrl+Alt+0 host side: `socat` runs `/bin/login` per connection |
+| `files-desktop/etc/profile.d/resize.sh` | that login's terminal size: its pty (made by socat) starts at 0×0, so BusyBox `resize` asks the terminal; run `resize` again after the window changes size |
 | `files-desktop/etc/init.d/backlight` | the screen backlight for desktop0 (brightness keys): picks the device, links it at `/run/backlight` |
 
 desktop0's LXC config: rootfs read-only from `/rom`, `tini` as init, no
@@ -591,6 +592,7 @@ In a chroot on x86_64 (headless sway, pixman; no LXC, GPU or real input):
 | Tagged window via `desktop2` | on workspace `desktop2`, fullscreen, mark `desktop2`, not focused (marks since replaced by the title label, tested below) |
 | `login-shell`, run through sway's `exec` like the key binding | from `desktop1`: opens on `SYSTEM` (untagged); pressed again, or after Ctrl+Alt+1: focuses the same window, no duplicate; connected to a stand-in login bridge |
 | Ctrl+Alt+0 pressed 2× and 3× quickly | one login (previous version: two) |
+| Login terminal size: `login-shell`'s foot command, a stand-in host side (socat `EXEC`, `pty`, like `login_sock`) sourcing `resize.sh` 1 s after connecting (as after the password), Alpine's BusyBox `resize` | 1920×1080: 0×0 → 54×213; 800×600: 0×0 → 30×88 (foot's grid: 9×20 px cells); no stray output. Run at once instead, it gets foot's opening size (25×77) |
 | Login window appears after switching to `desktop1` | still opens on `SYSTEM` (without the assign: on `desktop1`) |
 | Tagged window (via `desktop2`) with app id `system-login-shell` | stays on `desktop2`; not taken for the login (Ctrl+Alt+0 twice with it open: one real login on `SYSTEM`) |
 | secctx (20 fresh sockets) | 20/20 work (way-secure 0.2.0: 1/20) |

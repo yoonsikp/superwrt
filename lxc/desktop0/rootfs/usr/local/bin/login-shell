@@ -18,8 +18,11 @@ swaymsg -q '[con_mark="^system-login-shell$"] focus' 2>/dev/null && exit 0
 
 # The sway config assigns app id system-login-shell to SYSTEM, so the window
 # lands there even if another workspace is focused by the time it appears.
-# The socat address is quoted: sway splits commands at unquoted commas.
-swaymsg -q exec 'foot -a system-login-shell -T "OpenWrt Login Shell" socat "-,raw,echo=0" UNIX-CONNECT:/run/display/login/login.sock'
+# The socat address and the font list are quoted: sway splits commands at
+# unquoted commas. JetBrains Mono, monospace (DejaVu Sans Mono) for what it
+# lacks. No middle-click paste (the primary selection can come from a
+# desktop, and a pasted newline runs at once in the root shell).
+swaymsg -q exec 'foot -a system-login-shell -T "OpenWrt Login Shell" -f "JetBrains Mono:size=11, monospace:size=11" -o mouse-bindings.primary-paste=none socat "-,raw,echo=0" UNIX-CONNECT:/run/display/login/login.sock'
 
 # Keep the lock until the login window exists, i.e. carries its mark (not
 # just a window with that app id, which any client can claim), or up to 2 s.

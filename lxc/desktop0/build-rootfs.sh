@@ -31,7 +31,8 @@ MESA_LLVM=${MESA_LLVM:-}
 ARCH=x86_64
 # bash: udev-seat.sh is a bash script (Alpine only has busybox sh)
 # jq: the desktop label (ws-label) builds its status line with it
-PACKAGES="sway seatd foot mesa-dri-gallium libinput font-dejavu socat tini bash jq"
+# font-jetbrains-mono-vf: the Ctrl+Alt+0 login terminal's font (login-shell)
+PACKAGES="sway seatd foot mesa-dri-gallium libinput font-dejavu font-jetbrains-mono-vf socat tini bash jq"
 BUILD_DEPS="build-base wayland-dev wayland-protocols pkgconf"
 # sway and swaybar are rebuilt with sway-sandboxed-placement.patch,
 # swaybar-status-align.patch and sway-bind-passthrough.patch (see there). Same source and checksum as
