@@ -5,7 +5,10 @@ its own (fullscreen, or border none/pixel); the window keeps its size. In
 the same command list as "workspace" (criteria after a ;), the switch and
 the title bar come in one transaction, so in the same frame. For
 desktop0's desktop label. A shorter time never cuts a longer one short,
-0 hides it. Applied after the other two patches. Base: sway 1.11.
+0 hides it. Also: title_align center centres a title on the whole bar,
+moved left only to stay clear of the marks (sway centres it in what the
+marks leave, off centre). Applied after the other two patches.
+Base: sway 1.11.
 diff --git a/include/sway/commands.h b/include/sway/commands.h
 index 5210d3b..21f9939 100644
 --- a/include/sway/commands.h
@@ -168,7 +171,7 @@ index 11db135..02552c3 100644
  	Sets the format of window titles. The following placeholders may be used:
  
 diff --git a/sway/tree/container.c b/sway/tree/container.c
-index 0385d7c..29cff82 100644
+index 0385d7c..d60b26d 100644
 --- a/sway/tree/container.c
 +++ b/sway/tree/container.c
 @@ -2,6 +2,7 @@
@@ -179,7 +182,20 @@ index 0385d7c..29cff82 100644
  #include <wayland-server-core.h>
  #include <wlr/types/wlr_foreign_toplevel_management_v1.h>
  #include <wlr/types/wlr_linux_dmabuf_v1.h>
-@@ -509,6 +510,9 @@ void container_destroy(struct sway_container *con) {
+@@ -381,7 +382,11 @@ void container_arrange_title_bar(struct sway_container *con) {
+ 		if (title_align == ALIGN_RIGHT) {
+ 			h_padding = width - config->titlebar_h_padding - node->width;
+ 		} else if (title_align == ALIGN_CENTER) {
+-			h_padding = ((int)width - marks_buffer_width - node->width) >> 1;
++			// Centred on the whole bar, moved left only as far as it must
++			// to stay clear of the marks (was: centred in what they leave)
++			h_padding = MIN(((int)width - node->width) >> 1,
++				(int)width - node->width - marks_buffer_width -
++				(marks_buffer_width ? 2 : 1) * config->titlebar_h_padding);
+ 		} else {
+ 			h_padding = config->titlebar_h_padding;
+ 		}
+@@ -509,6 +514,9 @@ void container_destroy(struct sway_container *con) {
  				"which is still referenced by transactions")) {
  		return;
  	}
@@ -189,7 +205,7 @@ index 0385d7c..29cff82 100644
  	free(con->title);
  	free(con->formatted_title);
  	free(con->title_format);
-@@ -1952,3 +1956,42 @@ void container_swap(struct sway_container *con1, struct sway_container *con2) {
+@@ -1952,3 +1960,42 @@ void container_swap(struct sway_container *con1, struct sway_container *con2) {
  		container_set_fullscreen(con1, fs2);
  	}
  }
