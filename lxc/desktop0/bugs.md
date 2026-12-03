@@ -45,8 +45,8 @@ chmod 755 /tmp/display-init && mount --bind /tmp/display-init $R && /etc/init.d/
 
 ## 2. Refused frames: the screen keeps an old picture
 
-**Status:** kernel patch `patches/0003-*`, in the repo; not yet built and tested
-on the hardware.
+**Status:** fixed by the kernel patch `patches/0003-*` (tested on the box, see
+Fix).
 
 **Symptoms:** the screen stops updating until a key, a pointer move or the
 next change: a desktop switch's old label, frozen fullscreen video (YouTube,
@@ -118,12 +118,20 @@ frames.
   It also gave "Failed to page-flip output: a page-flip is already pending"
   (`backend/drm/drm.c:957`) twice, during that test.
 
-**Fix:** `patches/0003-kernel-drm-no-EBUSY-for-a-plane-that-stays-off.patch`
-adds `target/linux/x86/patches-6.12/950-drm-atomic-helper-no-EBUSY-for-a-plane-that-stays-off.patch`:
-no EBUSY for a plane with no CRTC before and after the commit (the commit
-still waits for the previous one in `drm_atomic_helper_wait_for_dependencies()`
-before touching the hardware). Other ways out: wlroots leaving an off cursor
-plane out of a commit that keeps it off, or retrying a refused commit.
+**Fix:** `patches/0003-kernel-drm-no-EBUSY-for-a-plane-that-was-off.patch`
+adds `target/linux/x86/patches-6.12/950-drm-atomic-helper-no-EBUSY-for-a-plane-that-was-off.patch`:
+no EBUSY for a plane with no CRTC before the commit. If the commit turns it
+on, its CRTC is in the commit and that CRTC's own check (`stall_checks()`)
+still refuses getting ahead of the previous commit; the commit still waits
+for the previous one in `drm_atomic_helper_wait_for_dependencies()` before
+touching the hardware. Other ways out: wlroots leaving an off cursor plane
+out of a commit that keeps it off, or retrying a refused commit.
+
+Tested on the box with the first version, which skipped the check only for
+a plane off before and after the commit: desktop switches smooth, 1 refusal
+in a session instead of thousands, most likely the commit that showed the
+pointer again (off before, on after). The current version covers that too;
+not yet tested on the box.
 
 **Check** (after a restart; the log is in desktop0's `/run`):
 

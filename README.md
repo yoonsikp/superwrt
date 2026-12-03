@@ -223,8 +223,8 @@ Added, built in:
 - **KASLR** (`RANDOMIZE_BASE`, `RANDOMIZE_MEMORY`), off in stock.
 - **simpledrm** (`SYSFB_SIMPLEFB`, `DRM_SIMPLEDRM`): a DRM device on the firmware
   framebuffer for GPUs without a driver.
-- **DRM: no EBUSY for a plane that stays off** (`patches/0003-*`, a kernel patch): with
-  the pointer hidden, i915 refused sway's next frame ("cursor A busy with a previous
+- **DRM: no EBUSY for a plane that was off** (`patches/0003-*`, a kernel patch): with
+  the pointer hidden or just shown again, i915 refused sway's next frame ("cursor A busy with a previous
   commit") and the screen kept its old picture until something else changed.
 
 Changed:
