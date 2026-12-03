@@ -2,7 +2,8 @@
 # add-boot-disk /dev/DISK (README "RAM layout"):
 #   DISK's p2 already in the overlay pool: its ESP is restored from the running one (a repair)
 #   any other disk not in use: erased (asks first if it holds data); the boot disk's partitions
-#   with new GUIDs, a copy of its ESP, its p2 attached to the overlay pool (mirror)
+#   with new GUIDs, a copy of its ESP, its p2 replacing a missing pool member (asks) or attached
+#   to the overlay pool (mirror)
 # Then boot entries (/etc/init.d/bootorder)
 set -e
 . /lib/upgrade/common.sh
@@ -35,6 +36,13 @@ for i in 1 2 3 4 5; do export_partdevice np2 2 && break; sleep 1; done
 export_partdevice nesp 1
 dd if="/dev/$esp" of="/dev/$nesp" bs=1M conv=fsync
 ACTION=add DEVTYPE=partition DEVNAME=$np2 sh /etc/hotplug.d/block/20-by-partuuid
-zpool attach "$pool" "/dev/disk/by-partuuid/$(p2_of "$boot")" "/dev/disk/by-partuuid/$(p2_of "$new")"
+link=/dev/disk/by-partuuid/$(p2_of "$new")
+gone=$(zpool status -P "$pool" | awk '$2 ~ /^(UNAVAIL|FAULTED|REMOVED|OFFLINE)$/ { print $1 " (" $2 ")"; exit }')
+if [ -n "$gone" ]; then   # the disk this one replaces (yes), or one that comes back (no)
+	printf 'Pool member %s: replace it with /dev/%s? [Y/n] ' "$gone" "$new"; read -r a
+	case $a in [nN]*) gone= ;; esac
+fi
+if [ -n "$gone" ]; then zpool replace "$pool" "${gone% (*}" "$link"
+else zpool attach "$pool" "/dev/disk/by-partuuid/$(p2_of "$boot")" "$link"; fi
 /etc/init.d/bootorder boot
 zpool status "$pool"

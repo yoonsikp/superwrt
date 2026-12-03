@@ -71,6 +71,8 @@ zfs_overlay() {
 	else
 		echo "- /dev/$p2 holds no overlay pool, and this isn't a fresh install -"; return 1
 	fi
+	b=$(zprop trial "$pool")   # this build is an upgrade's trial: it started
+	[ "${b%%:*}" != "$(booted_esp)" ] || [ "${b%:started}" != "$b" ] || zfs set "org.openwrt:trial=$b:started" "$pool"
 	if ! zfs list "$pool/overlay" >/dev/null 2>&1; then
 		ask_key create "$pool/overlay"
 	elif [ "$(zfs get -H -o value keystatus "$pool/overlay")" != available ]; then
@@ -112,8 +114,13 @@ ask_key() {
 
 do_mount_root() {
 	if [ "$(. /lib/upgrade/dm-verity-helper.sh; root_layout)" = ram ]; then
-		# no overlay: reboot rather than start with default settings (no root password)
-		zfs_overlay 2>/dev/kmsg || { echo "preinit: no ZFS overlay (dmesg), rebooting in 120 s" >/dev/console; sleep 120; reboot -f; }
+		# no overlay: reboot rather than start with default settings (no root password), into the
+		# next boot disk if there is one (this one may be the problem)
+		zfs_overlay 2>/dev/kmsg || {
+			n=$(. /lib/upgrade/dm-verity-helper.sh; efi_next 2>/dev/null) && [ -n "$n" ] && efibootmgr -q -n "$n" || n=
+			echo "preinit: no ZFS overlay (dmesg), rebooting in 120 s${n:+ from the next boot disk (Boot$n)}" >/dev/console
+			sleep 120; reboot -f
+		}
 	else
 	mount_root start "$(compose_rootfs_mount_options)"
 	fi

@@ -9,9 +9,9 @@ behaviour in the code as of commit 66da912 (fixed since: "Changes" below). **LIM
 | # | Scenario | What happens | Outcome |
 |---|---|---|---|
 | 1 | Fresh `dd` install, first boot | p2 empty: pool created, passphrase asked (serial and desktop0) | OK (tested, on serial and on the screen) |
-| 2 | Power loss during `zpool create` at first boot | p2 holds a half-written pool: import fails, `blkid` sees `zfs_member`, nothing is created: reboot loop | **GAP**: a fresh install can't recover without a new `dd` |
-| 3 | Power loss after the overlay dataset is created with an empty passphrase, before the key file is written | The overlay exists, its random key is lost: every boot asks for a passphrase nobody knows | **GAP**: key must be stored before the dataset is created |
-| 4 | Power loss after the passphrase is set, before the build dataset is created | Next boot: asks the passphrase, creates the dataset | OK |
+| 2 | Power loss during `zpool create` at first boot | p2 holds a half-written pool: import fails, `blkid` sees `zfs_member`, nothing is created: reboot loop | **GAP**: a fresh install can't recover without a new `dd`; fixed (change 3), tested: power cuts at the prompt and 1 s after it |
+| 3 | Power loss after the overlay dataset is created with an empty passphrase, before the key file is written | The overlay exists, its random key is lost: every boot asks for a passphrase nobody knows | **GAP**: key must be stored before the dataset is created; fixed (change 4), tested: power cut 1 s after an empty passphrase, the stored key unlocks |
+| 4 | Power loss after the passphrase is set, before the build dataset is created | Next boot: asks the passphrase, creates the dataset | OK (tested: power cut 1 s after the passphrase) |
 | 5 | Re-`dd` the image over an installed disk | p2 is zeroed by the image: new pool, new passphrase | OK |
 | 6 | `dd` the image over a disk whose old p2 was bigger | Old ZFS labels lie beyond the new p2's end; `blkid` of the new p2 sees zeros | OK |
 | 7 | `dd` the image onto the second disk of a mirror by mistake | That half is destroyed; the pool runs degraded on the other | OK (recover: `zpool detach`, `add-boot-disk`) |
@@ -44,7 +44,7 @@ behaviour in the code as of commit 66da912 (fixed since: "Changes" below). **LIM
 | 29 | `zpool upgrade` run, then a fallback to an older build | Older ZFS can't import the pool: fallback build reboot-loops | **GAP**: pool should be created with a `compatibility` feature set |
 | 30 | ZFS metadata damaged, single disk | Import fails: reboot loop | LIMIT (single disk; mirror heals) |
 | 31 | Checksum errors on one mirror half | ZFS repairs from the other | OK |
-| 32 | Two disks with the same ESP GUID (a `dd` clone of a boot disk) | `LoaderDevicePartUUID` matches both: the boot disk (and the pool copy) is picked at random | **GAP**: should stop with a message |
+| 32 | Two disks with the same ESP GUID (a `dd` clone of a boot disk) | `LoaderDevicePartUUID` matches both: the boot disk (and the pool copy) is picked at random | **GAP**: should stop with a message; fixed (change 5), tested |
 | 33 | Another superwrt disk (its own pool) plugged in | Preinit imports only the boot disk's pool; `zfs` (S45) imports the other, locked | OK |
 | 34 | Clock wrong, network down | No effect on any of this | OK |
 
@@ -91,7 +91,7 @@ behaviour in the code as of commit 66da912 (fixed since: "Changes" below). **LIM
 
 | # | Scenario | What happens | Outcome |
 |---|---|---|---|
-| 64 | Two disks, normal upgrade | Writes the other ESP, `BootNext`, settings to the new dataset; new build becomes default | OK (tested) |
+| 64 | Two disks, normal upgrade | Writes the other ESP, `BootNext`, settings to the new dataset; new build becomes default | OK (tested; one disk, in place: tested) |
 | 65 | Power loss while writing the other ESP | Running disk untouched; old build boots; the half-written ESP has no UKI (#63) | OK, but **GAP** #63 |
 | 66 | Power loss after the ESP and `BootNext` are written, before the settings are copied | The new build boots with an empty overlay: default settings, **no root password** | **GAP**: settings must be in place before p1 and `BootNext` |
 | 67 | Settings can't be copied (any error) | Upgrade carries on; new build starts unconfigured | **GAP**: same; must stop before writing |
@@ -99,7 +99,7 @@ behaviour in the code as of commit 66da912 (fixed since: "Changes" below). **LIM
 | 69 | New build hangs | Power cycle: old build | OK / LIMIT (watchdog) |
 | 70 | New build can't mount the overlay | Reboots after 120 s: old build | OK |
 | 71 | New build waits for the passphrase | It's booting; type it | OK |
-| 72 | Power loss during the trial boot of the new build | Old build boots (`BootNext` used) | OK; the new build is retried only by upgrading again (#38) |
+| 72 | Power loss during the trial boot of the new build | Old build boots (`BootNext` used); it marked the disk `noboot` as if the firmware couldn't boot it | Fixed (#105): tried again at the next reboot, up to 3 times |
 | 73 | One disk: power loss while writing its ESP | No bootable build | LIMIT (single disk; README) |
 | 74 | Upgrade with a mirror half missing | Writes the running disk in place, without warning | **GAP**: say so before writing |
 | 75 | Image of the other layout, or another `-r` | p1 differs: refused, nothing written | OK |
@@ -148,6 +148,33 @@ behaviour in the code as of commit 66da912 (fixed since: "Changes" below). **LIM
 | 103 | Passphrase on the screen (first boot) | `/run` doesn't exist in preinit (OpenWrt links it at S10): LXC and the login socket failed | Fixed: the image has `/run -> var/run` (tested: typed in desktop0, booted) |
 | 104 | A sway binding on F13-F18 | xkb maps them to XF86Tools/XF86Launch5.. keysyms: `bindsym F14` never fires | Note: bind those keys with `bindcode` (test images only; Ctrl+Alt+0 unchanged) |
 
+## Found in the second review
+
+| # | Scenario | What happened | Outcome |
+|---|---|---|---|
+| 105 | Power loss, reset or hang during the trial boot | One interruption marked a good build's disk `noboot`: the next upgrade wrote the running disk in place, and the newer build stayed unused until someone picked it in the firmware | Fixed (change 12) (tested: power cut in the trial, retried at the next reboot) |
+| 106 | Preinit fails on the boot disk (its p2 unreadable or detached, a clone) while another boot disk is fine | Reboot after 120 s into the same disk, forever: `BootOrder` never moves on | Fixed (change 13) (tested: p2 labels zeroed, booted from the other disk) |
+| 107 | Three boot disks, sysupgrade with a build another disk still holds (rollback) | Written to the disk last in `BootOrder`, maybe not the one holding it: two ESPs with one GUID, then #32's stop and #106's loop | Fixed (change 14) (tested with three disks: written to the disk holding it) |
+| 108 | sysupgrade with the running image | Its GUID goes to another disk (two ESPs with one GUID), or its settings step mounts the running dataset | Fixed (change 14, 15): written in place, fresh dataset (tested: in place, old files gone, settings kept) |
+| 109 | Rollback (sysupgrade with an older build whose dataset is still there), with or without `-n` | That dataset's old upper layer comes back (deleted settings, stale packages), the backup unpacked over it; with `-n` the old state instead of none | Fixed (change 15) (tested: rollback starts from the backup only) |
+| 110 | A dead mirror disk replaced (`add-boot-disk` on the new one) | Attached as a third member, the dead one UNAVAIL forever: the pool is never ONLINE, so old datasets are never removed and the small pool fills; the dead disk's boot entry stays | Fixed (change 16) (tested) |
+
+## Known limits (not changed)
+
+| # | Scenario | What happens | Why not changed |
+|---|---|---|---|
+| 111 | The trial build hangs (no panic) | Stays hung until a power cycle; then it counts as a failed try (#105) | Needs a hardware watchdog: the board's driver and `watchdog` settings, not this layout |
+| 112 | Secure Boot off and a corrupted UKI that still loads | dm-verity or `/init` fails, the kernel panics, `panic=10` reboots into the same disk again | `/init` has no `efibootmgr`; with Secure Boot on, the firmware refuses the file and moves on |
+| 113 | Forgotten passphrase on a mirrored box, then a fresh `dd` on one disk | The fresh install takes over the other disk's pool and asks its passphrase, forever | Unplug the other disk (or `zpool labelclear` its p2 elsewhere) before the fresh install; a "start over" choice at the prompt would erase data without asking |
+| 114 | Serial and screen prompts answered at the same time on the first boot, one empty | The other can win: a stored `unlock/key` that matches nothing is left | Harmless (the next boot asks); `overlay-key passphrase` removes it |
+| 115 | Fresh install with another router's pool disk plugged in | Taken over (#9) before any passphrase is asked: `zpool attach` changes that disk's labels | Fresh installs are meant to take over a mirror half; unplug foreign disks first |
+| 116 | A boot disk missing (pool DEGRADED) during a sysupgrade | The upgrade goes to another present boot disk; with none, the running disk in place (said) | A missing disk can't be written; plug it back first for the A/B path |
+| 117 | Pool DEGRADED for long (a mirror half left out) | Datasets of old builds aren't removed (that needs every boot disk's ESP to be read) | Bring the disk back, or `zpool detach` it |
+| 118 | The new build boots but is wrong (e.g. no network) | It's the default from then on | Roll back: `efibootmgr -n <the previous build's entry>` and `reboot` (that build then becomes the default; its settings are those from before the upgrade) |
+| 119 | Firmware or Secure Boot keys updated (PCR 7 changes) | TPM unseal fails: every boot asks for the passphrase | Run `overlay-key seal` again after such an update |
+| 120 | Factory reset (`firstboot`, reset button) | fstools doesn't know a ZFS overlay; not tested | To reset: destroy the build's dataset (`zfs destroy -r <pool>/overlay/build-...`) and reboot, or a fresh `dd` |
+| 121 | Power loss while the only boot disk's ESP is written in place | Unbootable (documented since the start) | A second boot disk avoids it; two UKIs on one ESP would be a larger change |
+
 ## Changes (from the GAPs above)
 
 1. **Settings before boot** (#66, #67, #78): the RAM layout puts the settings backup into the new
@@ -171,8 +198,24 @@ behaviour in the code as of commit 66da912 (fixed since: "Changes" below). **LIM
    when it writes the running disk in place.
 8. **Stale boot entries** (#55): `bootorder` deletes `openwrt-uki` entries for present disks
    that aren't boot disks.
-9. **`compatibility` feature set** (#29): pools are created with OpenZFS's `openzfs-2.2-linux`
+9. **`compatibility` feature set** (#29): pools are created with OpenZFS's `openzfs-2.4`
    set, so `zpool upgrade` can't enable features older builds lack.
 10. **Build-time check** (#10): `mkdisk.sh -L ram` refuses a systemd stub without
     `LoaderDevicePartUUID`.
 11. **Keyboard wait** (#21): preinit waits up to 10 s for a keyboard before starting desktop0.
+12. **Trials retry themselves** (#105): sysupgrade sets `org.openwrt:trial=<ESP>:1`; the new
+    build's preinit adds `:started` once it has imported the pool. If it doesn't finish booting,
+    `bootorder` on the previous build sets `BootNext` to it again (3 tries). After 3 tries a
+    trial that never started is a disk the firmware doesn't boot: marked `noboot` as before
+    (cleared when it boots). One that started but never finished is reported and nothing is
+    marked: the next upgrade, with another build, goes to that disk as usual.
+13. **Preinit failure moves to the next boot disk** (#106): before its 120 s reboot, preinit
+    sets `BootNext` to the next `openwrt-uki` entry in `BootOrder` (if any).
+14. **One ESP GUID, one disk** (#107, #108): sysupgrade writes the boot disk that already has
+    the image's ESP GUID (in place if that's the running one), else the usual other disk.
+15. **Fresh dataset per upgrade** (#108, #109): an existing dataset of the image's build is
+    renamed `build-...-old` (removed by `bootorder` once all boot disks are there) and a new one
+    gets the settings backup (none with `-n`).
+16. **`add-boot-disk` replaces a missing member** (#110): asks to `zpool replace` an UNAVAIL,
+    FAULTED, REMOVED or OFFLINE member (default yes; no: attach, as before). `bootorder` deletes
+    `openwrt-uki` entries of absent disks once the pool is ONLINE (every member present).

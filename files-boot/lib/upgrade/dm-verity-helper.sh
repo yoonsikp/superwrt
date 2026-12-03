@@ -67,8 +67,9 @@ has_uki() {   # has_uki DISK: p1 holds a UKI with ramroot.verity= on its command
 esp_of() { sfdisk --part-uuid "/dev/$1" 1 | tr A-F a-f; }
 p2_of() { sfdisk --part-uuid "/dev/$1" 2 | tr A-F a-f; }
 
-# Upgrades that never boot: sysupgrade sets org.openwrt:trial=<ESP GUID> on the pool; a boot disk
-# whose trial didn't boot is listed (p2 GUID) in org.openwrt:noboot until it boots once
+# Trials: sysupgrade sets org.openwrt:trial=<ESP GUID>:<try> on the pool, preinit of that build adds
+# ":started" once it has the pool; a disk whose trial never started (3 tries) is listed (p2 GUID)
+# in org.openwrt:noboot until it boots once (/etc/init.d/bootorder)
 zprop() { zfs get -H -o value "org.openwrt:$1" "$2" | sed 's/^-$//'; }
 build_dataset() { echo "build-$(grep -ao 'ramroot\.verity=[0-9]*:[0-9a-f]\{12\}' "$1" | head -n1 | cut -d: -f2)"; }
 
@@ -103,4 +104,14 @@ efi_try_once() {
 	old=$(efi_bootnum_of "$1")
 	[ -z "$old" ] || efibootmgr -q -b "$old" -B || return 1
 	efi_entry "$BOOTDEV" && efi_first "$(booted_esp)" && efibootmgr -q -n "$(efi_bootnum_of "$(esp_of "$BOOTDEV")")"
+}
+
+# efi_next: the boot entry of the next boot disk after the booted one in BootOrder (none: empty)
+efi_next() {
+	local n all=
+	for n in $(efibootmgr | sed -n 's/^BootOrder: //p' | tr , ' '); do
+		efibootmgr | grep -q "^Boot$n\*\{0,1\} openwrt-uki$EFI_TAB" && all="$all $n"
+	done
+	n=$(efi_bootnum_of "$(booted_esp)")
+	echo $all $all | tr ' ' '\n' | sed -n "/^$n\$/{n;p;q}" | grep -vx "$n"
 }

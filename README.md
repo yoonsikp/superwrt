@@ -134,12 +134,15 @@ disk (GPT), one or two of them
 - **Fresh install**: only a fresh image (its ESP has `fresh-install`) may make a pool. If
   exactly one other overlay pool is there (the surviving half of a mirror, e.g. on a
   microSD), it's taken over and mirrored onto the new disk: settings and passphrase are the
-  old ones; afterwards `zpool detach` the dead disk. Two disks with the same ESP GUID (a clone, or one image `dd`'d twice) stop the boot.
+  old ones; afterwards `zpool detach` the dead disk. `add-boot-disk` on a new disk offers to
+  replace a missing pool member. Two disks with the same ESP GUID (a clone, or one image `dd`'d twice) stop the boot.
 - **Upgrades** (`docs/UPGRADE.md`): the settings go into the new build's dataset first, then
   sysupgrade writes the new UKI to another boot disk's ESP and tries it once (`BootNext`); the
   running build stays the default until the new one has booted (`/etc/init.d/bootorder`). A
-  power loss or a failed boot (`panic=10`) leaves the previous build and its overlay; a
-  trial that didn't boot is reported, and upgrades skip that disk until it boots once. With
+  power loss or a failed boot (`panic=10`) leaves the previous build and its overlay, and the
+  new one is tried again at the next reboot (3 times); a disk the firmware never started it
+  from is skipped by upgrades until it boots once. Preinit that can't mount the overlay
+  reboots into the next boot disk. With
   one disk the ESP is written in place (said before writing). Pools are created with the
   `openzfs-2.4` feature set, so `zpool upgrade` can't lock older builds out. All the cases
   considered: `docs/RAM-LAYOUT-SCENARIOS.md`.

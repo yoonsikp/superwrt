@@ -56,16 +56,18 @@ try_disks() {
 	done
 }
 
-# settings_first IMAGE POOL: the settings backup into the dataset of the image's build, before
-# anything is written (the new build must never start without them)
+# settings_first IMAGE POOL: a new dataset for the image's build, with the settings backup, before
+# anything is written (the new build must never start without them). A dataset of that build from
+# before (running, or a rollback) becomes build-...-old, removed by bootorder once a build has booted
 settings_first() {
 	local start size ds r
 	read -r _ start size < /tmp/partmap.image
 	ds=$(get_image_dd "$1" ibs=512 skip="$start" count="$size" 2>/dev/null | grep -ao 'ramroot\.verity=[0-9]*:[0-9a-f]\{12\}' | head -n1 | cut -d: -f2)
 	[ -n "$ds" ] || return 1
 	ds=$2/overlay/build-$ds
-	{ zfs list "$ds" >/dev/null 2>&1 || zfs create -o mountpoint=legacy "$ds"; } && mount.zfs "$ds" /mnt &&
-		mkdir -p /mnt/upper && cp -af "$UPGRADE_BACKUP" "/mnt/upper/$BACKUP_FILE" && sync
+	! zfs list "$ds" >/dev/null 2>&1 || { zfs destroy -r "$ds-old" 2>/dev/null; zfs rename "$ds" "$ds-old"; } &&
+		zfs create -o mountpoint=legacy "$ds" && mount.zfs "$ds" /mnt && mkdir -p /mnt/upper &&
+		{ [ -z "$UPGRADE_BACKUP" ] || cp -af "$UPGRADE_BACKUP" "/mnt/upper/$BACKUP_FILE"; } && sync
 	r=$?; umount /mnt 2>/dev/null; return $r
 }
 
@@ -85,11 +87,15 @@ platform_do_upgrade() {
 	export_verity_bootdevice || { v "Can't find the boot disk: nothing written"; return 1; }
 	if [ "$(root_layout)" = ram ]; then
 		export_partdevice partdev 2 && pool=$(overlay_pool "$partdev") && [ -n "$pool" ] || return 1
-		parts=1 old=$(booted_esp) n=$(oldest_disk $(try_disks "$pool"))
-		if [ -n "$n" ]; then
-			old=$(esp_of "$n"); use_disk "$n"
+		load_partitions "$1" || return 1
+		# a boot disk with this image's ESP GUID already (no two ESPs may share it), else another one
+		guid=$(sfdisk --part-uuid /tmp/image.bs 1 | tr A-F a-f)
+		parts=1 old=$(booted_esp) n=$(for n in $(pool_disks "$pool"); do [ "$(esp_of "$n")" != "$guid" ] || echo "$n"; done)
+		[ -n "$n" ] || n=$(oldest_disk $(try_disks "$pool"))
+		if [ -z "$n" ] || [ "$n" = "$BOOTDEV" ]; then
+			v "No other boot disk to try the new build on (or it's this image): writing this disk's ESP in place (a power loss now leaves it unbootable)"
 		else
-			v "No other boot disk to try the new build on: writing this disk's ESP in place (a power loss now leaves it unbootable)"
+			old=$(esp_of "$n"); use_disk "$n"
 		fi
 	fi
 	sync
@@ -100,7 +106,7 @@ platform_do_upgrade() {
 		sed -i '/^ *1 /!d' /tmp/partmap.image
 		[ -z "$(grep -F -x -v -f /tmp/partmap.bootdisk /tmp/partmap.image)" ] ||
 			{ v "p1 of /dev/$BOOTDEV differs from the image's: nothing written"; return 1; }
-		[ -z "$UPGRADE_BACKUP" ] || settings_first "$1" "$pool" ||
+		settings_first "$1" "$pool" ||
 			{ v "Can't put the settings backup into the new build's dataset: nothing written"; return 1; }
 	fi
 	if [ "$parts" = 1 ] || { [ "$UPGRADE_OPT_SAVE_PARTITIONS" = "1" ] && [ -z "$(grep -F -x -v -f /tmp/partmap.bootdisk /tmp/partmap.image)" ]; }; then
@@ -131,7 +137,7 @@ platform_do_upgrade() {
 	if [ "$(root_layout)" = ram ]; then
 		# not a fresh install: preinit may create or take over a pool only with fresh-install
 		export_partdevice partdev 1 && mount -t vfat "/dev/$partdev" /mnt && rm -f /mnt/fresh-install && umount /mnt
-		efi_try_once "$old" && zfs set "org.openwrt:trial=$(esp_of "$BOOTDEV")" "$pool" ||
+		efi_try_once "$old" && zfs set "org.openwrt:trial=$(esp_of "$BOOTDEV"):1" "$pool" ||
 			v "Can't set the boot entry (efibootmgr): the new build isn't tried"
 	else
 		efi_ensure_bootentry 1 || v "Can't set the boot entry (efibootmgr)"
