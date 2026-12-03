@@ -3,6 +3,12 @@
 # Local settings (outputs/resolution, keyboard layout, ...) belong in the
 # host's /etc/sway/config, mounted read-only at /etc/sway/local.conf.
 # It is included first; everything after it is policy and wins over it.
+# (Defaults it may change go before it.)
+
+# Cursor theme (capitaine-cursors, build-rootfs.sh), 24 px at scale 1: sway
+# loads size x output scale (36 at 1.5) and passes it on to its clients
+seat * xcursor_theme capitaine-cursors-dark 24
+
 include /etc/sway/local.conf
 
 # No X11 here: Xwayland's clients would carry no security-context tag

@@ -31,7 +31,9 @@ MESA_LLVM=${MESA_LLVM:-}
 ARCH=x86_64
 # bash: udev-seat.sh is a bash script (Alpine only has busybox sh)
 # font-jetbrains-mono-vf: the Ctrl+Alt+0 login terminal's font (login-shell)
-PACKAGES="sway seatd foot mesa-dri-gallium libinput font-dejavu font-jetbrains-mono-vf socat tini bash"
+# capitaine-cursors: a cursor theme (1.9 MB; sizes 24/30/36/48, so sharp at
+# fractional output scales); without one, wlroots' built-in cursor (one tiny size)
+PACKAGES="sway seatd foot mesa-dri-gallium libinput font-dejavu font-jetbrains-mono-vf capitaine-cursors socat tini bash"
 BUILD_DEPS="build-base wayland-dev wayland-protocols pkgconf"
 # sway is rebuilt with sway-sandboxed-placement.patch,
 # sway-bind-passthrough.patch and sway-title-overlay.patch (see there).
