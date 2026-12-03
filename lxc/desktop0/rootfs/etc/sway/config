@@ -26,6 +26,44 @@ bindsym --inhibited Ctrl+Alt+4 workspace desktop4
 bindsym --inhibited Ctrl+Alt+5 workspace desktop5
 bindsym --inhibited Ctrl+Alt+6 workspace desktop6
 
+# Desktop label: the focused workspace's name at the top centre, above the
+# fullscreen desktops, drawn by swaybar (untagged: desktops can't draw over
+# it or hide it). Shown at start, for 5 s after each switch, and on
+# Ctrl+Alt alone (kept up while held: the binding repeats, each repeat
+# restarts the 5 s). nop: sway reports the binding on IPC, where ws-label
+# listens; no process is started, even for repeats.
+# TODO: add --passthrough to these four (a sway patch, not written yet).
+# Without it sway keeps the second key of the two (Alt after Ctrl, or Ctrl
+# after Alt) for itself: desktops get the modifier state but not that key's
+# press and release. Apps directly on sway (and nested sway) still see
+# Ctrl+Alt+<key>; nested KWin (KDE) tracks modifiers from key events only,
+# so there Ctrl+Alt+T arrives as Ctrl+T (Alt first: Alt+T). (--release
+# would pass every key on, but show the label only on release.)
+bindsym --inhibited Ctrl+Alt_L nop ws-label
+bindsym --inhibited Ctrl+Alt_R nop ws-label
+bindsym --inhibited Mod1+Control_L nop ws-label
+bindsym --inhibited Mod1+Control_R nop ws-label
+
+bar {
+	id label
+	position top
+	# overlay: above fullscreen windows, takes no input, reserves no space
+	mode overlay
+	workspace_buttons no
+	binding_mode_indicator no
+	tray_output none
+	font DejaVu Sans Bold 14
+	status_align center
+	status_padding 0
+	status_edge_padding 0
+	status_command /usr/local/bin/ws-label
+	colors {
+		background #00000000
+		statusline #ffffffff
+		separator #00000000
+	}
+}
+
 # One tagged socket per slot: /run/display/N/wayland-0
 exec /usr/local/bin/slot-socket 1 2 3 4 5 6
 
