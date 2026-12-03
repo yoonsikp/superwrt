@@ -124,6 +124,11 @@ chmod 666 /dev/net/tun
 
 EOF
 
+# zram swap (zram-swap, packages.txt): lzo-rle, LZO's faster variant for
+# runs of zeros (the package's default is plain lzo). uci-defaults run in
+# boot (S10), before zram starts (S15), so the first boot already uses it
+uci set system.@system[0].zram_comp_algo='lzo-rle'
+
 uci set system.@system[0].ec25_done=1
 uci commit system
 
