@@ -66,6 +66,12 @@ and the kernel's (`echo 0x10 > /sys/module/drm/parameters/debug`):
 Only while the pointer is hidden (a fullscreen video hides it, a desktop
 switch changes it).
 
+With a desktop's fullscreen client (Moonlight, YouTube) one refused frame can
+freeze the picture completely, until a key press in desktop0 itself
+(Ctrl+Alt) makes it redraw. Seen with Moonlight: one "Resource busy", then no
+commits at all in sway's log or the kernel's, with the kernel idle (the last
+commit completed, the CRTC active). Ctrl+Alt unfroze it.
+
 **Cause** (from the source, Linux 6.12.112 and wlroots 0.19.2):
 1. wlroots includes the cursor plane in every commit, switched off
    (`FB_ID 0`, no CRTC) when the pointer is hidden, and commits the next
@@ -81,6 +87,12 @@ switch changes it).
    next commit can find the off cursor plane "busy": EBUSY.
 4. wlroots then drops the frame without retrying, so nothing redraws until
    something else changes.
+5. sway repaints, and sends its clients their frame events, from the output's
+   frame event, which only comes after a page flip. A refused commit has
+   none, so the desktop's nested sway gets no frame event and draws nothing
+   more, and desktop0's sway has nothing new to draw: each waits for the
+   other. Only a change in desktop0 itself (Ctrl+Alt's label) starts it
+   again.
 
 It's a race against the kernel's commit work waking up: more often under load
 (video decoding) and at 120 Hz. The same symptom was reported elsewhere as
@@ -103,6 +115,8 @@ frames.
 - Direct scan-out off: fixes bug 1 only; desktop switches still refused.
 - `output * max_render_time 6` (or 8): no refusals at 6 ms, but the screen
   froze completely with Moonlight (and with YouTube at 8 ms). Not usable.
+  It also gave "Failed to page-flip output: a page-flip is already pending"
+  (`backend/drm/drm.c:957`) twice, during that test.
 
 **Fix:** `patches/0003-kernel-drm-no-EBUSY-for-a-plane-that-stays-off.patch`
 adds `target/linux/x86/patches-6.12/950-drm-atomic-helper-no-EBUSY-for-a-plane-that-stays-off.patch`:
