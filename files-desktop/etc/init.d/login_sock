@@ -27,8 +27,8 @@ start_service() {
 	chmod 755 /run/desktop/login           # desktop0's display user passes it
 	procd_open_instance
 	procd_set_param command socat \
-		"UNIX-LISTEN:$SOCK,fork,max-children=1,unlink-early,mode=0600,user=65000" \
-		"EXEC:/bin/login,pty,setsid,ctty,stderr,sane"
+		"UNIX-LISTEN:$SOCK,fork,max-children=1,unlink-early,mode=0600,user=65000,nonblock" \
+		"EXEC:/bin/login,pty,setsid,ctty,stderr,sane,nonblock"
 	procd_set_param env TERM=xterm-256color
 	procd_set_param respawn
 	procd_close_instance
