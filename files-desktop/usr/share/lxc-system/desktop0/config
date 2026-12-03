@@ -28,15 +28,13 @@ lxc.mount.auto = proc:mixed sys:ro cgroup:mixed
 # display on a box anyway, add sys_admin here first.
 lxc.cap.keep = chown kill setuid setgid
 
-# Real-time priority for sway's main thread (smoother cursor and frames under
-# load; what it starts runs normally): sway asks for SCHED_RR priority 1,
-# which this limit allows without sys_nice. Needs a kernel without RT group
-# scheduling (diffconfig: KERNEL_RT_GROUP_SCHED off), else the container's
-# cgroup has no real-time budget and the kernel refuses it (silently). The
-# kernel keeps 5% of CPU time for everything else (sched_rt_runtime_us).
-# Check (on the host; desktops may run a sway too):
-#   lxc-attach -P /rom/usr/share/lxc-system -n desktop0 -- sh -c 'awk "{print \$41}" /proc/$(pidof sway)/stat'   (2 = RR)
-lxc.prlimit.rtprio = 1
+# No real-time priority for sway. Tried with lxc.prlimit.rtprio = 1 (sway
+# asks for SCHED_RR 1 itself, which that limit allows): with the kernel's
+# full pre-emption (kernel-config) sway then preempts everything at 120 Hz,
+# including the decoders, browsers and desktops' compositors that make the
+# frames it shows; several videos at once felt worse. At normal priority
+# everything shares the cores fairly. (Without the limit sway's request is
+# refused; sway carries on at normal priority.)
 
 # At most 512 tasks (processes and threads) in desktop0, so a desktop can't
 # use up the host's: about 20 for its own programs, sway's and Mesa's

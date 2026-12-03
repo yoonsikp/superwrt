@@ -14,7 +14,7 @@ CONFIG_PACKAGE_zfs-zdb=m
 CONFIG_PREINITOPT=y
 CONFIG_TARGET_PREINIT_DISABLE_FAILSAFE=y
 
-# Kernel: SECURITY for lockdown (kernel-config), no SysRq, kexec or crash dump, RT group scheduling off (real-time sway)
+# Kernel: SECURITY for lockdown (kernel-config), no SysRq, kexec or crash dump, RT group scheduling off (no container runs real-time; see SECURITY.md)
 CONFIG_KERNEL_SECURITY=y
 # CONFIG_KERNEL_MAGIC_SYSRQ is not set
 # CONFIG_KERNEL_KEXEC is not set

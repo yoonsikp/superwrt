@@ -141,8 +141,8 @@ boot menu or editable command line.
       `lxc.idmap`, the rootfs as an idmapped mount (erofs supports it in
       6.12: `FS_ALLOW_IDMAP`), device nodes (`card0`, `/dev/input/*`, also
       hotplugged ones) owned by its mapped users, possibly no seatd
-      (`LIBSEAT_BACKEND=noop`), `lxc.prlimit.rtprio` instead of
-      `sys_nice` (done). Check first: LXC's `idmap=container` for the
+      (`LIBSEAT_BACKEND=noop`), no `sys_nice` (done: sway runs at
+      normal priority). Check first: LXC's `idmap=container` for the
       rootfs. Until then, root in desktop0 can also `chmod`/`chown` the
       host's own device nodes it has bind-mounted (`/dev/input/*`,
       `/dev/dri/*`, they're the host's devtmpfs) and the backlight's
@@ -196,8 +196,9 @@ None of this has run end to end yet (next full build: `build.sh`,
       streams.
 - [ ] `/run/pulse-share` is `pulse:65001` 0750 (no host user but root gets
       in); `/dev/snd/*` is `root:pulse` 0660.
-- [ ] Real-time sway (kernel without RT group scheduling,
-      `lxc.prlimit.rtprio`): `awk '{print $41}' /proc/$(pidof sway)/stat`
-      in desktop0 prints 2.
+- [ ] No real-time anywhere: no container has `lxc.prlimit.rtprio`, so
+      none can take real-time priority (the kernel has no RT group
+      scheduling to cap it). desktop0's sway: `awk '{print $41}'
+      /proc/$(pidof sway)/stat` in desktop0 prints 0.
 - [ ] Shutdown: all desktops stop cleanly within procd's limit (22 s, then
       desktop0 2 s).

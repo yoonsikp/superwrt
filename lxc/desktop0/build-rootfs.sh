@@ -154,7 +154,7 @@ cp "$HERE/sway-sandboxed-placement.patch" "$HERE/sway-bind-passthrough.patch" \
 	"$HERE/sway-title-overlay.patch" "$ROOT/tmp/sway/"
 # Like Alpine's build: /usr, /etc, sd-bus via basu; only the sway binary is
 # replaced (swaybar, swaynag stay Alpine's). No file capability (Alpine's
-# cap_sys_nice): real-time comes from lxc.prlimit.rtprio in desktop0's config.
+# cap_sys_nice): sway runs at normal priority (see desktop0's config).
 run "apk add -q --no-cache --virtual .sway-build $SWAY_BUILD_DEPS &&
 	cd /tmp/sway && patch -s -p1 < sway-sandboxed-placement.patch &&
 	patch -s -p1 < sway-bind-passthrough.patch &&

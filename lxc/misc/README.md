@@ -109,10 +109,8 @@ the screen backlight's `brightness` (writable for the display group) and
 Capabilities: only `chown kill setuid setgid` (`lxc.cap.keep`): what
 `display-init` and `su` need (`display` empties its own runtime folder, so
 root needs no `dac_override`). Root inside can't mount, change the network,
-trace processes etc. sway's main thread runs real-time (`SCHED_RR` 1) through
-`lxc.prlimit.rtprio = 1`, no capability needed; that needs the kernel
-without RT group scheduling (`diffconfig`), and the kernel keeps 5% of CPU
-for everything else.
+trace processes etc. sway runs at normal priority: real-time sway
+(`lxc.prlimit.rtprio = 1`) was tried and dropped, see desktop0's config.
 Not kept: `sys_admin` (seatd is first to open the display device, so it
 becomes DRM master without it; if sway can't get the display on a box, add
 it first). The compositor user `display` is uid/gid 65000, not 1000: in
@@ -710,7 +708,9 @@ real-time budget of 0, so sway's request was refused silently (its main
 thread normal). With a budget given to the container for the test, sway's
 main thread runs SCHED_RR; what it starts (`slot-socket`, `secctx`) runs
 normally. On the box it depends on the kernel's RT group scheduling and
-cgroup setup; nothing breaks either way.
+cgroup setup; nothing breaks either way. (Later replaced by
+`lxc.prlimit.rtprio`, then dropped: with full pre-emption, real-time sway
+took the CPU from the programs making the frames; see desktop0's config.)
 
 On the box (OpenWrt 25.12.6, LXC, real GPU and input): desktop0 runs from
 `/rom`, keys and mouse work, Ctrl+Alt+0 gives the host's `/bin/login`;

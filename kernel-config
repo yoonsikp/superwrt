@@ -113,8 +113,8 @@ CONFIG_RANDOMIZE_MEMORY_PHYSICAL_PADDING=0x0
 # Desktop pre-emption: kernel code can be pre-empted (OpenWrt: PREEMPT_NONE,
 # the server model), so a task woken while a core is busy in the kernel
 # (i915, OpenZFS, memory reclaim) runs within microseconds instead of
-# waiting for the kernel to give up the core. Makes desktop0's real-time sway
-# effective. PREEMPT_DYNAMIC: the model can be changed at boot without a
+# waiting for the kernel to give up the core: input, audio, the compositors.
+# PREEMPT_DYNAMIC: the model can be changed at boot without a
 # rebuild (preempt=none|voluntary|full on the kernel command line).
 # CONFIG_PREEMPT_NONE is not set
 # CONFIG_PREEMPT_VOLUNTARY is not set
