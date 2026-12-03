@@ -3,7 +3,7 @@
 # p2 (the overlay pool) is kept, the settings backup goes into the new build's dataset
 # No GRUB (the firmware starts the UKI on p1), no fallback
 
-RAMFS_COPY_BIN='sfdisk efibootmgr zfs zpool mount.zfs'
+RAMFS_COPY_BIN='sfdisk efibootmgr zfs zpool mount.zfs tr readlink head'   # stage 2's RAM root has none of these
 
 . /lib/upgrade/dm-verity-helper.sh
 
@@ -82,7 +82,7 @@ platform_copy_config() {
 platform_do_upgrade() {
 	local n guid part start size partdev parts="1 2 3" old pool
 
-	export_verity_bootdevice || return 1
+	export_verity_bootdevice || { v "Can't find the boot disk: nothing written"; return 1; }
 	if [ "$(root_layout)" = ram ]; then
 		export_partdevice partdev 2 && pool=$(overlay_pool "$partdev") && [ -n "$pool" ] || return 1
 		parts=1 old=$(booted_esp) n=$(oldest_disk $(try_disks "$pool"))
