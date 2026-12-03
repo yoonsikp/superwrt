@@ -31,7 +31,7 @@ platform_check_image() {
 	get_partitions "/dev/$BOOTDEV" bootdisk
 
 	if [ "$(root_layout)" = ram ]; then   # p1 only; the settings backup needs room in the pool
-		sed -i '/^1 /!d' /tmp/partmap.image
+		sed -i '/^ *1 /!d' /tmp/partmap.image
 		export_partdevice partdev 2 && [ "$(zfs get -Hp -o value available "$(overlay_pool "$partdev")/overlay")" -ge 8388608 ] ||
 			{ v "Less than 8 MiB free in the overlay pool: nothing written"; return 1; }
 	fi
@@ -97,7 +97,7 @@ platform_do_upgrade() {
 	get_partitions "/dev/$BOOTDEV" bootdisk
 
 	if [ "$parts" = 1 ]; then
-		sed -i '/^1 /!d' /tmp/partmap.image
+		sed -i '/^ *1 /!d' /tmp/partmap.image
 		[ -z "$(grep -F -x -v -f /tmp/partmap.bootdisk /tmp/partmap.image)" ] ||
 			{ v "p1 of /dev/$BOOTDEV differs from the image's: nothing written"; return 1; }
 		[ -z "$UPGRADE_BACKUP" ] || settings_first "$1" "$pool" ||
