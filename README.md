@@ -17,7 +17,7 @@ feed/         - local package feed (backport hid-multitouch-custom, openzfs)
 files-boot/   - files added to every image (inittab, verified boot, sysupgrade)
 files-desktop/ - files for the optional compositor (desktop0, desktops, PulseAudio, backlight)
 firstboot/    - sample first-boot (uci-defaults) scripts
-patches/      - kernel patches (backport disable `kmod-fb`, kernel module signing)
+patches/      - kernel patches (backport disable `kmod-fb`, kernel module signing, DRM: no EBUSY for a hidden cursor plane)
 lxc/          - secure compositor, desktop patches, and container builder
 ```
 
@@ -223,6 +223,9 @@ Added, built in:
 - **KASLR** (`RANDOMIZE_BASE`, `RANDOMIZE_MEMORY`), off in stock.
 - **simpledrm** (`SYSFB_SIMPLEFB`, `DRM_SIMPLEDRM`): a DRM device on the firmware
   framebuffer for GPUs without a driver.
+- **DRM: no EBUSY for a plane that stays off** (`patches/0003-*`, a kernel patch): with
+  the pointer hidden, i915 refused sway's next frame ("cursor A busy with a previous
+  commit") and the screen kept its old picture until something else changed.
 
 On in stock, now off:
 - **VT, fbdev (`FB`), fbcon, DRM fbdev emulation**: no console on the screen, no `/dev/fb0`
