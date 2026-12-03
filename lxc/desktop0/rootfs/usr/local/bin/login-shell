@@ -25,7 +25,7 @@ swaymsg -q '[con_mark="^system-login-shell$"] focus' 2>/dev/null && exit 0
 # Connects 1 s after the window opens: by then sway has sized it, so the
 # host's resize (/etc/profile.d/resize.sh) gets the real size, not foot's
 # opening one.
-swaymsg -q exec 'foot -a system-login-shell -T "OpenWrt Login Shell" -f "JetBrains Mono:size=12, monospace:size=12" -o mouse-bindings.primary-paste=none sh -c "sleep 1 && exec socat -,raw,echo=0,nonblock UNIX-CONNECT:/run/display/login/login.sock,nonblock"'
+swaymsg -q exec 'foot -a system-login-shell -T "OpenWrt Login Shell" -f "JetBrains Mono:size=12, monospace:size=12" -o mouse-bindings.primary-paste=none sh -c "sleep 1 && exec socat -,raw,echo=0 UNIX-CONNECT:/run/display/login/login.sock"'
 
 # Keep the lock until the login window exists, i.e. carries its mark (not
 # just a window with that app id, which any client can claim), or up to 2 s.
