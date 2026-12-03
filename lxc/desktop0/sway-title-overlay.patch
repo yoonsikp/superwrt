@@ -5,10 +5,11 @@ its own (fullscreen, or border none/pixel); the window keeps its size. In
 the same command list as "workspace" (criteria after a ;), the switch and
 the title bar come in one transaction, so in the same frame. For
 desktop0's desktop label. A shorter time never cuts a longer one short,
-0 hides it. Also: title_align center centres a title on the whole bar,
-moved left only to stay clear of the marks (sway centres it in what the
-marks leave, off centre). Applied after the other two patches.
-Base: sway 1.11.
+0 hides it. The overlaid title bar takes no input: clicks and the
+pointer go to the window under it. Also: title_align center centres a
+title on the whole bar, moved left only to stay clear of the marks (sway
+centres it in what the marks leave, off centre). Applied after the other
+two patches. Base: sway 1.11.
 diff --git a/include/sway/commands.h b/include/sway/commands.h
 index 5210d3b..21f9939 100644
 --- a/include/sway/commands.h
@@ -139,6 +140,51 @@ index 325a302..6dec14c 100644
  	} else {
  		fs_node = &fs->scene_tree->node;
  		arrange_container(fs, width, height, true, container_get_gaps(fs));
+diff --git a/sway/input/cursor.c b/sway/input/cursor.c
+index 1fd57ec..b09cb81 100644
+--- a/sway/input/cursor.c
++++ b/sway/input/cursor.c
+@@ -38,6 +38,22 @@ static uint32_t get_current_time_msec(void) {
+ 	return now.tv_sec * 1000 + now.tv_nsec / 1000000;
+ }
+ 
++// title_overlay: the container whose title bar, drawn over its window,
++// holds this scene node (NULL for any other node, normal title bars too)
++static struct sway_container *title_overlay_at(struct wlr_scene_node *node) {
++	for (; node->parent; node = &node->parent->node) {
++		struct sway_container *con = scene_descriptor_try_get(
++			&node->parent->node, SWAY_SCENE_DESC_CONTAINER);
++		if (con && node == &con->title_bar.tree->node) {
++			bool over = con->current.title_overlay && con->view &&
++				(con->current.fullscreen_mode != FULLSCREEN_NONE ||
++				con->current.border != B_NORMAL);
++			return over ? con : NULL;
++		}
++	}
++	return NULL;
++}
++
+ /**
+  * Returns the node at the cursor's position. If there is a surface at that
+  * location, it is stored in **surface (it may not be a view).
+@@ -63,6 +79,17 @@ struct sway_node *node_at_coords(
+ 		}
+ 	}
+ 
++	// title_overlay: its title bar takes no input, the window under it does
++	struct sway_container *overlaid = scene_node ?
++		title_overlay_at(scene_node) : NULL;
++	if (overlaid) {
++		scene_node = wlr_scene_node_at(&overlaid->view->scene_tree->node,
++			lx, ly, sx, sy);
++		if (!scene_node) {
++			return &overlaid->node;
++		}
++	}
++
+ 	if (scene_node) {
+ 		// determine what wlr_surface we clicked on
+ 		if (scene_node->type == WLR_SCENE_NODE_BUFFER) {
 diff --git a/sway/meson.build b/sway/meson.build
 index 8042c89..9d15c2c 100644
 --- a/sway/meson.build
