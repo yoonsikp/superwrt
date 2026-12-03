@@ -33,8 +33,8 @@ OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  /rom/usr/share/lx
 
    Alpine 3.23 (sway ≥ 1.11 is required for the tag rules), sway rebuilt
    from Alpine's source (same archive and checksum) with
-   `sway-sandboxed-placement.patch`, and swaybar with
-   `swaybar-status-align.patch`: a few minutes on x86_64, much longer
+   `sway-sandboxed-placement.patch` and `sway-bind-passthrough.patch`,
+   and swaybar with `swaybar-status-align.patch`: a few minutes on x86_64, much longer
    under qemu-user (e.g. on an aarch64 build host). Checked
    against the release checksum; ~294 MB, ~88 MB in the squashfs.
    `/etc/desktop0.packages` inside lists every package version.
@@ -76,6 +76,7 @@ does the reverse.
 | `lxc/desktop0/build-rootfs.sh` | builds desktop0's root filesystem (rebuilds sway and swaybar with the patches below) |
 | `lxc/desktop0/sway-sandboxed-placement.patch` | sway 1.11: tagged clients can't move their windows (fullscreen on and off only where the window is: the output they name is ignored) or put popups outside their window |
 | `lxc/desktop0/swaybar-status-align.patch` | sway 1.11: bar option `status_align right\|center`; centred, swaybar draws the status line in the middle of the output (for the desktop label) |
+| `lxc/desktop0/sway-bind-passthrough.patch` | sway 1.11: `bindsym --passthrough`: the binding runs and the key still goes to the focused window (for the label's Ctrl+Alt bindings) |
 | `lxc/desktop0/rootfs/` | desktop0's own files (copied in by the build) |
 | `…/usr/local/sbin/display-init` | desktop0's PID 1 (under `tini`): `udev-seat.sh`, seatd (`SEATD_VTBOUND=0`), sway as `display`; restarts sway, each time after stopping the old session's processes (everything running as `display`), recreating its runtime folder, and restarting seatd if it died |
 | `…/etc/sway/config` | built-in sway config: keys, slot sockets, tag rules, the desktop label's bar |
@@ -452,10 +453,9 @@ Notes:
   with the grab does the cursor on the box's own screen follow. Press it
   again to release. desktop0's Ctrl+Alt+0…6 keep working either way.
 - `Ctrl+Alt+T` is Konsole's global shortcut, not the "default terminal"
-  setting: change it in System Settings, Keyboard, Shortcuts. For now it
-  arrives in KDE as Ctrl+T (desktop0's Ctrl+Alt label binding keeps the
-  second key's events, Alt when Ctrl is pressed first; see "Tagging" below;
-  TODO).
+  setting: change it in System Settings, Keyboard, Shortcuts. It reaches
+  KDE whole: desktop0's Ctrl+Alt label bindings pass their keys on
+  (`--passthrough`; see "Tagging" below).
 - Harmless in the log: the polkit agent can't register (no login
   session), UPower missing, the document portal without FUSE.
 - Scrolling: KWin's nested backend passes scroll events on without their
@@ -560,15 +560,14 @@ fields in `get_tree`; 1.9 and 1.10 don't.
   backslashes, `$(…)` or Pango tags in a name are shown as text. While the
   label is hidden a desktop can draw a look-alike in the same place: what
   is on screen right after a switch or Ctrl+Alt is the real one.
-- **Ctrl+Alt alone (TODO):** its four bindings fire on press, so sway keeps
-  the second key of the two (Alt after Ctrl, or Ctrl after Alt): desktops
-  get the modifier state, not that key's press and release. Nested sway and
-  apps directly on sway still see `Ctrl+Alt+key`; nested KWin (KDE) builds
-  its modifiers from key events only (its Wayland backend has no handler
-  for `wl_keyboard.modifiers`, KWin 6.5.6), so there Ctrl+Alt+T arrives as
-  Ctrl+T. Fix planned: a `--passthrough` flag for `bindsym` (sway patch).
-  `--release` instead passes every key on, but shows the label only on
-  release.
+- **Ctrl+Alt alone:** its four bindings fire on press and use
+  `--passthrough` (`sway-bind-passthrough.patch`): the label shows at once
+  and the desktop still gets both keys. Without it sway would keep the
+  second key of the two (Alt after Ctrl, or Ctrl after Alt); nested KWin
+  (KDE) builds its modifiers from key events only (its Wayland backend has
+  no handler for `wl_keyboard.modifiers`, KWin 6.5.6), so there Ctrl+Alt+T
+  would arrive as Ctrl+T. The desktop switches (Ctrl+Alt+0…6) don't pass
+  their digit on.
 - A fullscreen desktop can draw a fake login screen: Ctrl+Alt+0 always
   switches to the real one (`bindsym --inhibited`, and tagged clients can't
   inhibit shortcuts). Press it before typing the root password.
@@ -739,8 +738,8 @@ root = host 200000) and desktop3 privileged, side by side:
 Not tested: the cgroup device rules in detail, the GPU in a desktop
 (`renderD128` permissions), other distributions as desktops.
 
-Desktop label (`swaybar-status-align.patch`, `ws-label`, the label bar and
-the Ctrl+Alt bindings), in a chroot on x86_64 (headless sway, pixman; keys
+Desktop label (`swaybar-status-align.patch`, `sway-bind-passthrough.patch`,
+`ws-label`, the label bar and the Ctrl+Alt bindings), in a chroot on x86_64 (headless sway, pixman; keys
 from a virtual keyboard with the `us` keymap, real keycodes and modifier
 state; `wev` as the focused app):
 
@@ -760,19 +759,17 @@ state; `wev` as the focused app):
 | `status_align middle` | refused: `Expected 'status_align right\|center'` |
 | Workspace names `a"b`, `back\slash`, `$(touch …)`, `` `touch …` ``, `%s%n%x`, Pango tags, JSON fragments, `x (focused)`, non-ASCII | valid JSON, markup off, shown as text; nothing executed |
 | `--release` bindings instead (not used) | every key reaches the app (`wev`: 4/4 for Ctrl+Alt, 6/6 for Ctrl+Alt+T); label on release |
-| Press bindings (used) | label on press; the app gets Ctrl's key events and the Ctrl+Alt modifier state, but not Alt's key events |
+| Press bindings without `--passthrough` (not used) | label on press; the app gets Ctrl's key events and the Ctrl+Alt modifier state, but not Alt's key events |
+| Press bindings with `--passthrough` (used) | label on press; the app gets every press and release: Ctrl then Alt, Alt then Ctrl, right Ctrl and Alt, Ctrl+Alt+T (Ctrl, Alt, T); Ctrl alone: no label |
+| Ctrl+Alt+2 with `--passthrough` on the label bindings | switches; the app gets Ctrl and Alt, not the 2; sway built without warnings |
 
 Not tested: clicks through the label (overlay bars take no input,
-`sway-bar(5)`), nested KWin with the press bindings (Ctrl+Alt+T expected to
-arrive as Ctrl+T, from KWin's source), a real keyboard and screen.
+`sway-bar(5)`), nested KWin (Ctrl+Alt+T expected to arrive whole now: KWin
+gets every key event), a real keyboard and screen, the whole build with
+the third patch (`sway-bind-passthrough.patch` built and tested on top of
+the other two, from the same source).
 
 ## Open points
-
-- **Ctrl+Alt label, `--passthrough`:** a sway patch for a `bindsym` flag
-  that runs the binding and still passes the key on, for the four Ctrl+Alt
-  bindings (TODO in `rootfs/etc/sway/config`). Until then they keep the
-  second key's events from the desktops (see "Tagging": KDE gets Ctrl+T
-  for Ctrl+Alt+T).
 
 - **Socket permissions:** slot sockets are mode 0777 (desktops' users have
   any uid); the folders are the gate. The host's `/run/desktop` is root
