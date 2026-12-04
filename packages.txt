@@ -218,8 +218,9 @@ lxc-stop
 # brings newuidmap/newgidmap (setuid) for the ID mapping (lxc-start)
 lxc-usernsexec
 lxc-unprivileged
-# util-linux mount (replaces BusyBox's): idmapped binds for shares between
-# desktops (mount --bind -o X-mount.idmap=...); BusyBox mount can't make them
+# util-linux mount (2.41, /usr/bin/mount: found before BusyBox's /bin/mount in
+# PATH): idmapped binds for shares between desktops
+# (mount --bind -o X-mount.idmap=..., 2.39+); BusyBox mount can't make them
 mount-utils
 kmod-veth
 kmod-macvlan
