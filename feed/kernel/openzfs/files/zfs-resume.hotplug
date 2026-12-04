@@ -1,30 +1,40 @@
-# 90-zfs-resume (README "Pulled disks"): a pool's disk is back (pulled and plugged in again, or dropped out):
-# resume or reopen the pool; ZFS decides whether enough of its disks are back. Step by step: SCENARIOS.md
-
-DIR=${ZFS_RESUME_DIR:-/var/run/zfs-resume}
-KSTAT=${KSTAT:-/proc/spl/kstat/zfs}
-SYSBLOCK=${SYSBLOCK:-/sys/class/block}
-
-# The event, in place: no disk reads and no zpool (hotplug runs one script at a time for the whole system)
+# 90-zfs-resume: a pool's disk is back (pulled and plugged in again, or dropped out): resume or reopen the
+# pool; ZFS decides whether enough of its disks are back. Step by step: SCENARIOS.md ("How 90-zfs-resume decides")
 case $ACTION in add|remove) ;; *) exit 0 ;; esac
 [ "$DEVTYPE" = partition ] || exit 0
 case $DEVNAME in ''|*[!A-Za-z0-9_-]*) exit 0 ;; esac
+DIR=${ZFS_RESUME_DIR:-/var/run/zfs-resume}
 [ "$ACTION" = remove ] && { rm -f "$DIR/dev.$DEVNAME"; exit 0; }   # cancel its pending timer
-set -- "$KSTAT"/*/state; [ -e "$1" ] || exit 0                     # no pool imported
-uuid=${PARTUUID:-$(sed -n 's/^PARTUUID=//p' "$SYSBLOCK/$DEVNAME/uevent" 2>/dev/null)}
-case $uuid in ''|*[!0-9A-Za-z-]*) exit 0 ;; esac                     # no PARTUUID: no by-partuuid link either
 
-# add: (re)start the partition's timer, a new token: an older timer finds a newer one (or none) and stops
+# add: no disk reads or zpool here (hotplug runs one script at a time); (re)start a timer per partition
+KSTAT=${KSTAT:-/proc/spl/kstat/zfs}
+set -- "$KSTAT"/*/state; [ -e "$1" ] || exit 0                    # no pool imported
+uuid=${PARTUUID:-$(sed -n 's/^PARTUUID=//p' "${SYSBLOCK:-/sys/class/block}/$DEVNAME/uevent" 2>/dev/null)}
+case $uuid in ''|*[!0-9A-Za-z-]*) exit 0 ;; esac                    # no PARTUUID: no by-partuuid link either
 mkdir -p "$DIR"
 token=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || date +%s%N)
 echo "$token" > "$DIR/dev.$DEVNAME"
-export KSTAT DIR SYSBLOCK DEVNAME uuid token DEBOUNCE=${DEBOUNCE:-2} \
-	PARTUUIDS=${PARTUUIDS:-/dev/disk/by-partuuid} GONE=${BY_PARTUUID_DIR:-/var/run/by-partuuid}
-
-# The job, in the background (disk reads and zpool can take long on a card that stops answering)
+export KSTAT DIR DEVNAME uuid token DEBOUNCE=${DEBOUNCE:-2} PARTUUIDS=${PARTUUIDS:-/dev/disk/by-partuuid} \
+	GONE=${BY_PARTUUID_DIR:-/var/run/by-partuuid} SYSBLOCK=${SYSBLOCK:-/sys/class/block}
 sh <<'EOF' >/dev/null 2>&1 &
-
 log() { logger -t zfs "pool $pool: $*"; }
+# The timer: added again, or removed, since? (Its file stays: deleting it could delete a newer add's token)
+sleep "$DEBOUNCE"; read -r tok < "$DIR/dev.$DEVNAME"; [ "$tok" = "$token" ] || exit 0
+
+# Which pool: the partition's ZFS label (one blkid: it reads the disk); data from the disk, checked, never evaluated
+type= pool=
+while IFS='=' read -r k v; do case $k in TYPE) type=$v;; LABEL) pool=$v;; esac; done <<EOB
+$(blkid -o export "/dev/$DEVNAME")
+EOB
+case $pool in [A-Za-z]*) ;; *) exit 0 ;; esac
+case $pool in *[!A-Za-z0-9_.:-]*) exit 0 ;; esac
+[ "$type" = zfs_member ] && [ -d "$KSTAT/$pool" ] || exit 0
+# that label was this partition's: its name still has the event's PARTUUID (not another disk's by now)
+[ "$(sed -n 's/^PARTUUID=//p' "$SYSBLOCK/$DEVNAME/uevent" 2>/dev/null)" = "$uuid" ] || exit 0
+
+# Anything to do: a suspended pool, or an ONLINE one whose disk really went away (not boot's replayed adds)
+read -r state < "$KSTAT/$pool/state" || exit 0
+[ "$state" = SUSPENDED ] || [ -e "$GONE/gone.$uuid" ] || exit 0
 
 # A process's id: PID and start time (a PID alone is reused once its process is gone)
 procid() {
@@ -34,54 +44,29 @@ procid() {
 	set -- ${s##*) }; echo "$p.${20}"      # after "(name) ": field 3 on; field 22 is the start time
 }
 
-# The pool this partition belongs to (pool), from its ZFS label: one blkid, it reads the disk. Data from the
-# disk: checked, never evaluated. Fails if it's no ZFS partition, its pool isn't imported, or it's not this one
-label_pool() {
-	local type= k v
-	pool=
-	while IFS='=' read -r k v; do
-		case $k in TYPE) type=$v ;; LABEL) pool=$v ;; esac
-	done <<EOB
-$(blkid -o export "/dev/$DEVNAME")
-EOB
-	case $pool in [A-Za-z]*) ;; *) return 1 ;; esac
-	case $pool in *[!A-Za-z0-9_.:-]*) return 1 ;; esac
-	[ "$type" = zfs_member ] || return 1
-	[ -d "$KSTAT/$pool" ] || return 1
-	# the label was this partition's: its name still has the event's PARTUUID (not another disk's by now)
-	[ "$(sed -n 's/^PARTUUID=//p' "$SYSBLOCK/$DEVNAME/uevent" 2>/dev/null)" = "$uuid" ]
-}
-
-# Join the pool's list (a file each in returned.<pool>/: one shared file could be read before an append lands)
-# and ask for another round; both before trying the lock, so the job holding it can't miss this partition
-join_list() {
-	mkdir -p "$returned" "$handled"
-	: > "$returned/$uuid"
-	: > "$rerun"
-}
-
-# Take the pool's lock: a symlink to this job's id, made in one step with the id in it. Fails if another job
-# holds it: alive, or just releasing it (that job looks at the flag once more)
-take_lock() {
-	local holder h
-	ln -s "$me" "$lock" && return 0
-	holder=$(readlink "$lock")
-	[ "$(procid "${holder%.*}")" = "$holder" ] && return 1
-
+# One job per pool: its lock is a symlink to its id (made in one step, id included). A disk back while it
+# runs adds itself to returned.<pool>/ (a file each: an append to one shared file can land after it was read)
+# and asks for another round, before trying the lock, so the job can't miss it
+lock=$DIR/lock.$pool returned=$DIR/returned.$pool rerun=$DIR/rerun.$pool handled=$DIR/handled.$pool
+mkdir -p "$returned" "$handled"; : > "$returned/$uuid"; : > "$rerun"
+me=$(procid $$) || exit 0
+if ! ln -s "$me" "$lock"; then
+	# its job alive (or the lock just released: that job looks at the flag once more): leave it to it
+	holder=$(readlink "$lock"); [ "$(procid "${holder%.*}")" = "$holder" ] && exit 0
 	# its job died: take over, and give back the gone markers it had set aside (its round may not be done)
-	[ "$(readlink "$lock")" = "$holder" ] && rm -f "$lock"
-	ln -s "$me" "$lock" || return 1
-	for h in "$handled"/*; do
-		[ -e "$h" ] && mv -f "$h" "$GONE/gone.${h##*/}"
-	done
-	return 0
-}
+	[ "$(readlink "$lock")" = "$holder" ] && rm -f "$lock"; ln -s "$me" "$lock" || exit 0
+	for h in "$handled"/*; do [ -e "$h" ] && mv -f "$h" "$GONE/gone.${h##*/}"; done
+fi
+trap '[ "$(readlink "$lock")" = "$me" ] && rm -f "$lock"' EXIT
 
-# This round's partitions (select_parts): those back so far, their gone markers set aside first. One pulled
-# from here on gets a new marker, which stays; one gone again already (its device node goes before its event)
-# is off the list, its marker back
-select_round() {
-	local f u
+# ZFS decides: clear resumes only once every mirror, raidz and single disk can write again (patches/102),
+# reopen opens whatever is there. Not yet: they stay on the list for the next disk back. Done: in use again
+what="$DEVNAME, PARTUUID $uuid,"
+while :; do
+	rm -f "$rerun"; read -r state < "$KSTAT/$pool/state" || exit 0
+	# The partitions back so far: this round handles these (one back later waits for the next round). Their
+	# gone markers are set aside first: one pulled from here on gets a new marker, which stays. One already
+	# gone again (its device node is removed before its event) is off the list, its marker back
 	select_parts=
 	for f in "$returned"/*; do
 		[ -e "$f" ] || continue
@@ -90,81 +75,39 @@ select_round() {
 		if [ -b "$PARTUUIDS/$u" ]; then
 			select_parts="$select_parts $u"
 		else
-			mv -f "$handled/$u" "$GONE/gone.$u"
-			rm -f "$f"
+			mv -f "$handled/$u" "$GONE/gone.$u"; rm -f "$f"
 		fi
 	done
-}
 
-# ZFS decides: clear resumes a suspended pool only once every mirror, raidz and single disk can write again
-# (patches/102); reopen opens whatever is there. Done: the pool can be used again (ONLINE, or DEGRADED)
-resume() {
-	if [ "$state" = SUSPENDED ]; then act=clear; else act="reopen -n"; fi
-	zpool $act "$pool" || return 1
-	read -r state < "$KSTAT/$pool/state" || return 1
-	case $state in ONLINE|DEGRADED) return 0 ;; *) return 1 ;; esac
-}
-
-# Done: the round's partitions are in use again (off the list, markers dropped); one that left during the
-# round gets its marker back: its next return counts
-settle_done() {
-	local u
-	for u in $select_parts; do
-		rm -f "$returned/$u"
-		if [ -b "$PARTUUIDS/$u" ]; then
-			rm -f "$handled/$u"
-		else
-			mv -f "$handled/$u" "$GONE/gone.$u"
+	if [ -n "$select_parts" ] || [ "$state" = SUSPENDED ]; then                 # something new, or still frozen
+		[ "$state" = SUSPENDED ] && act=clear || act="reopen -n"
+		# done: the command worked and the pool can be used again (ONLINE, or DEGRADED: some disks still out)
+		ok=
+		if zpool $act "$pool" && read -r state < "$KSTAT/$pool/state"; then
+			case $state in ONLINE|DEGRADED) ok=1 ;; esac
 		fi
-	done
-}
 
-# Not yet: markers back, the partitions stay listed for the next disk back
-settle_not_yet() {
-	local u
-	for u in $select_parts; do
-		mv -f "$handled/$u" "$GONE/gone.$u"
-	done
-}
-
-# The timer: added again, or removed, since? (Its file stays: deleting it could delete a newer add's token)
-sleep "$DEBOUNCE"
-read -r tok < "$DIR/dev.$DEVNAME"
-[ "$tok" = "$token" ] || exit 0
-
-label_pool || exit 0
-
-# Anything to do: a suspended pool, or an ONLINE one whose disk really went away (not boot's replayed adds)
-read -r state < "$KSTAT/$pool/state" || exit 0
-[ "$state" = SUSPENDED ] || [ -e "$GONE/gone.$uuid" ] || exit 0
-
-lock=$DIR/lock.$pool returned=$DIR/returned.$pool rerun=$DIR/rerun.$pool handled=$DIR/handled.$pool
-me=$(procid $$) || exit 0
-join_list
-take_lock || exit 0
-trap '[ "$(readlink "$lock")" = "$me" ] && rm -f "$lock"' EXIT     # only our own lock
-
-# Rounds: each handles the partitions back so far; another while partitions keep coming back
-what="$DEVNAME, PARTUUID $uuid,"
-while :; do
-	rm -f "$rerun"                     # before the list is read: a partition back from now on raises it again
-	read -r state < "$KSTAT/$pool/state" || exit 0
-	select_round
-	if [ -n "$select_parts" ] || [ "$state" = SUSPENDED ]; then         # something new, or still frozen
-		if resume; then
-			settle_done
+		if [ -n "$ok" ]; then
+			for u in $select_parts; do
+				rm -f "$returned/$u"
+				if [ -b "$PARTUUIDS/$u" ]; then
+					rm -f "$handled/$u"                         # in use again
+				else
+					mv -f "$handled/$u" "$GONE/gone.$u"         # left again: its next return counts
+				fi
+			done
 			log "zpool $act done ($what back); check zpool status -v $pool for errors"
 		else
-			settle_not_yet
+			for u in $select_parts; do
+				mv -f "$handled/$u" "$GONE/gone.$u"             # not in use yet: still gone
+			done
 			log "zpool $act: still $state ($what back); not every mirror, raidz or single disk is back (zpool status $pool)"
 		fi
 	fi
 	what="another of its disks"
-
-	# another round if a partition came back meanwhile; else release the lock, then look once more
 	[ -e "$rerun" ] && continue
-	rm -f "$lock"
-	[ -e "$rerun" ] && ln -s "$me" "$lock" && continue
+	rm -f "$lock"                                          # done: release the lock, then look once more
+	[ -e "$rerun" ] && ln -s "$me" "$lock" && continue     # a disk came back just now: another round
 	break
 done
 EOF
