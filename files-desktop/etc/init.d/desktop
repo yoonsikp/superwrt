@@ -69,6 +69,26 @@ entry_point_down() {
 # later ones by /etc/hotplug.d/{drm,input}/50-desktop0.
 D0=/run/desktop-lxc/0
 D0_ID=$(sed -n 's/^lxc.idmap = u 0 \([0-9][0-9]*\) .*/\1/p' "$SYSPATH/desktop0/config")   # what lxc-start uses
+D0_COUNT=$(sed -n 's/^lxc.idmap = u 0 [0-9][0-9]* \([0-9][0-9]*\).*/\1/p' "$SYSPATH/desktop0/config")
+
+# overlaps_desktop0 N: does desktopN map any host uid/gid in desktop0's range
+# (D0_ID .. D0_ID + D0_COUNT - 1)? Such a desktop's processes would be
+# desktop0's users on the host: its GPU and input nodes, its entry point, its
+# files. Every "lxc.idmap = u|g INSIDE HOST COUNT" line is checked; desktop0's
+# range unknown counts as an overlap
+overlaps_desktop0() {
+	local t inside host count
+	[ -n "$D0_ID" ] && [ -n "$D0_COUNT" ] || return 0
+	while read -r t inside host count; do
+		[ -n "$count" ] || continue
+		if [ $((host + count)) -gt "$D0_ID" ] && [ "$host" -lt $((D0_ID + D0_COUNT)) ]; then
+			return 0
+		fi
+	done <<EOF
+$(sed -n 's/^[[:space:]]*lxc\.idmap[[:space:]]*=[[:space:]]*\([ug]\)[[:space:]]\{1,\}\([0-9]\{1,\}\)[[:space:]]\{1,\}\([0-9]\{1,\}\)[[:space:]]\{1,\}\([0-9]\{1,\}\).*/\1 \2 \3 \4/p' "$LXCPATH/desktop$1/config")
+EOF
+	return 1
+}
 desktop0_up() {
 	local n f
 	[ -n "$D0_ID" ] || { logger -t desktop "desktop0: no uid line in its config"; return 1; }
@@ -165,6 +185,10 @@ start() {
 		c=desktop$n
 		exists "$c" || continue
 		running "$c" && continue
+		if overlaps_desktop0 "$n"; then
+			logger -t desktop "$c not started: its lxc.idmap maps host ids of desktop0 ($D0_ID, $D0_COUNT ids); give it its own range (desktop N: N * 1000000)"
+			continue
+		fi
 		# the entry point also for one not started here (autostart 0 in
 		# /etc/config/desktop): it can still be started by hand
 		entry_point_up "$n"
