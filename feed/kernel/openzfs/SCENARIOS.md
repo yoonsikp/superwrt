@@ -6,9 +6,10 @@ This page goes through each case: what you notice, what the box does on its
 own, and what's left to you. How the pieces work is in [README.md](README.md)
 ("Pulled disks").
 
-> **Status:** OpenZFS 2.4.5. Patches 102 and 103 and the current hotplug
-> scripts are checked against its source and tested in a BusyBox shell with
-> stand-ins for `zpool` (its JSON output) and `blkid`, not yet on hardware. See [Checking it on the box](#checking-it-on-the-box).
+> **Status:** OpenZFS 2.4.5. Patches 102 to 104 are checked against its
+> source (104 also built and run under `ztest`), the hotplug scripts tested
+> in a BusyBox shell with stand-ins for `zpool` and `blkid`; none of it yet
+> on hardware. See [Checking it on the box](#checking-it-on-the-box).
 
 ## At a glance
 
@@ -28,11 +29,12 @@ own, and what's left to you. How the pieces work is in [README.md](README.md)
 | Piece | Job |
 |---|---|
 | `failmode=wait` (pool property) | while a pool can't write, it waits instead of failing: programs freeze, nothing is lost or half-written |
-| `20-by-partuuid` (hotplug) | keeps `/dev/disk/by-partuuid/<PARTUUID>` pointing at each partition, so a disk is found again under a new name (`sdb` → `sdc`); remembers which disks went away |
-| `90-zfs-resume` (hotplug) | when a pool's disk is back: brings the pool back (`zpool clear` or `zpool reopen`) |
+| `20-by-partuuid` (hotplug) | keeps `/dev/disk/by-partuuid/<PARTUUID>` pointing at each partition, so a disk is found again under a new name (`sdb` → `sdc`); remembers which disks went away. Reads nothing from the disk: the kernel's event carries the PARTUUID (kernel patch `patches/0004`). |
+| `90-zfs-resume` (hotplug) | when a pool's disk is back: brings the pool back (`zpool clear` or `zpool reopen`); ZFS decides whether enough disks are back |
 | patch 101 | `zpool clear` on a suspended pool reopens its disks (else it would retry on the dead device) |
-| patch 102 | `zpool clear` while the disk is still missing fails at once (else it hangs forever) |
+| patch 102 | `zpool clear` fails at once while not enough disks are back (else it hangs forever) |
 | patch 103 | a disk written by another machine meanwhile isn't taken back (else two histories mix on it) |
+| patch 104 | `zpool` commands don't read the pool's disks for its stats (else, with a disk gone, one hangs and every later one, `zpool clear` too, waits for it: only a reboot helps) |
 
 ## One disk (the SD card)
 
@@ -87,8 +89,10 @@ live there. That's `failmode=wait` protecting the data.
 
 ### "`zpool status` hangs"
 
-With a pool suspended, `zpool status` can wait forever, and while it waits
-it holds a lock that makes later `zpool` commands wait too. Ways around it:
+With patch 104, `zpool status` answers for a suspended pool too (from what
+ZFS holds in memory). `zpool status -v` doesn't: its list of damaged files
+is read from the pool, so it waits until the pool is back. Commands that
+never wait:
 
 | To see | Hang-free command |
 |---|---|
@@ -102,7 +106,8 @@ them.
 
 ## Several disks (mirrors, raidz)
 
-The box looks at each **group** of the pool: each mirror, raidz or single
+The box asks ZFS (`zpool clear`, `zpool reopen`) each time a disk is back,
+and ZFS looks at each **group** of the pool: each mirror, raidz or single
 disk, special and dedup groups too (cache, spares and logs don't count).
 It carries on as soon as every group has **enough disks back to hold its
 data**:
@@ -113,8 +118,10 @@ data**:
 | raidz1 / raidz2 / raidz3 | all but 1 / 2 / 3 |
 | single disk | that disk |
 
-If a group is short, it waits, and says which:
-`pool tank: sdb1 is back; waiting for the rest of s1 (0 of 1 disks present)`
+If a group is short, the pool stays suspended (or shows `UNAVAIL`), the
+log says so, and the next disk back tries again:
+`pool tank: zpool clear: still SUSPENDED (sdb1, PARTUUID …, back); not every mirror, raidz or single disk is back (zpool status tank)`.
+`zpool status tank` shows which disks are missing.
 
 **Why that's safe:** ZFS records, for each disk, every write that disk
 missed (a pulled disk, a failing one, one still being filled). When the
@@ -144,12 +151,12 @@ data: no errors either way.
 | 3-way mirror | 3 → 1 → 2 → 3 | reopens each time |
 | | 3 → 0 → 1 → 2 → 3 | resumes with the first, reopens for each next |
 | raidz1 of 3 | 3 → 1 → 2 | reopens with 2 of 3 |
-| | 3 → 0 → 1 | waits: 1 of 3 can't hold a raidz1's data |
+| | 3 → 0 → 1 | waits: 1 of 3 can't hold a raidz1's data (an idle pool shows `UNAVAIL` until 2 are back) |
 | raidz2 of 4 | 4 → 2 → 3 | reopens: 2 of 4 is enough |
 | 2 mirrors striped (mirror-0, mirror-1) | mirror-0 fully out, one of its disks back | reopens: mirror-0 has one |
 | | both fully out, a disk of mirror-0 back | waits for a disk of mirror-1 |
 | mirror + a single disk | the single disk out, a mirror disk out and back | waits for the single disk: it's its group's only copy |
-| any | another disk pulled while one's return is being handled | checks again right before acting: `changed meanwhile, not touched`, and waits |
+| any | another disk pulled while one's return is being handled | ZFS checks when the box acts: not enough left, so it waits |
 | any | a cache, spare or log device missing | doesn't count; acts on the data disks |
 
 **When it waits and a disk won't come back** (dead for good): that group
@@ -251,24 +258,29 @@ elsewhere (needs the pool healthy), or import read-only there.
 - **Booting:** every disk is "added" again at boot. That isn't a return:
   no disk went away, so no pool is touched.
 - **A pool's disk plugged in after boot** (a pool that isn't imported):
-  not imported automatically, only at boot. By hand:
-  `zpool import -d /dev/disk/by-partuuid <pool>`, or
-  `/etc/init.d/zfs restart` (imports and mounts what `/etc/config/zfs`
-  lists).
+  not imported automatically, only at boot. By hand: `zpool import
+  <pool>`, or `/etc/init.d/zfs restart` (imports and mounts what
+  `/etc/config/zfs` lists).
 - **A disk added to a pool after boot as `/dev/sdX`** (`zpool attach`,
   `add`, `replace`): ZFS knows it by that name, which can point at another
-  device after a re-plug. The box leaves that pool alone and logs
-  `… also has disks not by PARTUUID (…): not touched`. Fix: `zpool export
-  <pool> && zpool import -d /dev/disk/by-partuuid <pool>`, or reboot.
+  device after a re-plug, so it isn't found again under a new name. Point
+  it at its link once (README "Pulled disks"): `zpool set
+  path=/dev/disk/by-partuuid/<PARTUUID> <pool> sdX1`.
+- **A copy of a disk (`dd`, or one image on two cards) next to the
+  original:** both have the same PARTUUID. The link stays on the one that
+  was there first, logged: `duplicate PARTUUID …: sdc1 and sdb1; … stays on
+  sdb1`. Pull the original and the copy is *not* used in its place (it may
+  be older: ZFS wouldn't know); plug the copy in again to use it.
 - **Partition table re-reads, other USB sticks, SD cards without ZFS:**
   ignored.
-- **A disk of a pool with the same name but another pool** (an old card
-  also called `card`): left alone, logged:
-  `pool card: … carries a label for another pool of that name (GUID …): left alone`.
+- **A disk of another pool with the same name** (an old card also called
+  `card`) can make the box reopen your `card`: harmless, ZFS checks every
+  disk's label and never takes a disk of another pool.
 - **Hotplug never waits on a disk:** OpenWrt handles device events one at
-  a time for the whole system (USB, network, buttons). The scripts do
-  their disk reads and `zpool` commands in the background, so a card that
-  stops answering can't hold up anything else.
+  a time for the whole system (USB, network, buttons). `20-by-partuuid`
+  reads nothing from the disk, and `90-zfs-resume` does its one disk read
+  and its `zpool` commands in the background, so a card that stops
+  answering can't hold up anything else.
 
 ## What ZFS's status means here
 
@@ -312,18 +324,13 @@ comment line each.
    token (or none) does nothing. No disk reads and no `zpool` here:
    OpenWrt runs hotplug scripts one at a time for the whole system, and a
    card that stops answering mid-read would hold up every later event.
-   The timer goes by the kernel's name (`mmcblk1p1`), the only one the
-   event carries; the PARTUUID needs a disk read.
+   The event carries the partition's name (`mmcblk1p1`) and PARTUUID.
 2. **2 s after the last add** (a flapping card gives one action), in the
    background:
-   - **Which pool:** one `blkid` reads the partition's ZFS label: pool
-     name, pool GUID, PARTUUID. That's data from the disk, so it's checked
-     (plain characters only) and never evaluated.
-   - **The right pool:** the name must be an imported pool, and the GUID
-     its GUID (`zpool status -j`, key `pool_guid`), or it's an old disk of
-     another pool with that name.
-   - **Its link:** ZFS reopens the disk by `/dev/disk/by-partuuid/<PARTUUID>`,
-     which `20-by-partuuid` makes in the background; wait up to 5 s.
+   - **Which pool:** one `blkid` reads the pool's name from the
+     partition's ZFS label. That's data from the disk, so it's checked
+     (plain characters, starting with a letter) and never evaluated; the
+     pool must be imported.
    - **Anything to do:** a suspended pool, yes. An `ONLINE` one only if
      `20-by-partuuid` saw this disk leave (`gone.<PARTUUID>`): a pulled
      disk gives "no such device", and ZFS only checks for removal on plain
@@ -331,26 +338,20 @@ comment line each.
      `ONLINE`. Not for an add without a remove before it (boot's replayed
      adds, a partition table re-read): reopening a healthy pool pauses its
      I/O for nothing, and a reopen that fails marks the disk unusable.
-3. **Enough disks** (one `jq` call over the `zpool status -j` tree):
-   - the groups are the pool's top-level vdevs, plus the special and dedup
-     classes' (logs, cache and spares don't count);
-   - a group's **columns** are its direct children: a disk, or a
-     `spare-N` / `replacing-N` pair, which is here if any disk in it is;
-   - a group needs a mirror 1 column, a raidzN all but N, a draid all (its
-     distributed spares aren't modelled), a single disk itself;
-   - "here" means its `/dev/disk/by-partuuid` link points at a block
-     device. A pool with a disk known by another name (`/dev/sdX`) is left
-     alone, and the log says how to fix it.
-4. **One action per pool at a time:** a lock directory per pool. A disk
-   that comes back while its pool is being handled asks the running job
-   for one more round (`pool.<name>.again`); a lock whose job died is
-   taken over.
-5. **Act:** check step 3 again right before acting (a disk may have gone
-   meanwhile; if so: `changed meanwhile, not touched`). Drop the gone
-   markers of the pool's disks that are here (they're in use again), then
-   `zpool clear` a suspended pool (it reopens its disks and resumes:
-   patches 101 and 102) or `zpool reopen -n` an `ONLINE` one (`-n` keeps
-   a running scrub going).
+3. **One action per pool at a time:** a lock directory per pool. A disk
+   that comes back while its pool is being handled adds its PARTUUID to
+   the pool's list (`pool.<name>.back`) and asks the running job for one
+   more round (`pool.<name>.again`); a lock whose job died is taken over.
+   A round acts only if a disk is new on the list or the pool is still
+   suspended.
+4. **ZFS decides:** `zpool clear` a suspended pool (it reopens its disks
+   and resumes, patches 101 and 102; it refuses until every mirror, raidz
+   and single disk can write again), or `zpool reopen -n` an `ONLINE` one
+   (`-n` keeps a running scrub going) and read its state after: `ONLINE`
+   or `DEGRADED` is done, `UNAVAIL` means not enough disks yet.
+5. **Done:** the gone markers of the disks on the list that are here are
+   dropped (they're in use again). **Not yet:** the list is kept for the
+   next disk back, which tries again.
 
 ## Limits
 
@@ -359,10 +360,17 @@ comment line each.
   from it. Not a superwrt setup (its root is the verified erofs image); a
   root pool belongs on disks that don't drop out, mirrored.
 - **Two machines with the same `/etc/hostid`:** see above.
+- **A new hostid** (a factory reset, `sysupgrade -n`, `zgenhostid -f`):
+  pools aren't exported at shutdown, so at the next boot every pool is
+  refused ("previously in use from another system") and nothing in
+  `/etc/config/zfs` is mounted: `zpool import -f <pool>` once each, then
+  `/etc/init.d/zfs restart`. Changed while pools are imported, patch 103
+  refuses every disk that comes back (its labels carry the old hostid)
+  until the pool is imported again. README "Upgrades".
 - **No warning when a disk leaves an idle pool:** it still says `ONLINE`
   until it's back (and reopened) or something reads it.
-- **A failed resume isn't retried** until the disk's next return; it's
-  logged (`zpool clear failed`). The pool stays suspended: `zpool clear
+- **A failed resume isn't retried** until the next disk's return; it's
+  logged (`zpool clear: still SUSPENDED`). The pool stays suspended: `zpool clear
   <pool>` by hand once its disk is back, or `reboot -f`.
 - **Stale disks back first:** after a full outage the box resumes as soon
   as each group has enough disks, even if those left first; files written
@@ -371,10 +379,13 @@ comment line each.
 
 ## Checking it on the box
 
-After a build with patches 102 and 103 and the current scripts:
+After a build with patches 0004 (kernel) and 102 to 104 and the current
+scripts:
 
 | Test | Expected |
 |---|---|
+| `grep PARTUUID /sys/class/block/<partition>/uevent` | `PARTUUID=…` (kernel patch 0004 in) |
+| card out while writing, `zpool status card` | answers (`SUSPENDED`), no hang |
 | card out while writing, `zpool clear card` | fails at once ("no such device or address"), no hang |
 | card out while writing, back in | `logread`: `zpool clear done`; state `ONLINE` |
 | card out while idle, back in | `logread`: `zpool reopen -n done` |
