@@ -35,7 +35,8 @@ ROOTHASH=$(sed -n 's/^Root hash:[[:space:]]*//p' "$W/verity.txt") SALT=$(sed -n 
 
 # p1: the UKI (kernel + command line: dm-init sets up the verified root from p2, found by its GUID)
 table="vroot,,,ro,0 $((data / 512)) verity 1 PARTUUID=$SW_ROOTFS_GUID PARTUUID=$SW_ROOTFS_GUID 4096 4096 $((data / 4096)) $((data / 4096)) sha256 $ROOTHASH $SALT"
-CMDLINE="root=/dev/dm-0 rootwait noinitrd console=ttyS0,115200n8 dm-mod.waitfor=PARTUUID=$SW_ROOTFS_GUID dm-mod.create=\"$table\"${EXTRA:+ $EXTRA}"
+# panic=30: after a kernel panic, wait 30 s (time to read it on the serial console), then reboot
+CMDLINE="root=/dev/dm-0 rootwait noinitrd panic=30 console=ttyS0,115200n8 dm-mod.waitfor=PARTUUID=$SW_ROOTFS_GUID dm-mod.create=\"$table\"${EXTRA:+ $EXTRA}"
 ukify build --linux "$KERNEL" --cmdline "$CMDLINE" --stub "$STUB" ${SPLASH:+--splash "$SPLASH"} \
 	${KEYDIR:+--secureboot-private-key "$KEYDIR/db.key" --secureboot-certificate "$KEYDIR/db.crt"} --output "$W/BOOTX64.EFI" >/dev/null
 truncate -s $P1 "$W/p1.img"
