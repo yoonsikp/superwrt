@@ -90,7 +90,9 @@ WORK=$(mktemp -d)
 cleanup() {
 	for m in tmp dev proc; do
 		if mountpoint -q "$ROOT/$m" 2>/dev/null; then
-			umount -R "$ROOT/$m" 2>/dev/null || umount -Rl "$ROOT/$m" 2>/dev/null
+			# in the user namespace /dev's submounts are locked to it: a lazy
+			# umount of the top takes the whole tree
+			umount -R "$ROOT/$m" 2>/dev/null || umount -l "$ROOT/$m"
 		fi
 	done
 	rm -rf "$WORK"
