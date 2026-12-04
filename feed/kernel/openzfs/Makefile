@@ -10,12 +10,12 @@ include $(TOPDIR)/rules.mk
 include $(INCLUDE_DIR)/kernel.mk
 
 PKG_NAME:=openzfs
-PKG_VERSION:=2.4.4
-PKG_RELEASE:=10
+PKG_VERSION:=2.4.5
+PKG_RELEASE:=1
 
 PKG_SOURCE:=zfs-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://github.com/openzfs/zfs/releases/download/zfs-$(PKG_VERSION)
-PKG_HASH:=2a3c70d55a37cc71618a95a60e81ad66530201eb118d37741dc92efcf848c8b1
+PKG_HASH:=d67b9492c4457e0825fe9265e5a5fd4d7563b0d0a75ca91e5bcf9674f1d3dfec
 PKG_BUILD_DIR:=$(KERNEL_BUILD_DIR)/zfs-$(PKG_VERSION)
 
 PKG_LICENSE:=CDDL-1.0
@@ -26,7 +26,7 @@ PKG_INSTALL:=1
 
 include $(INCLUDE_DIR)/package.mk
 
-# OpenZFS 2.4.4 supports Linux 4.18 - 7.2 (META). 64-bit only in practice.
+# OpenZFS 2.4.5 supports Linux 4.18 - 7.3 (META). 64-bit only in practice.
 ZFS_ARCH_DEPENDS:=@(x86_64||aarch64)
 
 define KernelPackage/zfs
@@ -60,7 +60,7 @@ define Package/zfs
   $(call Package/zfs/Default)
   TITLE:=OpenZFS userspace tools (zfs, zpool, mount.zfs)
   DEPENDS:=$(ZFS_ARCH_DEPENDS) +kmod-zfs +libtirpc +libuuid +libblkid \
-	+libudev-zero +zlib +libopenssl +libpthread +librt +blkid
+	+libudev-zero +zlib +libopenssl +libpthread +librt +blkid +jq
 endef
 
 define Package/zfs/description

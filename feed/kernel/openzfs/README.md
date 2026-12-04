@@ -1,6 +1,6 @@
 # OpenZFS on this OpenWrt build
 
-Package: `feed/kernel/openzfs/` (OpenZFS 2.4.4, supports Linux 4.18 – 7.2).
+Package: `feed/kernel/openzfs/` (OpenZFS 2.4.5, supports Linux 4.18 – 7.3).
 
 ## Architecture: kernel vs userspace
 
@@ -112,7 +112,7 @@ machine), what you notice and what to do: [SCENARIOS.md](SCENARIOS.md).**
 |---|---|---|
 | `/etc/hotplug.d/block/20-by-partuuid` | a partition appears / goes | keeps `/dev/disk/by-partuuid/<PARTUUID>` pointing at it (OpenWrt has no udev to make these); records which ones went away. `blkid` runs in the background, so the event never waits on the disk. |
 | `/etc/init.d/zfs` (S45) | boot | makes the links for the partitions already there (synchronously: `BY_PARTUUID_SYNC=1`), imports through them (`-d /dev/disk/by-partuuid`): the pool remembers the links as its disk paths |
-| `/etc/hotplug.d/block/90-zfs-resume` | a partition appears / goes | 2 s after a pool's disk is back (debounced per partition): `zpool clear` if the pool is suspended, `zpool reopen -n` if it's `ONLINE` and that disk really went away; only once all of a pool's data disks are back after a full outage. Disk reads and `zpool` run in the background. |
+| `/etc/hotplug.d/block/90-zfs-resume` | a partition appears / goes | 2 s after a pool's disk is back (debounced per partition): `zpool clear` if the pool is suspended, `zpool reopen -n` if it's `ONLINE` and that disk really went away; after an outage, only once each of the pool's groups (mirror, raidz, single disk) has its disks back or enough that never left. Reads the pool from `zpool list -j` (JSON) with `jq`; disk reads and `zpool` run in the background. |
 | `patches/101-*` | `zpool clear` | reopens the disks of a suspended pool |
 | `patches/102-*` | `zpool clear` | fails at once while the disk is still missing, instead of hanging |
 | `patches/103-*` | reopening a disk | refuses a disk that was written by another system meanwhile |

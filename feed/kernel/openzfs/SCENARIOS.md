@@ -6,9 +6,9 @@ This page goes through each case: what you notice, what the box does on its
 own, and what's left to you. How the pieces work is in [README.md](README.md)
 ("Pulled disks").
 
-> **Status:** patches 102 and 103 and the current hotplug scripts are tested
-> against OpenZFS 2.4.4's source and in a BusyBox shell with stand-ins for
-> `zpool` and `blkid`, not yet on hardware. See [Checking it on the box](#checking-it-on-the-box).
+> **Status:** OpenZFS 2.4.5. Patches 102 and 103 and the current hotplug
+> scripts are checked against its source and tested in a BusyBox shell with
+> stand-ins for `zpool` (its JSON output) and `blkid`, not yet on hardware. See [Checking it on the box](#checking-it-on-the-box).
 
 ## At a glance
 
@@ -105,16 +105,22 @@ them.
 A pool may only carry on with disks that have everything it wrote.
 Otherwise it continues from a stale base, and the disks still out hold
 another history; ZFS never merges two histories, one of them would be lost.
-So after a full outage the box waits for **all** of the pool's data disks
-(cache, spares and logs don't count). For a pool of mirrors that never
-fully went down, a disk that comes back is simply resilvered from the ones
-that stayed.
+
+The box looks at each **group** of the pool (each mirror, raidz or single
+disk; special and dedup groups too; cache, spares and logs don't count).
+Every group must have either all its disks back, or, while the pool is
+`ONLINE`, enough disks that never left to hold all its data: one for a
+mirror, all but one for a raidz1, all but two for a raidz2. The disks that
+come back are then resilvered from those. A suspended pool waits for all
+disks of every group that lost any. If one group is short, it waits, and
+says which:
+`pool tank: sdb1 is back; waiting for the rest of mirror-0 (1 of 2 disks present); …`
 
 | Pool | Sequence | What the box does |
 |---|---|---|
 | 2-way mirror | 2 → 1 | nothing (runs degraded, normal ZFS) |
 | | 2 → 1 → 2 | reopens; the returning disk is resilvered from the one that stayed |
-| | 2 → 0 → 1 | waits: `1 of 2 disks present, waiting for the rest` |
+| | 2 → 0 → 1 | waits: `waiting for the rest of mirror-0 (1 of 2 disks present)` |
 | | 2 → 0 → 2 | resumes / reopens with both |
 | 3-way mirror | 3 → 2, 3 → 1 | nothing (degraded) |
 | | 3 → 1 → 2 → 3 | reopens each time; resilvered from the live ones |
@@ -123,6 +129,12 @@ that stayed.
 | raidz1 of 3 | 3 → 2 → 3 | reopens (all back) |
 | | 3 → 1 → 2 | waits: one surviving raidz disk isn't a full copy |
 | | 3 → 1 → 2 → 3 | reopens with all |
+| raidz2 of 4 | 4 → 2 → 3 | reopens: the two that stayed hold everything |
+| 2 mirrors striped (mirror-0, mirror-1) | a disk of mirror-0 out and back | reopens; resilvered from its partner |
+| | one disk of each out, one back | reopens: each mirror still has a disk that stayed |
+| | mirror-0 fully out, one of its disks back | waits for mirror-0's other disk, although mirror-1 is fine: neither of mirror-0's disks has everything |
+| mirror + a single disk | the single disk out, a mirror disk out and back | waits for the single disk: it's its group's only copy |
+| any | the special mirror fully out, one back | waits (special holds metadata: as needed as the data) |
 | any | a cache, spare or log device missing | doesn't count; acts on the data disks |
 
 **When it waits and a disk won't come back** (dead for good): carry on
