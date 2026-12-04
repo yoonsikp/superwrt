@@ -93,9 +93,17 @@ desktop0_up() {
 	for f in /dev/dri/renderD*; do [ -c "$f" ] && chmod 666 "$f"; done
 }
 desktop0_down() {
-	local m
-	for m in $(awk -v d="$D0/" 'index($2, d) == 1 { print $2 }' /proc/mounts); do umount "$m"; done
-	rmdir "$D0"/* "$D0" 2>/dev/null
+	local n
+	# the bind mounts desktop0_up made (the folders they show stay)
+	for n in $SLOTS; do
+		umount "$D0/$n-wayland" "$D0/$n-pulse" 2>/dev/null
+	done
+	umount "$D0/login" "$D0/pulse-share" 2>/dev/null
+
+	# then the empty mount points and the entry point; rmdir only removes empty
+	# folders, so one whose umount failed is left alone
+	rmdir "$D0"/* 2>/dev/null
+	rmdir "$D0" 2>/dev/null
 	return 0
 }
 
