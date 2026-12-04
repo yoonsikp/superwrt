@@ -1,6 +1,6 @@
 # New input devices for unprivileged desktop0 (/etc/init.d/desktop): to its
 # root's group (host D0_ID, from its config), which seatd opens them as
 [ "$ACTION" = add ] || exit 0
-D0_ID=$(sed -n 's/^lxc.idmap = u 0 \([0-9][0-9]*\) .*/\1/p' /usr/share/lxc-system/desktop0/config)
+D0_ID=$(sed -n 's/^lxc.idmap = u 0 \([0-9][0-9]*\) .*/\1/p' /rom/usr/share/lxc-system/desktop0/config)
 [ -n "$D0_ID" ] || exit 0
 case $DEVNAME in input/event*) chgrp "$D0_ID" "/dev/$DEVNAME" && chmod 660 "/dev/$DEVNAME" ;; esac
