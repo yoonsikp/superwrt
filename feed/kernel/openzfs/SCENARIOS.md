@@ -69,10 +69,7 @@ the card has stopped coming and going. A removal within those 2 s cancels
 it. One action, however much it flaps.
 
 If the card dropped out by itself (no hand on it), check it once it's back:
-`zpool scrub card`, then `zpool status card` later. Checksum errors point at
-the card; a clean scrub while it keeps vanishing points at the slot. A USB
-card reader or another card is the fix; no software makes a disappearing
-card safe to run on.
+`zpool scrub card`.
 
 ### Pulled and not put back
 
