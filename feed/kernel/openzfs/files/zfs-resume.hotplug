@@ -50,14 +50,14 @@ trap '[ "$(readlink "$lock")" = $$ ] && rm -f "$lock"' EXIT
 what="$DEVNAME, PARTUUID $uuid,"
 while :; do
 	rm -f "$rerun"; read -r state < "$KSTAT/$pool/state" || exit 0
-	# the disks back so far: this round handles these (a disk back later waits for the next round)
-	round_disks=; for f in "$returned"/*; do [ -e "$f" ] && round_disks="$round_disks ${f##*/}"; done
-	if [ -n "$round_disks" ] || [ "$state" = SUSPENDED ]; then                  # something new, or still frozen
+	# the partitions back so far: this round handles these (one back later waits for the next round)
+	select_parts=; for f in "$returned"/*; do [ -e "$f" ] && select_parts="$select_parts ${f##*/}"; done
+	if [ -n "$select_parts" ] || [ "$state" = SUSPENDED ]; then                 # something new, or still frozen
 		[ "$state" = SUSPENDED ] && act=clear || act="reopen -n"
 		ok=; zpool $act "$pool" && read -r state < "$KSTAT/$pool/state" &&
 			case $state in ONLINE|DEGRADED) ok=1 ;; esac
 		if [ -n "$ok" ]; then
-			for u in $round_disks; do
+			for u in $select_parts; do
 				rm -f "$returned/$u"; [ -b "$PARTUUIDS/$u" ] && rm -f "$GONE/gone.$u"   # in use again
 			done
 			log "zpool $act done ($what back); check zpool status -v $pool for errors"
