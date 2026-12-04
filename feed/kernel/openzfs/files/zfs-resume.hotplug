@@ -9,7 +9,7 @@ DIR=${ZFS_RESUME_DIR:-/var/run/zfs-resume}
 # add: no disk reads or zpool here (hotplug runs one script at a time); (re)start a timer per partition
 KSTAT=${KSTAT:-/proc/spl/kstat/zfs}
 set -- "$KSTAT"/*/state; [ -e "$1" ] || exit 0                    # no pool imported
-uuid=${PARTUUID:-$(sed -n 's/^PARTUUID=//p' "${SYSBLOCK:-/sys/class/block}/$DEVNAME/uevent" 2>/dev/null)}
+uuid=$PARTUUID                                                      # from the event (patches/0004)
 case $uuid in ''|*[!0-9A-Za-z-]*) exit 0 ;; esac                    # no PARTUUID: no by-partuuid link either
 mkdir -p "$DIR"
 token=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || date +%s%N)
