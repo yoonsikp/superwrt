@@ -338,20 +338,23 @@ comment line each.
      `ONLINE`. Not for an add without a remove before it (boot's replayed
      adds, a partition table re-read): reopening a healthy pool pauses its
      I/O for nothing, and a reopen that fails marks the disk unusable.
-3. **One action per pool at a time:** a lock directory per pool. A disk
-   that comes back while its pool is being handled adds its PARTUUID to
-   the pool's list (`pool.<name>.back`) and asks the running job for one
-   more round (`pool.<name>.again`); a lock whose job died is taken over.
-   A round acts only if a disk is new on the list or the pool is still
-   suspended.
+3. **One job per pool at a time:** its lock is `lock.<pool>`, a symlink to
+   the job's PID (made in one step, PID included); a lock whose job died
+   is taken over. A disk that comes back while its pool is being handled
+   adds its PARTUUID to `returned.<pool>` and raises `rerun.<pool>`
+   (another round, please), both before trying the lock, and leaves it to
+   the running job. That job, when it's done, releases the lock and looks
+   at `rerun.<pool>` once more: a disk that came back in that instant gets
+   its round too. A round takes the list (`handling.<pool>`) and acts only
+   if a disk is new on it or the pool is still suspended.
 4. **ZFS decides:** `zpool clear` a suspended pool (it reopens its disks
    and resumes, patches 101 and 102; it refuses until every mirror, raidz
    and single disk can write again), or `zpool reopen -n` an `ONLINE` one
    (`-n` keeps a running scrub going) and read its state after: `ONLINE`
    or `DEGRADED` is done, `UNAVAIL` means not enough disks yet.
 5. **Done:** the gone markers of the disks on the list that are here are
-   dropped (they're in use again). **Not yet:** the list is kept for the
-   next disk back, which tries again.
+   dropped (they're in use again). **Not yet:** the list goes back to
+   `returned.<pool>` for the next disk back, which tries again.
 
 ## Limits
 

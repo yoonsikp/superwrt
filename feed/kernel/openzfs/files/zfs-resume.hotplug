@@ -34,34 +34,39 @@ case $pool in *[!A-Za-z0-9_.:-]*) exit 0 ;; esac
 read -r state < "$KSTAT/$pool/state" || exit 0
 [ "$state" = SUSPENDED ] || [ -e "$GONE/gone.$uuid" ] || exit 0
 
-# One action per pool at a time: a disk back meanwhile joins the list and asks the running one for another round
-lock=$DIR/pool.$pool
-echo "$uuid" >> "$lock.back"
-if ! mkdir "$lock"; then
-	touch "$lock.again"; kill -0 "$(cat "$lock/pid")" && exit 0
-	rm -f "$lock/pid"; rmdir "$lock"; mkdir "$lock" || exit 0       # its action died: take over
+# One job per pool: its lock is a symlink to its PID (made in one step, PID included). A disk back while it
+# runs joins the list and asks for another round, before trying the lock, so the job can't miss it
+lock=$DIR/lock.$pool returned=$DIR/returned.$pool handling=$DIR/handling.$pool rerun=$DIR/rerun.$pool
+echo "$uuid" >> "$returned"; touch "$rerun"
+if ! ln -s $$ "$lock"; then
+	pid=$(readlink "$lock"); kill -0 "$pid" && exit 0
+	[ "$(readlink "$lock")" = "$pid" ] && rm -f "$lock"; ln -s $$ "$lock" || exit 0   # its job died: take over
 fi
-echo $$ > "$lock/pid"; trap 'rm -f "$lock/pid"; rmdir "$lock"' EXIT
+trap '[ "$(readlink "$lock")" = $$ ] && rm -f "$lock"' EXIT
 
 # ZFS decides: clear resumes only once every mirror, raidz and single disk can write again (patches/102),
 # reopen opens whatever is there. Not yet: the next disk back tries again. Done: the disks back are in use
 what="$DEVNAME, PARTUUID $uuid,"
 while :; do
-	rm -f "$lock.again"; read -r state < "$KSTAT/$pool/state" || exit 0
-	if mv -f "$lock.back" "$lock.now" || [ "$state" = SUSPENDED ]; then          # something new, or still frozen
-		touch "$lock.now"; [ "$state" = SUSPENDED ] && act=clear || act="reopen -n"
+	rm -f "$rerun"; read -r state < "$KSTAT/$pool/state" || exit 0
+	if mv -f "$returned" "$handling" || [ "$state" = SUSPENDED ]; then          # something new, or still frozen
+		touch "$handling"; [ "$state" = SUSPENDED ] && act=clear || act="reopen -n"
 		ok=; zpool $act "$pool" && read -r state < "$KSTAT/$pool/state" &&
 			case $state in ONLINE|DEGRADED) ok=1 ;; esac
 		if [ -n "$ok" ]; then
-			while read -r u; do [ -b "$PARTUUIDS/$u" ] && rm -f "$GONE/gone.$u"; done < "$lock.now"   # in use
+			while read -r u; do [ -b "$PARTUUIDS/$u" ] && rm -f "$GONE/gone.$u"; done < "$handling"   # in use
 			log "zpool $act done ($what back); check zpool status -v $pool for errors"
 		else
-			cat "$lock.now" >> "$lock.back"
+			cat "$handling" >> "$returned"
 			log "zpool $act: still $state ($what back); not every mirror, raidz or single disk is back (zpool status $pool)"
 		fi
-		rm -f "$lock.now"
+		rm -f "$handling"
 	fi
-	[ -e "$lock.again" ] || break; what="another of its disks"
+	what="another of its disks"
+	[ -e "$rerun" ] && continue
+	rm -f "$lock"                                          # done: release the lock, then look once more
+	[ -e "$rerun" ] && ln -s $$ "$lock" && continue        # a disk came back just now: another round
+	break
 done
 EOF
 exit 0
