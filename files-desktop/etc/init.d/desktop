@@ -61,19 +61,21 @@ entry_point_down() {
 	return 0
 }
 
-# desktop0 is unprivileged (host uid/gid 300000, its config): LXC sets up its
+# desktop0 is unprivileged (host uid/gid D0_ID, 100000: its config): LXC sets up its
 # mounts as that user, which can't pass the root-only /run/desktop. Its entry
-# point /run/desktop-lxc/0 (300000, 0700) holds a bind mount of each folder it
-# needs. Device nodes: card* and input event* group 300000 (its root: seatd),
+# point /run/desktop-lxc/0 (D0_ID, 0700) holds a bind mount of each folder it
+# needs. Device nodes: card* and input event* group D0_ID (its root: seatd),
 # renderD* 0666 (rendering only: sway and the desktops render through it);
 # later ones by /etc/hotplug.d/{drm,input}/50-desktop0.
 D0=/run/desktop-lxc/0
+D0_ID=$(sed -n 's/^lxc.idmap = u 0 \([0-9][0-9]*\) .*/\1/p' /usr/share/lxc-system/desktop0/config)
 desktop0_up() {
 	local n k f
+	[ -n "$D0_ID" ] || { logger -t desktop "desktop0: no uid line in its config"; return 1; }
 	mkdir -p "$D0"
 	chmod 755 /run/desktop-lxc
 	chmod 700 "$D0"
-	chown 300000:300000 "$D0"
+	chown "$D0_ID:$D0_ID" "$D0"
 	for n in $SLOTS; do for k in wayland pulse; do
 		mkdir -p "$D0/$n-$k"
 		grep -q " $D0/$n-$k " /proc/mounts || mount --bind "/run/desktop/$n/$k" "$D0/$n-$k"
@@ -84,7 +86,7 @@ desktop0_up() {
 		mkdir -p "$D0/$k"
 		grep -q " $D0/$k " /proc/mounts || mount --bind "$f" "$D0/$k"
 	done
-	for f in /dev/dri/card* /dev/input/event*; do [ -c "$f" ] && chgrp 300000 "$f" && chmod 660 "$f"; done
+	for f in /dev/dri/card* /dev/input/event*; do [ -c "$f" ] && chgrp "$D0_ID" "$f" && chmod 660 "$f"; done
 	for f in /dev/dri/renderD*; do [ -c "$f" ] && chmod 666 "$f"; done
 }
 desktop0_down() {

@@ -232,7 +232,7 @@ workspace `desktopN`.
 ### Unprivileged desktop (example: desktop2, Debian 13 or Fedora 45, Brave in cage)
 
 Root in an unprivileged desktop is an unprivileged host uid (here
-200000), so a root exploit in it doesn't become host root. The one
+2000000), so a root exploit in it doesn't become host root. The one
 difference for the slot: LXC mounts an unprivileged container's
 `lxc.mount.entry` lines *as its root*, which can't get through the host's
 root-only `/run/desktop`. So `/etc/init.d/desktop` gives every desktop its
@@ -252,25 +252,25 @@ ls -l /dev/dri/renderD128                       # crw-rw-rw-: usable as is;
 # 2. Where containers live: lxc.lxcpath in /etc/lxc/lxc.conf (read by the
 #    LXC tools and /etc/init.d/desktop; default /srv/lxc). It must be on a
 #    data disk, not the overlay (128 MiB), and every directory on the way
-#    passable (x) for host uid 200000, e.g. 0755. Once, your path:
+#    passable (x) for host uid 2000000, e.g. 0755. Once, your path:
 grep -q '^lxc.lxcpath' /etc/lxc/lxc.conf || echo 'lxc.lxcpath = /srv/lxc' >> /etc/lxc/lxc.conf
-# 3. An id range for the container (root 200000, its first user 201000)
-echo root:200000:65536 >> /etc/subuid
-echo root:200000:65536 >> /etc/subgid
+# 3. An id range for the container (root 2000000, its first user 2001000)
+echo root:2000000:65536 >> /etc/subuid
+echo root:2000000:65536 >> /etc/subgid
 
 # 4. Initial config (lxc-create copies it into the container's config;
 #    the file itself can go afterwards). lxc/desktop/desktop1.lxc.template has all
 #    of it in one file (this one plus the lines below), for desktop1
 cat > /tmp/desktop2.conf <<'EOF'
 lxc.include = /usr/share/lxc/config/userns.conf
-lxc.idmap = u 0 200000 65536
-lxc.idmap = g 0 200000 65536
+lxc.idmap = u 0 2000000 65536
+lxc.idmap = g 0 2000000 65536
 lxc.net.0.type = veth
 lxc.net.0.link = br-lan
 lxc.net.0.flags = up
 EOF
 
-# 5. Create it from the LXC image server (rootfs owned by 200000), either
+# 5. Create it from the LXC image server (rootfs owned by 2000000), either
 lxc-create -n desktop2 -f /tmp/desktop2.conf -t download -- -d debian -r trixie -a amd64
 # or
 lxc-create -n desktop2 -f /tmp/desktop2.conf -t download -- -d fedora -r 45 -a amd64
@@ -362,11 +362,11 @@ Snags:
 
 - Tested: Debian 13 unprivileged (picture, input, Brave). Not tested yet:
   Fedora 45, and sound in an unprivileged desktop (the socket folder is
-  0755, the socket 0777, so its uid 201000 should get through, as uid 1000
+  0755, the socket 0777, so its uid 2001000 should get through, as uid 1000
   did in the chroot test in `audio.md`).
 
 - The container's rootfs path must be passable (`x`) for its root (host
-  uid 200000): fine under `/srv/lxc` (0755), not under a 0700 directory.
+  uid 2000000): fine under `/srv/lxc` (0755), not under a 0700 directory.
 - Logs as root: `journalctl` doesn't take `-M browser@` (`No machine
   'browser@' known`; `systemctl --user -M browser@` works). Instead:
   `su - browser -c 'XDG_RUNTIME_DIR=/run/user/1000 journalctl --user -u desktop-session'`.
@@ -730,7 +730,8 @@ sway and the desktops work on AMD (radeonsi) and Intel (iris).
 Unprivileged desktop, with the real `/etc/init.d/desktop` (sourced as
 rc.common does, umask 077; login_sock stubbed) under LXC 5.0.3 here:
 desktop0 (headless), desktop2 unprivileged (Debian 13, cage + Brave 158,
-root = host 200000) and desktop3 privileged, side by side:
+root = host 200000, the range before desktop*N* = *N* × 1000000) and desktop3
+privileged, side by side:
 
 | Test | Result |
 |---|---|

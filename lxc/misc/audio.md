@@ -164,7 +164,7 @@ Started with `-n --disallow-module-loading --disallow-exit
 | desktop1 records the mic (allowed) | 1 kHz test tone at full level |
 | Latency, app to master output (20 ms requested) | 19–23 ms; app straight into the master: 20 ms |
 | Master restart, app playing | app keeps running, back on `out` within seconds |
-| Unprivileged desktop root (host uid 200000, no groups) | connects to its own desktop's socket; refused at the master socket and behind a root-only folder |
+| Unprivileged desktop root (e.g. host uid 1000000, no groups) | connects to its own desktop's socket; refused at the master socket and behind a root-only folder |
 | Memory (OpenWrt build) | master 3.7 MB, per-desktop daemon about 3.1 MB RSS |
 
 ## Where the master runs: two options
