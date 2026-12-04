@@ -42,10 +42,7 @@ read -r state < "$KSTAT/$pool/state" || exit 0
 # Its gone marker set aside first: a pull from here on makes a new one, which stays. Gone again already
 # (its device node goes before its event): marker back, nothing to do
 mv -f "$GONE/gone.$uuid" "$GONE/held.$uuid"
-if [ ! -b "$PARTUUIDS/$uuid" ]; then
-	mv -f "$GONE/held.$uuid" "$GONE/gone.$uuid"
-	exit 0
-fi
+[ -b "$PARTUUIDS/$uuid" ] || { mv -f "$GONE/held.$uuid" "$GONE/gone.$uuid"; exit 0; }
 
 # ZFS decides: clear resumes only once every mirror, raidz and single disk can write again (patches/102),
 # reopen opens whatever is there. Each partition back runs this; several at once are run one after another
