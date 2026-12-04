@@ -49,7 +49,6 @@ else
 	# reopen opens whatever is there (-n: a running scrub goes on)
 	act="reopen -n"; zpool reopen -n "$pool" && ok=1
 fi
-# done: the pool can be used again (ONLINE, or DEGRADED: some disks still out)
 read -r state < "$KSTAT/$pool/state" || ok=
 case $state in ONLINE|DEGRADED) ;; *) ok= ;; esac
 
