@@ -354,10 +354,17 @@ comment line each.
    and single disk can write again), or `zpool reopen -n` an `ONLINE` one
    (`-n` keeps a running scrub going) and read its state after: `ONLINE`
    or `DEGRADED` is done, `UNAVAIL` means not enough disks yet.
-5. **Done:** the gone markers of the disks on the list that are here are
-   dropped, and so are their files in `returned.<pool>/` (they're in use
-   again). **Not yet:** they stay listed for the next disk back, which
-   tries again.
+5. **Markers set aside:** at the start of a round, each listed
+   partition's `gone.<PARTUUID>` is renamed `handled.<PARTUUID>`, then its
+   presence checked: one pulled from then on gets a new `gone.*` from
+   `20-by-partuuid`, which the round never touches; one already gone again
+   (the kernel removes its device node before its event) goes back to
+   `gone.*` and off the list.
+6. **Done:** for the listed partitions that are here, `handled.*` and
+   their files in `returned.<pool>/` are dropped (they're in use again);
+   one that left during the round gets its `gone.*` back. **Not yet:** the
+   markers go back to `gone.*`, the list stays for the next disk back,
+   which tries again.
 
 ## Limits
 

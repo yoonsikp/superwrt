@@ -50,8 +50,21 @@ trap '[ "$(readlink "$lock")" = $$ ] && rm -f "$lock"' EXIT
 what="$DEVNAME, PARTUUID $uuid,"
 while :; do
 	rm -f "$rerun"; read -r state < "$KSTAT/$pool/state" || exit 0
-	# the partitions back so far: this round handles these (one back later waits for the next round)
-	select_parts=; for f in "$returned"/*; do [ -e "$f" ] && select_parts="$select_parts ${f##*/}"; done
+	# The partitions back so far: this round handles these (one back later waits for the next round). Their
+	# gone markers are set aside first: one pulled from here on gets a new marker, which stays. One already
+	# gone again (its device node is removed before its event) is off the list, its marker back
+	select_parts=
+	for f in "$returned"/*; do
+		[ -e "$f" ] || continue
+		u=${f##*/}
+		mv -f "$GONE/gone.$u" "$GONE/handled.$u"
+		if [ -b "$PARTUUIDS/$u" ]; then
+			select_parts="$select_parts $u"
+		else
+			mv -f "$GONE/handled.$u" "$GONE/gone.$u"; rm -f "$f"
+		fi
+	done
+
 	if [ -n "$select_parts" ] || [ "$state" = SUSPENDED ]; then                 # something new, or still frozen
 		[ "$state" = SUSPENDED ] && act=clear || act="reopen -n"
 		# done: the command worked and the pool can be used again (ONLINE, or DEGRADED: some disks still out)
@@ -63,13 +76,17 @@ while :; do
 		if [ -n "$ok" ]; then
 			for u in $select_parts; do
 				rm -f "$returned/$u"
-				# in use again: no longer "gone" (unless it left again meanwhile: then its next return counts)
 				if [ -b "$PARTUUIDS/$u" ]; then
-					rm -f "$GONE/gone.$u"
+					rm -f "$GONE/handled.$u"                    # in use again
+				else
+					mv -f "$GONE/handled.$u" "$GONE/gone.$u"    # left again: its next return counts
 				fi
 			done
 			log "zpool $act done ($what back); check zpool status -v $pool for errors"
 		else
+			for u in $select_parts; do
+				mv -f "$GONE/handled.$u" "$GONE/gone.$u"        # not in use yet: still gone
+			done
 			log "zpool $act: still $state ($what back); not every mirror, raidz or single disk is back (zpool status $pool)"
 		fi
 	fi
