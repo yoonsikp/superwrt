@@ -9,9 +9,11 @@
 # The container runs it read-only from /rom/usr/share/lxc-system/desktop0/rootfs.
 #
 # Runs as a normal user: it re-runs itself in a user namespace (unshare from
-# util-linux), where that user is root, for apk's chroot and its mounts.
-# File owners don't matter: OpenWrt's erofs makes every file root's
-# (--all-root), only the permission bits count. Needs an x86_64 build host,
+# util-linux 2.38+), where that user is root and the user's /etc/subuid and
+# /etc/subgid ranges are the other IDs (apk sets owners such as group shadow),
+# for apk's chroot and its mounts. Needs newuidmap/newgidmap (Debian: uidmap).
+# The output is that user's in the end: OpenWrt's erofs makes every file
+# root's anyway (--all-root), only the permission bits count. Needs an x86_64 build host,
 # or qemu-user with binfmt for x86_64 on other hosts (e.g. aarch64:
 # apt install qemu-user-static binfmt-support).
 #
@@ -62,11 +64,15 @@ die() { echo "error: $*" >&2; exit 1; }
 log() { echo "==> $*"; }
 
 [ $# -eq 1 ] || die "usage: $0 OUTDIR"
-# Not root: again, as root of a new user namespace (only this user mapped, as
-# root) with its own mounts and processes; they all go when it ends
+# Not root: again, as root of a new user namespace (this user as root, its
+# subordinate ranges as the other IDs) with its own mounts and processes; they
+# all go when it ends
 if [ "$(id -u)" != 0 ]; then
 	command -v unshare >/dev/null || die "unshare (util-linux) not found"
-	exec unshare --map-root-user --mount --pid --fork --kill-child -- "$0" "$@"
+	command -v newuidmap >/dev/null || die "newuidmap not found (Debian: apt install uidmap)"
+	grep -q "^$(id -un):" /etc/subuid && grep -q "^$(id -un):" /etc/subgid ||
+		die "no range for $(id -un) in /etc/subuid and /etc/subgid (e.g. $(id -un):100000:65536)"
+	BUILD_USERNS=1 exec unshare --map-root-user --map-auto --mount --pid --fork --kill-child -- "$0" "$@"
 fi
 OUT=$(mkdir -p "$1" && cd "$1" && pwd)
 ROOT=$OUT/usr/share/lxc-system/desktop0/rootfs
@@ -110,7 +116,7 @@ case $1 in */*|*..*) die "unexpected minirootfs name from the mirror: $1" ;; esa
 fetch "$REL/$1" "$WORK/$1"
 echo "$2  $WORK/$1" | sha256sum -c - >/dev/null || die "checksum mismatch for $1"
 mkdir -p "$ROOT"
-tar -xzf "$WORK/$1" -C "$ROOT" --no-same-owner   # (user namespace: only root mapped)
+tar -xzf "$WORK/$1" -C "$ROOT"
 log "extracted $1"
 
 # 2. chroot environment (network and CAs only for the build)
@@ -259,10 +265,13 @@ rm -rf "$ROOT/var/cache/apk/"* "$ROOT/root/.ash_history"
 cleanup
 trap - EXIT INT TERM
 
-# Run with sudo: give the output to that user, so image.sh (as that user) can
-# read all of it, including root-only files like /etc/shadow (as a normal
-# user it's already theirs)
-if [ -n "${SUDO_UID:-}" ]; then
+# Give the output to the user who ran this, so image.sh (as that user) can read
+# all of it, including root-only files like /etc/shadow: in the user
+# namespace, root is that user; with sudo, SUDO_UID
+if [ "${BUILD_USERNS:-}" = 1 ]; then
+	chown -R 0:0 "$OUT"
+	log "output owned by the user who ran this (for image.sh)"
+elif [ -n "${SUDO_UID:-}" ]; then
 	chown -R "$SUDO_UID:${SUDO_GID:-$SUDO_UID}" "$OUT"
 	log "output owned by uid $SUDO_UID (for image.sh)"
 fi
