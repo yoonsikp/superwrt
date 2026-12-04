@@ -114,7 +114,7 @@ that stayed.
 |---|---|---|
 | 2-way mirror | 2 → 1 | nothing (runs degraded, normal ZFS) |
 | | 2 → 1 → 2 | reopens; the returning disk is resilvered from the one that stayed |
-| | 2 → 0 → 1 | waits: `1 of its 2 disks are; waiting for the rest` |
+| | 2 → 0 → 1 | waits: `1 of 2 disks present, waiting for the rest` |
 | | 2 → 0 → 2 | resumes / reopens with both |
 | 3-way mirror | 3 → 2, 3 → 1 | nothing (degraded) |
 | | 3 → 1 → 2 → 3 | reopens each time; resilvered from the live ones |

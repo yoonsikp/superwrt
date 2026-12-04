@@ -128,7 +128,7 @@ EOL
 [ $total -gt 0 ] || exit 0
 if [ $here -lt $total ] &&
     ! { [ "$state" != SUSPENDED ] && [ $parity = 0 ] && [ $live = 1 ]; }; then
-	logger -t zfs "pool $pool: $DEVNAME is back, $here of its $total disks are; waiting for the rest (to carry on without them: zpool clear $pool, or zpool reopen $pool if it isn't suspended)"
+	logger -t zfs "pool $pool: $DEVNAME is back; $here of $total disks present, waiting for the rest (to carry on without them: zpool clear $pool, or zpool reopen $pool if it isn't suspended)"
 	exit 0
 fi
 for p in $present; do rm -f "$GONE/gone.${p##*/}"; done
