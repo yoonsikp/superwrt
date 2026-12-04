@@ -166,11 +166,12 @@ start() {
 		c=desktop$n
 		exists "$c" || continue
 		running "$c" && continue
-		# unprivileged desktops map from host id 1000000 up (desktop N: N * 1000000):
-		# lower ones could be desktop0's (100000) on the host
+		# an unprivileged desktop's root must map above desktop0's range (100000-165535),
+		# or it could be desktop0's users on the host; new desktops use N * 1000000
+		min=$((${D0_ID:-100000} + 65536))
 		uid=$(idmap_root "$n" u) gid=$(idmap_root "$n" g)
-		if [ -n "$uid$gid" ] && { [ "${uid:-0}" -lt 1000000 ] || [ "${gid:-0}" -lt 1000000 ]; }; then
-			logger -t desktop "$c not started: its root is host uid ${uid:-?}, gid ${gid:-?}; desktops need 1000000 or more"
+		if [ -n "$uid$gid" ] && { [ "${uid:-0}" -lt "$min" ] || [ "${gid:-0}" -lt "$min" ]; }; then
+			logger -t desktop "$c not started: its root is host uid ${uid:-?}, gid ${gid:-?}; desktops need $min or more"
 			continue
 		fi
 		# the entry point also for one not started here (autostart 0 in
