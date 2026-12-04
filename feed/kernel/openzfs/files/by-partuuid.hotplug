@@ -29,7 +29,7 @@ add|change)   # "change" (a partition table re-read) keeps the link: dropping it
 	case $uuid in *[!0-9A-Za-z-]*) uuid= ;; esac
 	drop_links "$uuid"                         # a missed remove: an old PARTUUID would point here
 	[ -n "$uuid" ] || exit 0
-	t=$(readlink "$dir/$uuid"); t=${t##*/}
+	t=$(readlink "$dir/$uuid"); t=${t##*/}        # basename: ../../sdb1 -> sdb1
 	[ "$t" = "$DEVNAME" ] && exit 0
 	# Its PARTUUID on another partition that's still there (a dd copy of a disk): the link stays put
 	[ -n "$t" ] && [ "$(partuuid "$t")" = "$uuid" ] &&
