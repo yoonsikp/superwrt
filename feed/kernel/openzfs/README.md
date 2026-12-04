@@ -135,6 +135,16 @@ ZFS partitions the whole disk itself (part 1 the pool, part 9 reserved;
 udevd). The export and import switch the pool to its `by-partuuid` path
 right away; the init script imports that way at every boot.
 
+**Disks added later** (`zpool attach`, `add`, `replace` with `/dev/sdX`):
+ZFS records them as `/dev/sdX1`, which is a different device after a
+re-plug. `90-zfs-resume` leaves such a pool alone (and logs why) until it
+has been imported again: `zpool export tank && zpool import -d
+/dev/disk/by-partuuid tank`, or a reboot.
+
+**A pool's disks plugged in after boot** aren't imported automatically
+(only at boot): `zpool import -d /dev/disk/by-partuuid tank`, or
+`/etc/init.d/zfs restart`, which also mounts what `/etc/config/zfs` lists.
+
 `zpool version` fails with "zfs_version_kernel() failed": OpenWrt's kernel
 strips module versions (`CONFIG_MODULE_STRIPPED`), ZFS itself works.
 

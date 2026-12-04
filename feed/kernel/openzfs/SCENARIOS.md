@@ -246,6 +246,16 @@ elsewhere (needs the pool healthy), or import read-only there.
 
 - **Booting:** every disk is "added" again at boot. That isn't a return:
   no disk went away, so no pool is touched.
+- **A pool's disk plugged in after boot** (a pool that isn't imported):
+  not imported automatically, only at boot. By hand:
+  `zpool import -d /dev/disk/by-partuuid <pool>`, or
+  `/etc/init.d/zfs restart` (imports and mounts what `/etc/config/zfs`
+  lists).
+- **A disk added to a pool after boot as `/dev/sdX`** (`zpool attach`,
+  `add`, `replace`): ZFS knows it by that name, which can point at another
+  device after a re-plug. The box leaves that pool alone and logs
+  `… also has disks by other names (…): not touched`. Fix: `zpool export
+  <pool> && zpool import -d /dev/disk/by-partuuid <pool>`, or reboot.
 - **Partition table re-reads, other USB sticks, SD cards without ZFS:**
   ignored.
 - **A disk of a pool with the same name but another pool** (an old card

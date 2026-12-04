@@ -168,6 +168,19 @@ $short
 EOW
 }
 
+# Every disk of those groups must be known by its by-partuuid link: one
+# added after the import under another name (zpool attach/add/replace with
+# /dev/sdX) is reopened by that name, which may be another device by now,
+# and its gone marker (by PARTUUID) can't be matched to it. Until the pool
+# is imported again (a reboot, or zpool export + import -d $PARTUUIDS) it
+# is left to you.
+other=$(printf '%s' "$pj" | jq -r --arg p "$pool" --arg d "$PARTUUIDS/" \
+	"$groups"' | [.[] | leaves | select(startswith($d) | not)] | join(" ")' 2>/dev/null) || exit 0
+if [ -n "$other" ]; then
+	logger -t zfs "pool $pool: $DEVNAME is back, but the pool also has disks by other names ($other): not touched; zpool export $pool && zpool import -d $PARTUUIDS $pool (or a reboot) makes it automatic"
+	exit 0
+fi
+
 if ! check; then
 	[ -n "$short" ] || exit 0                # no answer from jq: leave it
 	shortlist
