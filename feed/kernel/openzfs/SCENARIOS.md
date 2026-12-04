@@ -225,6 +225,7 @@ frozen). At boot:
 |---|---|---|
 | exported (`zpool export card`) | imported normally | the other machine's state |
 | pulled while imported | refused: "last accessed by another system" | `zpool import -f card` gives the other machine's state |
+| multi-disk pool, only some of its disks went there | (either of the above) | no clear answer: two histories of one pool. The import trusts the disk with the newest transaction, and the other disks' data shows up as checksum errors and gets "repaired" over, so either side's work can be lost. Import the disks that went there alone, read-only (`zpool import -o readonly=on`), copy off what you need, then decide. |
 
 Either way the pool is consistent: this pool's history up to the pull,
 then the other machine's changes. Lost: only what this box still held in
