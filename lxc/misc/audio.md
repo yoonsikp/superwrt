@@ -19,7 +19,9 @@ slot's `pulse/` (`/run/desktop/N/pulse`, 65001, 0755); desktop0 mounts it at `/r
 where `sec_pulse` works, and closes `/run/display` to `audio`
 (`root:display` 0750), so `audio` can't reach the Wayland sockets or the
 login. The host's `/run/pulse-share` is
-`pulse:65001` 0750: desktop0's `audio`, and root, only.
+`pulse:165001` 0750 (165001: desktop0's `audio` on the host, its base
+100000 + 65001; mounted into desktop0 without an idmap): desktop0's
+`audio`, and root, only.
 
 | File | What |
 |---|---|

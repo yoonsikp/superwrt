@@ -93,8 +93,9 @@ lxc.mount.entry = /run/desktop-lxc/0/login run/display/login none bind,idmap=con
 
 # The host's PulseAudio socket folder, for sec_pulse (display-init), which
 # relays it into each slot without recording; optional: no PulseAudio, no
-# mount (the folder is the host's pulse:audio(65001) 0750)
-lxc.mount.entry = /run/desktop-lxc/0/pulse-share run/pulse-share none bind,idmap=container,create=dir,optional 0 0
+# mount. Not idmapped: the folder's group is the host's id of desktop0's
+# audio (base + 65001, 165001; /etc/init.d/pulseaudio), 0750
+lxc.mount.entry = /run/desktop-lxc/0/pulse-share run/pulse-share none bind,create=dir,optional 0 0
 # Each slot's pulse/, outside /run/display: sec_pulse (user audio) works
 # there, and /run/display is closed to it (display-init)
 lxc.mount.entry = /run/desktop-lxc/0/1-pulse run/audio/1 none bind,idmap=container,create=dir,optional 0 0
