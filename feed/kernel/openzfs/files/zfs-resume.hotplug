@@ -1,5 +1,5 @@
 # 90-zfs-resume: a pool's disk is back (pulled and plugged in again, or dropped out): resume or reopen the
-# pool; ZFS decides whether enough of its disks are back. Step by step: SCENARIOS.md ("How 90-zfs-resume decides")
+# pool; ZFS decides whether enough of its disks are back.
 case $ACTION in add|remove) ;; *) exit 0 ;; esac
 [ "$DEVTYPE" = partition ] || exit 0
 case $DEVNAME in ''|*[!A-Za-z0-9_-]*) exit 0 ;; esac
@@ -18,10 +18,9 @@ export KSTAT DIR DEVNAME uuid token DEBOUNCE=${DEBOUNCE:-2} PARTUUIDS=${PARTUUID
 	GONE=${BY_PARTUUID_DIR:-/var/run/by-partuuid} SYSBLOCK=${SYSBLOCK:-/sys/class/block}
 sh <<'EOF' >/dev/null 2>&1 &
 log() { logger -t zfs "pool $pool: $*"; }
-# The timer: added again, or removed, since? (Its file stays: deleting it could delete a newer add's token)
 sleep "$DEBOUNCE"; read -r tok < "$DIR/dev.$DEVNAME"; [ "$tok" = "$token" ] || exit 0
 
-# Which pool: the partition's ZFS label (one blkid: it reads the disk); data from the disk, checked, never evaluated
+# Which pool: the partition's ZFS label; data from the disk, checked, never evaluated
 type= pool=
 while IFS='=' read -r k v; do case $k in TYPE) type=$v;; LABEL) pool=$v;; esac; done <<EOB
 $(blkid -o export "/dev/$DEVNAME")
@@ -44,23 +43,20 @@ mv -f "$GONE/gone.$uuid" "$GONE/held.$uuid"
 ok=
 if [ "$state" = SUSPENDED ]; then
 	# clear resumes it, only once every mirror, raidz and single disk can write again (patches/102)
-	act=clear
-	zpool clear "$pool" && ok=1
+	act=clear; zpool clear "$pool" && ok=1
 else
 	# reopen opens whatever is there (-n: a running scrub goes on)
-	act="reopen -n"
-	zpool reopen -n "$pool" && ok=1
+	act="reopen -n"; zpool reopen -n "$pool" && ok=1
 fi
-# done: the pool can be used again (ONLINE, or DEGRADED: some disks still out)
 read -r state < "$KSTAT/$pool/state" || ok=
 case $state in ONLINE|DEGRADED) ;; *) ok= ;; esac
 
 what="$DEVNAME, PARTUUID $uuid,"
 if [ -z "$ok" ]; then
-	mv -f "$GONE/held.$uuid" "$GONE/gone.$uuid"                    # not in use yet: its next return counts
-	log "zpool $act: still $state ($what back); not every mirror, raidz or single disk is back (zpool status $pool)"
+	mv -f "$GONE/held.$uuid" "$GONE/gone.$uuid"                    # not in use yet
+	log "zpool $act: still $state ($what back); check zpool status $pool"
 elif [ ! -b "$PARTUUIDS/$uuid" ]; then
-	mv -f "$GONE/held.$uuid" "$GONE/gone.$uuid"                    # left again meanwhile: its next return counts
+	mv -f "$GONE/held.$uuid" "$GONE/gone.$uuid"                    # removed again
 	log "zpool $act done, but $DEVNAME left again"
 else
 	rm -f "$GONE/held.$uuid"                                       # in use again
