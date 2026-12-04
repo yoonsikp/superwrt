@@ -34,13 +34,9 @@ case $pool in *[!A-Za-z0-9_.:-]*) exit 0 ;; esac
 
 # A job killed after setting its marker aside (below) left it held: give it back
 [ -e "$GONE/held.$uuid" ] && mv -f "$GONE/held.$uuid" "$GONE/gone.$uuid"
-
 # Anything to do: a suspended pool, or an ONLINE one whose disk really went away (not boot's replayed adds)
 read -r state < "$KSTAT/$pool/state" || exit 0
 [ "$state" = SUSPENDED ] || [ -e "$GONE/gone.$uuid" ] || exit 0
-
-# Its gone marker set aside first: a pull from here on makes a new one, which stays. Gone again already
-# (its device node goes before its event): marker back, nothing to do
 mv -f "$GONE/gone.$uuid" "$GONE/held.$uuid"
 if [ ! -b "$PARTUUIDS/$uuid" ]; then
 	mv -f "$GONE/held.$uuid" "$GONE/gone.$uuid"
