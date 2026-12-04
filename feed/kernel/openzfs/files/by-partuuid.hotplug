@@ -1,40 +1,59 @@
-# 20-by-partuuid: /dev/disk/by-partuuid/<PARTUUID> -> ../../<partition>, as udev makes them (OpenWrt has none).
-# Pools imported through these links find a disk that comes back under another name (sdd -> sde).
-# The PARTUUID comes with the event (kernel: patches/0004), so no disk read: this runs in place.
-[ "$DEVTYPE" = partition ] || exit 0
-case $DEVNAME in ''|*[!A-Za-z0-9_-]*) exit 0 ;; esac
+# 20-by-partuuid (README "Pulled disks"): /dev/disk/by-partuuid/<PARTUUID> -> ../../<partition>, as udev makes them
+# The PARTUUID comes with the event (kernel: patches/0004): no disk read, so this runs in place
+
 dir=${PARTUUIDS:-/dev/disk/by-partuuid}
 gone=${BY_PARTUUID_DIR:-/var/run/by-partuuid}
 sysblock=${SYSBLOCK:-/sys/class/block}
 
+# The PARTUUID of partition $1, from sysfs (at boot /etc/init.d/zfs runs this without an event)
 partuuid() { sed -n 's/^PARTUUID=//p' "$sysblock/$1/uevent" 2>/dev/null; }
 
-# drop_links [KEEP]: the links to this partition, except the one named KEEP
+# The partition a link points at: ../../sdb1 -> sdb1 (nothing if it isn't a link)
+target() { local t; t=$(readlink "$1") || return 1; echo "${t##*/}"; }
+
+# Drop the links to this partition, except the one named $1
 drop_links() {
 	local l
 	for l in "$dir"/*; do
-		[ -L "$l" ] && [ "${l##*/}" != "$1" ] && [ "$(readlink "$l")" = "../../$DEVNAME" ] && rm -f "$l"
+		[ "$(target "$l")" = "$DEVNAME" ] && [ "${l##*/}" != "$1" ] && rm -f "$l"
 	done
 }
 
-case $ACTION in
-remove)   # each PARTUUID it had is recorded as gone (90-zfs-resume acts on real returns only)
+# remove: record each PARTUUID it had as gone (90-zfs-resume acts on real returns only), drop its links
+partuuid_remove() {
+	local l
 	mkdir -p "$gone"
 	for l in "$dir"/*; do
-		[ -L "$l" ] && [ "$(readlink "$l")" = "../../$DEVNAME" ] && : > "$gone/gone.${l##*/}"
+		[ "$(target "$l")" = "$DEVNAME" ] && : > "$gone/gone.${l##*/}"
 	done
-	drop_links ;;
-add|change)   # "change" (a partition table re-read) keeps the link: dropping it would lose a pool's disk
-	uuid=${PARTUUID:-$(partuuid "$DEVNAME")}   # boot (from /etc/init.d/zfs): from sysfs
+	drop_links
+}
+
+# add, change: link it ("change" is a partition table re-read: its link stays, or a pool would lose its disk)
+partuuid_add() {
+	local uuid t
+	uuid=${PARTUUID:-$(partuuid "$DEVNAME")}
 	case $uuid in *[!0-9A-Za-z-]*) uuid= ;; esac
-	drop_links "$uuid"                         # a missed remove: an old PARTUUID would point here
-	[ -n "$uuid" ] || exit 0
-	t=$(readlink "$dir/$uuid"); t=${t##*/}        # basename: ../../sdb1 -> sdb1
-	[ "$t" = "$DEVNAME" ] && exit 0
-	# Its PARTUUID on another partition that's still there (a dd copy of a disk): the link stays put
-	[ -n "$t" ] && [ "$(partuuid "$t")" = "$uuid" ] &&
-		{ logger -t zfs "duplicate PARTUUID $uuid: $DEVNAME and $t; $dir/$uuid stays on $t"; exit 0; }
-	mkdir -p "$dir"   # replaced in one step: never missing while a pool reopens its disk
-	ln -s "../../$DEVNAME" "$dir/.$uuid.$$" && mv -f "$dir/.$uuid.$$" "$dir/$uuid" || rm -f "$dir/.$uuid.$$" ;;
+	drop_links "$uuid"                     # a missed remove: an old PARTUUID would still point here
+	[ -n "$uuid" ] || return 0
+	t=$(target "$dir/$uuid")
+	[ "$t" = "$DEVNAME" ] && return 0      # link is current, return
+
+	# same PARTUUID on a partition that's still there (a dd copy of a disk): the link stays on the first
+	if [ -n "$t" ] && [ "$(partuuid "$t")" = "$uuid" ]; then
+		logger -t zfs "duplicate PARTUUID $uuid: $DEVNAME and $t; $dir/$uuid stays on $t"
+		return 0
+	fi
+
+	# new or stale link: replaced in one step, never missing while a pool reopens its disk
+	mkdir -p "$dir"
+	ln -s "../../$DEVNAME" "$dir/.$uuid.$$" && mv -f "$dir/.$uuid.$$" "$dir/$uuid" || rm -f "$dir/.$uuid.$$"
+}
+
+[ "$DEVTYPE" = partition ] || exit 0
+case $DEVNAME in ''|*[!A-Za-z0-9_-]*) exit 0 ;; esac
+case $ACTION in
+	remove) partuuid_remove ;;
+	add|change) partuuid_add ;;
 esac
 exit 0
