@@ -151,6 +151,56 @@ replacement.
 
 A single-disk pool never waits this way: its one disk is all of its disks.
 
+### Pulled again while resilvering
+
+A disk that comes back is brought up to date (resilvered) from the others.
+If a disk is pulled before that finishes, nothing is lost. Each disk has
+its own list of what it's missing, and ZFS only empties that list once a
+resilver has finished while the disk was there for all of it.
+
+Example: a 2-way mirror; `a` stayed, `b` came back and is resilvering from `a`.
+
+**The resilvering disk (`b`) is pulled again**
+
+```
+a ██████████ complete
+b ████░░░░░░ 40% … pulled
+```
+
+- `a` has everything; the pool carries on, degraded.
+- The resilver ends "with errors", and `b` is still marked as missing data.
+- `b` back → the box reopens (`a` never left) → ZFS starts a new resilver
+  for `b`. If another is still running, it restarts (under 10% done) or
+  follows it.
+- Cost: the new resilver copies `b`'s missing data from the start again.
+  Time, not data.
+- If `b` was the new disk of a `zpool replace`, the replace stays open, and
+  the old disk is only detached after a complete resilver.
+
+**The only complete disk (`a`) is pulled**
+
+```
+a ██████████ complete … pulled
+b ████░░░░░░ 40%
+```
+
+- `b` serves what it already has and takes new writes; the pool usually
+  stays up, degraded.
+- Reading a block `b` doesn't have yet fails. Programs get I/O errors, and
+  `zpool status -v` lists "permanent errors", which last only while `a` is
+  out. If one of those blocks is the pool's own metadata, the pool
+  suspends: everything freezes until `a` is back.
+- `a` back → the box reopens (or resumes, if it suspended) → one resilver
+  fixes both ways: `a` gets the new writes, `b` the rest of the old data.
+  The pool never forked, so nothing conflicts.
+- Then `zpool scrub` to clear the error list.
+
+**Why the box counts the half-resilvered `b` as a disk "that never left":**
+what matters is whether the pool kept writing to it, not whether it's
+complete. Two diverging histories only happen when every disk of a group
+went away; a half-done resilver only means some old blocks sit on one disk
+for now, and ZFS knows exactly which.
+
 ## A disk that visited another machine
 
 The dangerous case: the pool is still imported here (frozen or idle), its
