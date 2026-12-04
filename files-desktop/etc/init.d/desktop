@@ -49,7 +49,7 @@ entry_point_up() {  # /run/desktop-lxc/N, with the slot /run/desktop/N at share
 	uid=$(idmap_root "$1" u); uid=${uid:-0}   # privileged: root
 	gid=$(idmap_root "$1" g)
 	mkdir -p "/run/desktop-lxc/$1/share"
-	chmod 755 /run/desktop-lxc
+	chmod 711 /run/desktop-lxc
 	chmod 700 "/run/desktop-lxc/$1"
 	chown "$uid:${gid:-$uid}" "/run/desktop-lxc/$1"
 	slot_mounted "$1" || mount --bind "/run/desktop/$1" "/run/desktop-lxc/$1/share"
@@ -73,7 +73,7 @@ desktop0_up() {
 	local n f
 	[ -n "$D0_ID" ] || { logger -t desktop "desktop0: no uid line in its config"; return 1; }
 	mkdir -p "$D0"
-	chmod 755 /run/desktop-lxc
+	chmod 711 /run/desktop-lxc
 	chmod 700 "$D0"
 	chown "$D0_ID:$D0_ID" "$D0"
 	for n in $SLOTS; do
