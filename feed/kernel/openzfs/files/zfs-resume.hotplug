@@ -1,5 +1,5 @@
 # 90-zfs-resume: a pool's disk is back (pulled and plugged in again, or dropped out): resume or reopen the
-# pool; ZFS decides whether enough of its disks are back. Step by step: SCENARIOS.md ("How 90-zfs-resume decides")
+# pool; ZFS decides whether enough of its disks are back.
 case $ACTION in add|remove) ;; *) exit 0 ;; esac
 [ "$DEVTYPE" = partition ] || exit 0
 case $DEVNAME in ''|*[!A-Za-z0-9_-]*) exit 0 ;; esac
