@@ -38,13 +38,15 @@ define KernelPackage/zfs
 	$(PKG_BUILD_DIR)/module/spl.ko \
 	$(PKG_BUILD_DIR)/module/zfs.ko
   AUTOLOAD:=$(call AutoLoad,40,spl zfs)
+  # ARC at most 512 MiB (README "Memory (ARC)"): /etc/modules.d/40-zfs
+  # gets "zfs zfs_arc_max=536870912"
+  MODPARAMS.zfs:=zfs_arc_max=536870912
 endef
 
 define KernelPackage/zfs/description
  OpenZFS kernel modules. Built against this exact kernel; reinstall from the
  same build after every kernel change (vermagic).
- Limit the ARC on small machines, e.g. in /etc/modules.d/40-zfs:
-   zfs zfs_arc_max=536870912
+ The ARC is capped at 512 MiB (zfs_arc_max in /etc/modules.d/40-zfs).
 endef
 
 define Package/zfs/Default

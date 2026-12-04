@@ -140,20 +140,27 @@ strips module versions (`CONFIG_MODULE_STRIPPED`), ZFS itself works.
 
 ## Memory (ARC)
 
-By default (OpenZFS 2.3+) the ARC may grow to all RAM minus 1 GiB, or 5/8
-of RAM if that is larger. It gives memory back under pressure, but on a
-router that's slow to react. Cap it on small machines by adding the
-parameter to the module's line in `/etc/modules.d/40-zfs` (512 MiB here):
+The ARC is capped at **512 MiB** here: the package's
+`/etc/modules.d/40-zfs` loads the module as
 
 ```
 spl
 zfs zfs_arc_max=536870912
 ```
 
-or set it at runtime:
+(`MODPARAMS.zfs` in the Makefile). OpenZFS's own default (2.3+) lets the
+ARC grow to all RAM minus 1 GiB, or 5/8 of RAM if that is larger: about
+2.7 GB on a 3.7 GB box, most of the machine. It gives memory back under
+pressure, but slowly, so programs get pushed into swap (zram) first while
+the ARC stays large; and the ARC itself is kernel memory, never swapped
+(it's already compressed: blocks are cached as stored, e.g. lz4).
+
+Another limit: change the number in `/etc/modules.d/40-zfs` (takes effect
+when the module loads, i.e. at boot), or at runtime:
 
 ```sh
-echo 536870912 > /sys/module/zfs/parameters/zfs_arc_max
+echo 1073741824 > /sys/module/zfs/parameters/zfs_arc_max   # 1 GiB
+grep -E "^(size|c_max) " /proc/spl/kstat/zfs/arcstats        # now, limit
 ```
 
 ## Upgrades
