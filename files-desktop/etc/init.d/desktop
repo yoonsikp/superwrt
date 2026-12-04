@@ -76,10 +76,11 @@ desktop0_up() {
 	chmod 755 /run/desktop-lxc
 	chmod 700 "$D0"
 	chown "$D0_ID:$D0_ID" "$D0"
-	for n in $SLOTS; do for k in wayland pulse; do
-		mkdir -p "$D0/$n-$k"
-		grep -q " $D0/$n-$k " /proc/mounts || mount --bind "/run/desktop/$n/$k" "$D0/$n-$k"
-	done; done
+	for n in $SLOTS; do
+		mkdir -p "$D0/$n-wayland" "$D0/$n-pulse"
+		grep -q " $D0/$n-wayland " /proc/mounts || mount --bind "/run/desktop/$n/wayland" "$D0/$n-wayland"
+		grep -q " $D0/$n-pulse " /proc/mounts || mount --bind "/run/desktop/$n/pulse" "$D0/$n-pulse"
+	done
 	for k in login pulse-share; do
 		f=/run/desktop/login; [ $k = pulse-share ] && f=/run/pulse-share
 		[ -d "$f" ] || continue
