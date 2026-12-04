@@ -119,53 +119,61 @@ read -r state < "$KSTAT/$pool/state" 2>/dev/null || exit 0
 groups='def leaves: if .vdevs then .vdevs[] | leaves else .path // empty end;
 	.pools[$p].vdevs | ([.[] | objects | select(.name)] + [(.special, .dedup) | objects | .[]])
 	| map(select(.vdev_type != "indirect" and .vdev_type != "hole"))'
-here= live= total=0
-while read -r path; do
-	case $path in /*) ;; *) continue ;; esac
-	case $path in *[!A-Za-z0-9/_.:-]*) continue ;; esac   # matched as words below
-	total=$((total + 1))
-	[ -b "$path" ] || continue
-	here="$here$path "
-	[ "$path" != "$PARTUUIDS/$uuid" ] && [ ! -e "$GONE/gone.${path##*/}" ] &&
-		live="$live$path "
-done <<EOL
+check() {
+	here= live= total=0
+	while read -r path; do
+		case $path in /*) ;; *) continue ;; esac
+		case $path in *[!A-Za-z0-9/_.:-]*) continue ;; esac   # matched as words below
+		total=$((total + 1))
+		[ -b "$path" ] || continue
+		here="$here$path "
+		[ "$path" != "$PARTUUIDS/$uuid" ] && [ ! -e "$GONE/gone.${path##*/}" ] &&
+			live="$live$path "
+	done <<EOL
 $(printf '%s' "$pj" | jq -r --arg p "$pool" "$groups | .[] | leaves" 2>/dev/null)
 EOL
-[ $total -gt 0 ] || exit 0
-# Per group: columns are its direct children (a disk, or a spare/replacing
-# pair, live if any disk in it is); need = columns that must be live: a
-# mirror 1, raidzN all but N, a single disk 1; a draid all (its distributed
-# spares aren't modelled here). jq prints "ok", or each group that has to
-# wait: its name, disks present, disks in all.
-short=$(printf '%s' "$pj" | jq -r --arg p "$pool" --arg here " $here" --arg live " $live" \
-    --arg susp "$( [ "$state" = SUSPENDED ] && echo 1)" "$groups"'
-	| def isin($l): . as $x | $l | contains(" " + $x + " ");
-	def leaves: if .vdevs then .vdevs[] | leaves else .path // empty end;
-	map(
-		(if .vdevs then [.vdevs[]] else [.] end) as $cols
-		| ($cols | length) as $n
-		| (if .vdev_type == "mirror" then 1
-		   elif .vdev_type == "raidz" then $n - (.name | ltrimstr("raidz") | .[0:1] | tonumber? // $n)
-		   elif .vdev_type == "draid" then $n
-		   else 1 end) as $need
-		| [leaves] as $d
-		| select(($d | all(isin($here))) or
-		    ($susp == "" and ([$cols[] | select([leaves] | any(isin($live)))] | length) >= $need)
-		    | not)
-		| "\(.name | split("/") | last)\t\([$d[] | select(isin($here))] | length)\t\($d | length)"
-	) | if length == 0 then "ok" else .[] end' 2>/dev/null)
-if [ "$short" != ok ]; then
-	[ -n "$short" ] || exit 0                # no answer from jq: leave it
-	what=
+	[ $total -gt 0 ] || { short=; return 1; }
+	# Per group: columns are its direct children (a disk, or a spare/replacing
+	# pair, live if any disk in it is); need = columns that must be live: a
+	# mirror 1, raidzN all but N, a single disk 1; a draid all (its distributed
+	# spares aren't modelled here). jq prints "ok", or each group that has to
+	# wait: its name, disks present, disks in all.
+	short=$(printf '%s' "$pj" | jq -r --arg p "$pool" --arg here " $here" --arg live " $live" \
+	    --arg susp "$( [ "$state" = SUSPENDED ] && echo 1)" "$groups"'
+		| def isin($l): . as $x | $l | contains(" " + $x + " ");
+		def leaves: if .vdevs then .vdevs[] | leaves else .path // empty end;
+		map(
+			(if .vdevs then [.vdevs[]] else [.] end) as $cols
+			| ($cols | length) as $n
+			| (if .vdev_type == "mirror" then 1
+			   elif .vdev_type == "raidz" then $n - (.name | ltrimstr("raidz") | .[0:1] | tonumber? // $n)
+			   elif .vdev_type == "draid" then $n
+			   else 1 end) as $need
+			| [leaves] as $d
+			| select(($d | all(isin($here))) or
+			    ($susp == "" and ([$cols[] | select([leaves] | any(isin($live)))] | length) >= $need)
+			    | not)
+			| "\(.name | split("/") | last)\t\([$d[] | select(isin($here))] | length)\t\($d | length)"
+		) | if length == 0 then "ok" else .[] end' 2>/dev/null)
+	[ "$short" = ok ]
+}
+
+# The groups still short, for the log: "mirror-0 (1 of 2 disks present), ..."
+shortlist() {
+	waiting=
 	while IFS='	' read -r g h t; do
-		what="${what:+$what, }$g ($h of $t disks present)"
+		waiting="${waiting:+$waiting, }$g ($h of $t disks present)"
 	done <<EOW
 $short
 EOW
-	logger -t zfs "pool $pool: $DEVNAME is back; waiting for the rest of $what; to carry on without them: zpool clear $pool, or zpool reopen $pool if it isn't suspended"
+}
+
+if ! check; then
+	[ -n "$short" ] || exit 0                # no answer from jq: leave it
+	shortlist
+	logger -t zfs "pool $pool: $DEVNAME is back; waiting for the rest of $waiting; to carry on without them: zpool clear $pool, or zpool reopen $pool if it isn't suspended"
 	exit 0
 fi
-for p in $here; do rm -f "$GONE/gone.${p##*/}"; done
 
 # One action per pool at a time (a mirror's disks coming back together):
 # a disk that needs its pool handled while it's being handled already asks
@@ -183,10 +191,23 @@ trap 'rm -f "$lock/pid"; rmdir "$lock" 2>/dev/null' EXIT
 
 # A clear that fails isn't retried here: it's logged, and the disk's next
 # add (it came back properly) tries again
+#
+# Checked again right before each action: the pool or its disks may have
+# changed since (another disk pulled and the pool suspended: a go-ahead that
+# counted on that disk no longer holds, and zpool clear would resume on the
+# stale disks alone). The gone markers of the disks present are dropped only
+# when acting: those disks are in use again from then on.
 what="$DEVNAME, PARTUUID $uuid,"
 while :; do
 	rm -f "$lock.again"
 	read -r state < "$KSTAT/$pool/state" 2>/dev/null || exit 0
+	if ! check; then
+		shortlist
+		logger -t zfs "pool $pool: changed meanwhile, not touched ($what back); waiting for the rest of ${waiting:-its disks}"
+		[ -e "$lock.again" ] || break
+		what="another of its disks"; continue
+	fi
+	for p in $here; do rm -f "$GONE/gone.${p##*/}"; done
 	if [ "$state" = SUSPENDED ]; then
 		if zpool clear "$pool" 2>/dev/null; then
 			logger -t zfs "pool $pool resumed ($what back)"

@@ -135,6 +135,7 @@ says which:
 | | mirror-0 fully out, one of its disks back | waits for mirror-0's other disk, although mirror-1 is fine: neither of mirror-0's disks has everything |
 | mirror + a single disk | the single disk out, a mirror disk out and back | waits for the single disk: it's its group's only copy |
 | any | the special mirror fully out, one back | waits (special holds metadata: as needed as the data) |
+| any | another disk pulled while one's return is being handled | checks again right before acting: `changed meanwhile, not touched`, and waits |
 | any | a cache, spare or log device missing | doesn't count; acts on the data disks |
 
 **When it waits and a disk won't come back** (dead for good): carry on
