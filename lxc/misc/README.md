@@ -24,11 +24,12 @@ OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  /rom/usr/share/lx
 
 ## Build and install
 
-1. **Build desktop0's root filesystem** (root, x86_64 host or qemu-user;
-   see the script header):
+1. **Build desktop0's root filesystem** (a normal user with a range in
+   /etc/subuid and uidmap installed, x86_64 host or qemu-user; see the
+   script header):
 
    ```sh
-   sudo lxc/desktop0/build-rootfs.sh ~/desktop0-out
+   lxc/desktop0/build-rootfs.sh ~/desktop0-out
    ```
 
    Alpine 3.23 (sway ≥ 1.11 is required for the tag rules), sway rebuilt

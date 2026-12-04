@@ -25,16 +25,17 @@ lxc/          - secure compositor, desktop patches, and container builder
 ```
 sudo apt install build-essential clang flex bison g++ gawk gcc-multilib g++-multilib gettext \
 git libncurses-dev libssl-dev python3-setuptools rsync swig unzip zlib1g-dev file wget zstd \
-gdisk dosfstools mtools f2fs-tools cryptsetup-bin systemd-ukify systemd-boot-efi
+gdisk dosfstools mtools f2fs-tools cryptsetup-bin systemd-ukify systemd-boot-efi uidmap
 
 git clone https://github.com/yoonsikp/superwrt/ && cd superwrt
 
 # Download OpenWrt and compile
 ./build.sh  ./openwrt/
 
-# Generate trusted compositor rootfs (desktop0); for a quick test build, skip the Mesa
-# rebuild (up to an hour) with: sudo MESA_LLVM=1 lxc/desktop0/build-rootfs.sh ./desktop0-out
-sudo lxc/desktop0/build-rootfs.sh ./desktop0-out
+# Generate trusted compositor rootfs (desktop0), as a normal user (uidmap: a user
+# namespace); for a quick test build, skip the Mesa rebuild (up to an hour) with:
+# MESA_LLVM=1 lxc/desktop0/build-rootfs.sh ./desktop0-out
+lxc/desktop0/build-rootfs.sh ./desktop0-out
 
 # Create final image with specified packages
 ./image.sh -F ./files-boot -F ./files-desktop -F ./desktop0-out -f ./firstboot/ec25.sh ./openwrt
