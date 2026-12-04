@@ -56,16 +56,15 @@ read -r state < "$KSTAT/$pool/state" || ok=
 case $state in ONLINE|DEGRADED) ;; *) ok= ;; esac
 
 what="$DEVNAME, PARTUUID $uuid,"
-if [ -n "$ok" ] && [ -b "$PARTUUIDS/$uuid" ]; then
+if [ -z "$ok" ]; then
+	mv -f "$GONE/held.$uuid" "$GONE/gone.$uuid"                    # not in use yet: its next return counts
+	log "zpool $act: still $state ($what back); not every mirror, raidz or single disk is back (zpool status $pool)"
+elif [ ! -b "$PARTUUIDS/$uuid" ]; then
+	mv -f "$GONE/held.$uuid" "$GONE/gone.$uuid"                    # left again meanwhile: its next return counts
+	log "zpool $act done, but $DEVNAME left again"
+else
 	rm -f "$GONE/held.$uuid"                                       # in use again
 	log "zpool $act done ($what back); check zpool status -v $pool for errors"
-else
-	mv -f "$GONE/held.$uuid" "$GONE/gone.$uuid"                    # not in use (yet): its next return counts
-	if [ -n "$ok" ]; then
-		log "zpool $act done, but $DEVNAME left again"
-	else
-		log "zpool $act: still $state ($what back); not every mirror, raidz or single disk is back (zpool status $pool)"
-	fi
 fi
 EOF
 exit 0
