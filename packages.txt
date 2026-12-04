@@ -199,6 +199,12 @@ libinput
 kmod-drm-amdgpu
 amdgpu-firmware
 
+# Hardware watchdog (Intel / AMD chipsets; only the matching one loads):
+# procd pings it, so a hung box resets after about 30 s, and a new slot that
+# hangs before it is marked good comes back as the previous one
+kmod-itco-wdt
+kmod-sp5100-tco
+
 # Containers (LXC)
 luci-app-lxc
 lxc-attach
