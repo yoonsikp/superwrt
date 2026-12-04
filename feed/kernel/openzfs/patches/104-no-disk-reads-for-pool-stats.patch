@@ -1,124 +1,69 @@
-zpool commands don't read a pool's disks for its stats
+zpool commands don't read a pool's disks for its error count
 
 Every zpool command that names a pool (status, clear, reopen, ...) first
 gets the pool's stats, and spa_get_stats() counted the on-disk error log
-there: zap_count()/zap_cursor on its objects, holding spa_errlog_lock.
-With a disk gone (failmode=wait, suspended; or still ONLINE on a pulled
-disk ZFS hasn't noticed) and those blocks not cached, the read gets ENXIO,
-which suspends the pool and waits for a resume (zio_done). It waited
-holding spa_errlog_lock, and every later zpool command, the zpool clear
-that would resume the pool included, waited for that lock: only a reboot
-got out. A pool with no error log on disk never read it.
+there (spa_approx_errlog_size(): zap_count()/zap_cursor, holding
+spa_errlog_lock). With a disk gone (failmode=wait, suspended; or still
+ONLINE on a pulled disk ZFS hasn't noticed) and those blocks not cached,
+the read gets ENXIO, which suspends the pool and waits for a resume
+(zio_done). It waited holding spa_errlog_lock, and every later zpool
+command, the zpool clear that would resume the pool included, waited for
+that lock: only a reboot got out.
 
-Keep the on-disk count in memory instead (spa_errlog_count): counted
-where reading is safe, when the error log is synced and when the pool is
-loaded; spa_approx_errlog_size(), only used for the stats, adds the
-in-memory error lists to it and reads nothing.
+spa_approx_errlog_size() is now called only where reading is safe: when
+the pool is loaded and right after the error log is synced; the result
+is kept in spa_errlog_count. The stats report that plus the errors still
+in memory (spa_errlist_lock, never held across a read). Errors logged
+during a sync can be counted twice until the next one: the count is
+approximate anyway.
 
 zpool status also reads the pool's properties from the MOS, and can still
 wait on a suspended pool; that holds nothing zpool clear needs.
 
---- a/include/sys/spa.h
-+++ b/include/sys/spa.h
-@@ -1224,6 +1224,7 @@
- extern void zfs_post_state_change(spa_t *spa, vdev_t *vd, uint64_t laststate);
- extern void zfs_post_autoreplace(spa_t *spa, vdev_t *vd);
- extern uint64_t spa_approx_errlog_size(spa_t *spa);
-+extern void spa_errlog_count_update(spa_t *spa);
- extern int spa_get_errlog(spa_t *spa, void *uaddr, uint64_t *count);
- extern uint64_t spa_get_last_errlog_size(spa_t *spa);
- extern void spa_errlog_rotate(spa_t *spa);
 --- a/include/sys/spa_impl.h
 +++ b/include/sys/spa_impl.h
 @@ -381,6 +381,7 @@
  	kmutex_t	spa_errlog_lock;	/* error log lock */
  	uint64_t	spa_errlog_last;	/* last error log object */
  	uint64_t	spa_errlog_scrub;	/* scrub error log object */
-+	uint64_t	spa_errlog_count;	/* errors in those, as last synced */
++	uint64_t	spa_errlog_count;	/* error log size, as last synced */
  	kmutex_t	spa_errlist_lock;	/* error list/ereport lock */
  	avl_tree_t	spa_errlist_last;	/* last error list */
  	avl_tree_t	spa_errlist_scrub;	/* scrub error list */
+--- a/module/zfs/spa_errlog.c
++++ b/module/zfs/spa_errlog.c
+@@ -1336,6 +1336,7 @@
+ 
+ 	mutex_exit(&spa->spa_errlog_lock);
+ 	dsl_pool_config_exit(spa->spa_dsl_pool, FTAG);
++	spa->spa_errlog_count = spa_approx_errlog_size(spa);
+ }
+ 
+ static void
 --- a/module/zfs/spa.c
 +++ b/module/zfs/spa.c
 @@ -5441,6 +5441,7 @@
  	    &spa->spa_errlog_scrub, B_FALSE);
  	if (error != 0 && error != ENOENT)
  		return (spa_vdev_err(rvd, VDEV_AUX_CORRUPT_DATA, EIO));
-+	spa_errlog_count_update(spa);
++	spa->spa_errlog_count = spa_approx_errlog_size(spa);
  
  	/* Load the last scrubbed txg. */
  	error = spa_dir_prop(spa, DMU_POOL_LAST_SCRUBBED_TXG,
---- a/module/zfs/spa_errlog.c
-+++ b/module/zfs/spa_errlog.c
-@@ -763,17 +763,16 @@
- }
+@@ -6908,9 +6909,14 @@
+ 			fnvlist_add_uint64_array(*config,
+ 			    ZPOOL_CONFIG_LOADED_TIME, loadtimes, 2);
  
- /*
-- * Return the approximate number of errors currently in the error log.  This
-- * will be nonzero if there are some errors, but otherwise it may be more
-- * or less than the number of entries returned by spa_get_errlog().
-+ * The number of errors in the on-disk error logs. Reads the pool, so only
-+ * where that's safe: syncing the log, loading the pool.
-  */
--uint64_t
--spa_approx_errlog_size(spa_t *spa)
-+static uint64_t
-+errlog_count_ondisk(spa_t *spa)
- {
- 	uint64_t total = 0;
++			/* no disk reads: with a disk gone they would wait */
++			mutex_enter(&spa->spa_errlist_lock);
++			uint64_t errcount = spa->spa_errlog_count +
++			    avl_numnodes(&spa->spa_errlist_last) +
++			    avl_numnodes(&spa->spa_errlist_scrub);
++			mutex_exit(&spa->spa_errlist_lock);
+ 			fnvlist_add_uint64(*config,
+-			    ZPOOL_CONFIG_ERRCOUNT,
+-			    spa_approx_errlog_size(spa));
++			    ZPOOL_CONFIG_ERRCOUNT, errcount);
  
-+	ASSERT(MUTEX_HELD(&spa->spa_errlog_lock));
- 	if (!spa_feature_is_enabled(spa, SPA_FEATURE_HEAD_ERRLOG)) {
--		mutex_enter(&spa->spa_errlog_lock);
- 		uint64_t count;
- 		if (spa->spa_errlog_scrub != 0 &&
- 		    zap_count(spa->spa_meta_objset, spa->spa_errlog_scrub,
-@@ -784,14 +783,36 @@
- 		    zap_count(spa->spa_meta_objset, spa->spa_errlog_last,
- 		    &count) == 0)
- 			total += count;
--		mutex_exit(&spa->spa_errlog_lock);
--
- 	} else {
--		mutex_enter(&spa->spa_errlog_lock);
- 		total += approx_errlog_size_impl(spa, spa->spa_errlog_last);
- 		total += approx_errlog_size_impl(spa, spa->spa_errlog_scrub);
--		mutex_exit(&spa->spa_errlog_lock);
- 	}
-+	return (total);
-+}
-+
-+void
-+spa_errlog_count_update(spa_t *spa)
-+{
-+	mutex_enter(&spa->spa_errlog_lock);
-+	spa->spa_errlog_count = errlog_count_ondisk(spa);
-+	mutex_exit(&spa->spa_errlog_lock);
-+}
-+
-+/*
-+ * Return the approximate number of errors currently in the error log.  This
-+ * will be nonzero if there are some errors, but otherwise it may be more
-+ * or less than the number of entries returned by spa_get_errlog().
-+ *
-+ * The on-disk part is the count kept when the log was last synced (or the
-+ * pool loaded), never read here: this runs for every zpool command (pool
-+ * stats), and with a disk gone a read would wait for the pool to resume,
-+ * holding spa_errlog_lock, so the zpool clear that resumes it would wait too.
-+ */
-+uint64_t
-+spa_approx_errlog_size(spa_t *spa)
-+{
-+	uint64_t total = spa->spa_errlog_count;
-+
- 	mutex_enter(&spa->spa_errlist_lock);
- 	total += avl_numnodes(&spa->spa_errlist_last);
- 	total += avl_numnodes(&spa->spa_errlist_scrub);
-@@ -1334,6 +1355,7 @@
- 
- 	dmu_tx_commit(tx);
- 
-+	spa->spa_errlog_count = errlog_count_ondisk(spa);
- 	mutex_exit(&spa->spa_errlog_lock);
- 	dsl_pool_config_exit(spa->spa_dsl_pool, FTAG);
- }
+ 			if (spa_suspended(spa)) {
+ 				fnvlist_add_uint64(*config,
