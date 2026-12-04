@@ -340,35 +340,23 @@ comment line each.
      `ONLINE`. Not for an add without a remove before it (boot's replayed
      adds, a partition table re-read): reopening a healthy pool pauses its
      I/O for nothing, and a reopen that fails marks the disk unusable.
-3. **One job per pool at a time:** its lock is `lock.<pool>`, a symlink to
-   the job's id, its PID and start time (made in one step, id included; a
-   PID alone could be reused by another process once the job is gone). A
-   lock whose job died is taken over, and the markers that job had set
-   aside (step 5) are given back first. A disk that comes back while its pool is being handled
-   adds a file named after its PARTUUID to `returned.<pool>/` (one file
-   each: a line appended to one shared list could land after the list was
-   read) and raises `rerun.<pool>` (another round, please), both before
-   trying the lock, and leaves it to the running job. That job, when it's
-   done, releases the lock and looks at `rerun.<pool>` once more: a disk
-   that came back in that instant gets its round too. A round takes the
-   disks listed when it starts, and acts only if there are any or the
-   pool is still suspended.
+3. **Marker set aside:** the partition's `gone.<PARTUUID>` is renamed
+   `held.<PARTUUID>`, then its presence is checked: one pulled from then on
+   gets a new `gone.*` from `20-by-partuuid`, which this job never
+   touches; one already gone again (the kernel removes its device node
+   before its event) gets its marker back, and nothing is done. A
+   `held.*` left by a job that was killed is given back when that
+   partition's next job starts.
 4. **ZFS decides:** `zpool clear` a suspended pool (it reopens its disks
    and resumes, patches 101 and 102; it refuses until every mirror, raidz
    and single disk can write again), or `zpool reopen -n` an `ONLINE` one
-   (`-n` keeps a running scrub going) and read its state after: `ONLINE`
-   or `DEGRADED` is done, `UNAVAIL` means not enough disks yet.
-5. **Markers set aside:** at the start of a round, each listed
-   partition's `gone.<PARTUUID>` moves to `handled.<pool>/<PARTUUID>`,
-   then its presence is checked: one pulled from then on gets a new
-   `gone.*` from `20-by-partuuid`, which the round never touches; one
-   already gone again (the kernel removes its device node before its
-   event) goes back to `gone.*` and off the list.
-6. **Done:** for the listed partitions that are here, `handled.<pool>/*`
-   and their files in `returned.<pool>/` are dropped (they're in use
-   again); one that left during the round gets its `gone.*` back. **Not
-   yet:** the markers go back to `gone.*`, the list stays for the next
-   disk back, which tries again.
+   (`-n` keeps a running scrub going), and read its state after: `ONLINE`
+   or `DEGRADED` is done, `UNAVAIL` means not enough disks yet. Each
+   partition that comes back does this on its own; several disks back at
+   once (a hub) give one command each, which ZFS runs one after another.
+5. **Done:** the marker is dropped (the partition is in use again).
+   **Not yet** (or it left again meanwhile): the marker goes back, and
+   the next disk back tries again.
 
 ## Limits
 
