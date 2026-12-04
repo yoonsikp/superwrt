@@ -1,4 +1,4 @@
-zpool commands don't read a pool's disks for its stats or properties
+zpool commands don't read a pool's disks for its stats
 
 Every zpool command that names a pool (status, clear, reopen, ...) first
 gets the pool's stats, and spa_get_stats() counted the on-disk error log
@@ -15,9 +15,8 @@ where reading is safe, when the error log is synced and when the pool is
 loaded; spa_approx_errlog_size(), only used for the stats, adds the
 in-memory error lists to it and reads nothing.
 
-zpool status also gets the pool's properties: spa_prop_get() walks the
-MOS pool property object, holding spa_props_lock. For a suspended pool
-it now returns only the properties held in memory (spa_prop_get_config).
+zpool status also reads the pool's properties from the MOS, and can still
+wait on a suspended pool; that holds nothing zpool clear needs.
 
 --- a/include/sys/spa.h
 +++ b/include/sys/spa.h
@@ -41,26 +40,7 @@ it now returns only the properties held in memory (spa_prop_get_config).
  	avl_tree_t	spa_errlist_scrub;	/* scrub error list */
 --- a/module/zfs/spa.c
 +++ b/module/zfs/spa.c
-@@ -588,6 +588,18 @@
- 	dsl_pool_t *dp;
- 	int err = 0;
- 
-+	/*
-+	 * A suspended pool: only the properties held in memory. Reading the
-+	 * rest from the MOS would wait for its disks, holding spa_props_lock,
-+	 * and zpool status gets properties.
-+	 */
-+	if (spa_suspended(spa)) {
-+		mutex_enter(&spa->spa_props_lock);
-+		spa_prop_get_config(spa, nv);
-+		mutex_exit(&spa->spa_props_lock);
-+		return (0);
-+	}
-+
- 	dp = spa_get_dsl(spa);
- 	dsl_pool_config_enter(dp, FTAG);
- 	za = zap_attribute_alloc();
-@@ -5441,6 +5453,7 @@
+@@ -5441,6 +5441,7 @@
  	    &spa->spa_errlog_scrub, B_FALSE);
  	if (error != 0 && error != ENOENT)
  		return (spa_vdev_err(rvd, VDEV_AUX_CORRUPT_DATA, EIO));

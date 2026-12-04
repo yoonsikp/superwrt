@@ -116,7 +116,7 @@ machine), what you notice and what to do: [SCENARIOS.md](SCENARIOS.md).**
 | `patches/101-*` | `zpool clear` | reopens the disks of a suspended pool |
 | `patches/102-*` | `zpool clear` | fails at once while a mirror, raidz or single disk of the pool can't write, instead of hanging |
 | `patches/103-*` | reopening a disk | refuses a disk that was written by another system meanwhile |
-| `patches/104-*` | any `zpool` command | doesn't read the pool's disks for its stats (error count) or, while suspended, its properties: with a disk gone that read would wait, holding a lock every `zpool` command needs, `zpool clear` included |
+| `patches/104-*` | any `zpool` command | doesn't read the pool's disks for its stats (error count): with a disk gone that read would wait, holding a lock every `zpool` command needs, `zpool clear` included |
 
 `block` (`10-mount`) leaves ZFS alone: it can't mount a `zfs_member`
 partition and doesn't detach ZFS mounts. Setting up a disk (erases it;

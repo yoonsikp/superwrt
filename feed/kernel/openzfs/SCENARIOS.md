@@ -89,9 +89,11 @@ live there. That's `failmode=wait` protecting the data.
 
 ### "`zpool status` hangs"
 
-With patch 104, `zpool status` answers for a suspended pool too (from what
-ZFS holds in memory). `zpool status -v` doesn't: its list of damaged files
-is read from the pool, so it waits until the pool is back. Commands that
+With a pool suspended, `zpool status` can wait until the pool is back: it
+reads the pool's properties (and with `-v` its list of damaged files)
+from the pool's disks. That doesn't block anything else: with patch 104,
+`zpool clear` and `zpool reopen` (yours, and the box's) still work, and the
+waiting `zpool status` finishes once the pool is resumed. Commands that
 never wait:
 
 | To see | Hang-free command |
@@ -390,7 +392,7 @@ scripts:
 | Test | Expected |
 |---|---|
 | `grep PARTUUID /sys/class/block/<partition>/uevent` | `PARTUUID=…` (kernel patch 0004 in) |
-| card out while writing, `zpool status card` | answers (`SUSPENDED`), no hang |
+| card out while writing, `zpool status card` in one shell, `zpool clear card` in another | the clear fails at once ("no such device or address"), not stuck behind the status |
 | card out while writing, `zpool clear card` | fails at once ("no such device or address"), no hang |
 | card out while writing, back in | `logread`: `zpool clear done`; state `ONLINE` |
 | card out while idle, back in | `logread`: `zpool reopen -n done` |
