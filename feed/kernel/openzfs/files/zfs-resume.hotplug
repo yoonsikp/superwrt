@@ -77,11 +77,10 @@ case $pool in ''|*[!A-Za-z0-9_.:-]*) exit 0 ;; esac
 case $guid in ''|*[!0-9]*) exit 0 ;; esac
 [ -d "$KSTAT/$pool" ] || exit 0          # that pool isn't imported
 
-# The pool as ZFS sees it, as JSON (zpool status -j; -P: full paths, -p:
-# exact numbers): its GUID ("pool_guid"; "guid" in some versions' docs),
-# its disks with their state and error counts, and its resilver, read with
+# The pool as ZFS sees it, as JSON (zpool status -j; -P: full paths): its
+# GUID ("pool_guid"; "guid" in some versions' docs) and its disks, read with
 # jq below. No -v: that reads the error log from the pool.
-pj=$(zpool status -j -p -P "$pool" 2>/dev/null)
+pj=$(zpool status -j -P "$pool" 2>/dev/null)
 [ "$(printf '%s' "$pj" | jq -r --arg p "$pool" '.pools[$p] | .pool_guid // .guid // empty' 2>/dev/null)" = "$guid" ] || {
 	logger -t zfs "$DEVNAME carries a label for pool $pool, but not the imported one (GUID $guid): left alone"
 	exit 0
@@ -104,62 +103,41 @@ done
 read -r state < "$KSTAT/$pool/state" 2>/dev/null || exit 0
 [ "$state" = SUSPENDED ] || [ -e "$GONE/gone.$uuid" ] || exit 0
 
-# Only carry on with disks that have everything the pool wrote, or it
-# continues from a stale base and the disks still out hold another history
-# (a full outage, then only part of it back). Looked at per group of the
-# pool (a mirror, a raidz, a single disk; the special and dedup ones too,
-# not cache, spares or logs): each must have all its disks present, or, for
-# an ONLINE pool, enough of its disks that still hold everything it wrote
-# (a mirror: one, a raidz1 of 3: two); the others are resilvered from them.
+# Only carry on once every group of the pool (a mirror, a raidz, a single
+# disk; the special and dedup ones too, not cache, spares or logs) has
+# enough of its disks back to hold its data: a mirror one, a raidzN all but
+# N, a single disk itself. ZFS records, per disk, every write that disk
+# missed, so the disks still out (or behind) are brought up to date
+# (resilvered) when they're back. Until then, blocks only they hold give
+# read errors, and the pool may suspend again if ZFS needs one of them.
 # Otherwise wait: a later return of another disk looks again.
 #
-# "Holds everything" (live) takes both sides: the disk never went away
-# (present, no gone marker from 20-by-partuuid), and ZFS has been writing
-# to it fine: its state ONLINE (not FAULTED, REMOVED, OFFLINE, ...), no
-# write errors (each one is a write it missed; counted since the last
-# zpool clear), not waiting for a resilver, and not being resilvered. A
-# disk that is present but failing, or still being filled, isn't one.
-#
-# jq lists the groups' disks; whether each is here (its device node) and
-# never went away (no gone marker from 20-by-partuuid) is tested here, then
-# jq decides per group. Groups from the JSON (zpool status -j):
-# .pools[pool].vdevs[pool] is the pool's root, its .vdevs the top-level
-# groups; .pools[pool].special and .dedup hold those classes' groups (logs,
-# l2cache and spares sit next to them, not counted).
+# jq lists the groups' disks and whether each is here (its device node) is
+# tested here; jq then decides per group. Groups from the JSON (zpool
+# status -j): .pools[pool].vdevs[pool] is the pool's root, its .vdevs the
+# top-level groups; .pools[pool].special and .dedup hold those classes'
+# groups (logs, l2cache and spares sit next to them, not counted).
 groups='def leaves: if .vdevs then .vdevs[] | leaves else .path // empty end;
 	.pools[$p] | [(.vdevs[$p].vdevs, .special, .dedup) | objects | .[] | objects]
 	| map(select(.vdev_type != "indirect" and .vdev_type != "hole"))'
 check() {
-	here= live= total=0
+	here= total=0
 	while read -r path; do
 		case $path in /*) ;; *) continue ;; esac
 		case $path in *[!A-Za-z0-9/_.:-]*) continue ;; esac   # matched as words below
 		total=$((total + 1))
-		[ -b "$path" ] || continue
-		here="$here$path "
-		[ "$path" != "$PARTUUIDS/$uuid" ] && [ ! -e "$GONE/gone.${path##*/}" ] &&
-			live="$live$path "
+		[ -b "$path" ] && here="$here$path "
 	done <<EOL
 $(printf '%s' "$pj" | jq -r --arg p "$pool" "$groups | .[] | leaves" 2>/dev/null)
 EOL
 	[ $total -gt 0 ] || { short=; return 1; }
 	# Per group: columns are its direct children (a disk, or a spare/replacing
-	# pair, live if any disk in it is); need = columns that must be live: a
-	# mirror 1, raidzN all but N, a single disk 1; a draid all (its distributed
-	# spares aren't modelled here). jq prints "ok", or each group that has to
-	# wait: its name, disks present, disks in all.
-	short=$(printf '%s' "$pj" | jq -r --arg p "$pool" --arg here " $here" --arg live " $live" \
-	    --arg susp "$( [ "$state" = SUSPENDED ] && echo 1)" \
-	    --arg resilvering "$(printf '%s' "$pj" | jq -r --arg p "$pool" '.pools[$p].scan_stats
-		| select(.function == "RESILVER" and .state == "SCANNING") | 1' 2>/dev/null)" "$groups"'
+	# pair, here if any disk in it is); need = columns that must be here: a
+	# mirror 1, raidzN all but N, a single disk 1; a draid all (its
+	# distributed spares aren't modelled here). jq prints "ok", or each group
+	# that has to wait: its name, disks present, disks in all.
+	short=$(printf '%s' "$pj" | jq -r --arg p "$pool" --arg here " $here" "$groups"'
 		| def isin($l): . as $x | $l | contains(" " + $x + " ");
-		# ZFS has been writing to this disk fine (see above)
-		def healthy: (.state == "ONLINE" or .state == "HEALTHY")
-			and ((.write_errors // 0) | tostring) == "0"
-			and .resilver_deferred == null
-			and ($resilvering == "" or ((.scan_processed // 0) | tostring) == "0");
-		def live: if .vdevs then .vdevs[] | live
-			else select(healthy) | .path // empty | select(isin($live)) end;
 		def leaves: if .vdevs then .vdevs[] | leaves else .path // empty end;
 		map(
 			(if .vdevs then [.vdevs[]] else [.] end) as $cols
@@ -169,9 +147,7 @@ EOL
 			   elif .vdev_type == "draid" then $n
 			   else 1 end) as $need
 			| [leaves] as $d
-			| select(($d | all(isin($here))) or
-			    ($susp == "" and ([$cols[] | select([live] | length > 0)] | length) >= $need)
-			    | not)
+			| select([$cols[] | select([leaves] | any(isin($here)))] | length < $need)
 			| "\(.name | split("/") | last)\t\([$d[] | select(isin($here))] | length)\t\($d | length)"
 		) | if length == 0 then "ok" else .[] end' 2>/dev/null)
 	[ "$short" = ok ]
@@ -203,7 +179,7 @@ fi
 if ! check; then
 	[ -n "$short" ] || exit 0                # no answer from jq: leave it
 	shortlist
-	logger -t zfs "pool $pool: $DEVNAME is back; waiting for the rest of $waiting; to carry on without them: zpool clear $pool, or zpool reopen $pool if it isn't suspended"
+	logger -t zfs "pool $pool: $DEVNAME is back; waiting for the rest of $waiting (the pool needs them)"
 	exit 0
 fi
 
@@ -224,11 +200,9 @@ trap 'rm -f "$lock/pid"; rmdir "$lock" 2>/dev/null' EXIT
 # A clear that fails isn't retried here: it's logged, and the disk's next
 # add (it came back properly) tries again
 #
-# Checked again right before each action: the pool or its disks may have
-# changed since (another disk pulled and the pool suspended: a go-ahead that
-# counted on that disk no longer holds, and zpool clear would resume on the
-# stale disks alone). The gone markers of the disks present are dropped only
-# when acting: those disks are in use again from then on.
+# Checked again right before each action: another disk may have gone since
+# and left a group short. The gone markers of the disks present are dropped
+# only when acting: those disks are in use again from then on.
 what="$DEVNAME, PARTUUID $uuid,"
 while :; do
 	rm -f "$lock.again"

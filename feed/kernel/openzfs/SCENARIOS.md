@@ -18,7 +18,7 @@ own, and what's left to you. How the pieces work is in [README.md](README.md)
 | Card pulled while idle, put back | nothing, then errors in `zpool status` | reopens the pool's disk 2 s after it's back | look at `zpool status -v`, then `zpool clear` |
 | Card drops out and back several times (loose contact) | short freezes | one action, 2 s after the last return | check the card (scrub) |
 | Card pulled and never put back | everything on the pool stays frozen | nothing (it waits) | `reboot -f` |
-| All disks of a multi-disk pool gone, some back | the pool stays frozen or degraded | waits until all are back, logs how many are | wait, or carry on by hand |
+| All disks of a multi-disk pool gone, some back | the pool carries on, maybe read errors until the rest are back | resumes once each mirror/raidz has enough disks back | nothing; scrub after |
 | Disk imported and written on another machine, put back | the pool doesn't come back | refuses the disk, logs it | decide after a reboot |
 | Box boots | — | nothing extra | — |
 | A USB stick without ZFS plugged in | — | nothing | — |
@@ -102,72 +102,61 @@ them.
 
 ## Several disks (mirrors, raidz)
 
-A pool may only carry on with disks that have everything it wrote.
-Otherwise it continues from a stale base, and the disks still out hold
-another history; ZFS never merges two histories, one of them would be lost.
+The box looks at each **group** of the pool: each mirror, raidz or single
+disk, special and dedup groups too (cache, spares and logs don't count).
+It carries on as soon as every group has **enough disks back to hold its
+data**:
 
-The box looks at each **group** of the pool (each mirror, raidz or single
-disk; special and dedup groups too; cache, spares and logs don't count).
-Every group must have either all its disks back (together they hold
-everything: whatever the pool wrote landed on at least one of them), or,
-while the pool is `ONLINE`, enough **complete** disks to hold all its data:
-one for a mirror, all but one for a raidz1, all but two for a raidz2. The
-disks that come back are then resilvered from those. A suspended pool
-waits for all disks of every group that lost any. If one group is short,
-it waits, and says which:
-`pool tank: sdb1 is back; waiting for the rest of mirror-0 (1 of 2 disks present); …`
+| Group | Enough |
+|---|---|
+| mirror | 1 disk |
+| raidz1 / raidz2 / raidz3 | all but 1 / 2 / 3 |
+| single disk | that disk |
 
-A disk counts as **complete** only if both sides agree:
+If a group is short, it waits, and says which:
+`pool tank: sdb1 is back; waiting for the rest of s1 (0 of 1 disks present) (the pool needs them)`
 
-| Check | From | Rules out |
-|---|---|---|
-| it never went away | the box's own record of removals | a disk that was pulled and came back (it missed what was written meanwhile) |
-| ZFS says `ONLINE` | `zpool status -j` | a disk ZFS has faulted, removed or taken offline |
-| no write errors | `zpool status -j` | a disk that is there but failing: each write error is a write it missed |
-| not being resilvered, not waiting for one | `zpool status -j` | a new or returning disk that is still being filled |
+**Why that's safe:** ZFS records, for each disk, every write that disk
+missed (a pulled disk, a failing one, one still being filled). When the
+others come back, it copies exactly those to them (resilver). Nothing is
+overwritten or mixed up, whichever disks come back first.
 
-Being present proves nothing by itself: a failing card or a hung USB
-bridge can stay present while every write to it fails.
+**What it can cost:** if the disks that came back first are the ones that
+left first, they lack the last writes before the others left. Until the
+rest are back:
 
-Write errors count since the last `zpool clear`. A disk with old errors
-isn't counted as complete until you've looked (`zpool status -v`) and
-cleared them; until then the box waits where it would otherwise carry on
-from that disk.
+- **read errors:** a file written in that window can't be read
+  ("Input/output error"; listed by `zpool status -v`). Its data is on the
+  disks still out, and reads fine once they're back; `zpool scrub` then
+  clears the list.
+- **a refreeze:** if ZFS itself needs one of those blocks (pool metadata),
+  the pool suspends again until the rest are back, and the box resumes it
+  then.
+
+Disks that left together (a hub or enclosure unplugged) have the same
+data: no errors either way.
 
 | Pool | Sequence | What the box does |
 |---|---|---|
 | 2-way mirror | 2 → 1 | nothing (runs degraded, normal ZFS) |
 | | 2 → 1 → 2 | reopens; the returning disk is resilvered from the one that stayed |
-| | 2 → 0 → 1 | waits: `waiting for the rest of mirror-0 (1 of 2 disks present)` |
-| | 2 → 0 → 2 | resumes / reopens with both |
-| 3-way mirror | 3 → 2, 3 → 1 | nothing (degraded) |
-| | 3 → 1 → 2 → 3 | reopens each time; resilvered from the live ones |
-| | 3 → 0 → 1 → 2 | waits (1 of 3, 2 of 3) |
-| | 3 → 0 → … → 3 | resumes / reopens with all three |
-| | `c` out, `b` out and back, `a` with write errors | waits for `c`: `a` isn't complete |
-| raidz1 of 3 | 3 → 2 → 3 | reopens (all back) |
-| | 3 → 1 → 2 | waits: one surviving raidz disk isn't a full copy |
-| | 3 → 1 → 2 → 3 | reopens with all |
-| raidz2 of 4 | 4 → 2 → 3 | reopens: the two that stayed hold everything |
-| 2 mirrors striped (mirror-0, mirror-1) | a disk of mirror-0 out and back | reopens; resilvered from its partner |
-| | one disk of each out, one back | reopens: each mirror still has a disk that stayed |
-| | mirror-0 fully out, one of its disks back | waits for mirror-0's other disk, although mirror-1 is fine: neither of mirror-0's disks has everything |
+| | 2 → 0 → 1 | resumes / reopens with the one; the other is resilvered when back |
+| 3-way mirror | 3 → 1 → 2 → 3 | reopens each time |
+| | 3 → 0 → 1 → 2 → 3 | resumes with the first, reopens for each next |
+| raidz1 of 3 | 3 → 1 → 2 | reopens with 2 of 3 |
+| | 3 → 0 → 1 | waits: 1 of 3 can't hold a raidz1's data |
+| raidz2 of 4 | 4 → 2 → 3 | reopens: 2 of 4 is enough |
+| 2 mirrors striped (mirror-0, mirror-1) | mirror-0 fully out, one of its disks back | reopens: mirror-0 has one |
+| | both fully out, a disk of mirror-0 back | waits for a disk of mirror-1 |
 | mirror + a single disk | the single disk out, a mirror disk out and back | waits for the single disk: it's its group's only copy |
-| any | the special mirror fully out, one back | waits (special holds metadata: as needed as the data) |
 | any | another disk pulled while one's return is being handled | checks again right before acting: `changed meanwhile, not touched`, and waits |
 | any | a cache, spare or log device missing | doesn't count; acts on the data disks |
 
-**When it waits and a disk won't come back** (dead for good): carry on
-without it by hand, knowing the pool continues from the disks that are
-there:
-
-```sh
-zpool clear tank          # a suspended pool
-zpool reopen tank         # an ONLINE one
-```
-
-Then `zpool replace tank <dead disk> <new disk>` when you have a
-replacement.
+**When it waits and a disk won't come back** (dead for good): that group
+can't hold its data without it, so the pool can't carry on; neither the
+box nor `zpool clear` can change that. Your options are the usual ZFS
+ones: get the disk working again (a different port, cable or reader), or
+restore that data from a backup.
 
 A single-disk pool never waits this way: its one disk is all of its disks.
 
@@ -189,7 +178,7 @@ b ████░░░░░░ 40% … pulled
 
 - `a` has everything; the pool carries on, degraded.
 - The resilver ends "with errors", and `b` is still marked as missing data.
-- `b` back → the box reopens (`a` never left) → ZFS starts a new resilver
+- `b` back → the box reopens → ZFS starts a new resilver
   for `b`. If another is still running, it restarts (under 10% done) or
   follows it.
 - Cost: the new resilver copies `b`'s missing data from the start again.
@@ -214,11 +203,6 @@ b ████░░░░░░ 40%
   fixes both ways: `a` gets the new writes, `b` the rest of the old data.
   The pool never forked, so nothing conflicts.
 - Then `zpool scrub` to clear the error list.
-
-**The half-resilvered `b` doesn't count as complete** (it is still being
-filled), so the box never carries on from `b` alone. Here it doesn't need
-to: once `a` is back, every disk of the group is present again, and
-together they hold everything.
 
 ## A disk that visited another machine
 
@@ -326,8 +310,10 @@ elsewhere (needs the pool healthy), or import read-only there.
   until it's back (and reopened) or something reads it.
 - **A failed resume isn't retried** until the disk's next return; it's
   logged.
-- **A dead disk in a pool that went fully down:** never resumed
-  automatically; your call.
+- **Stale disks back first:** after a full outage the box resumes as soon
+  as each group has enough disks, even if those left first; files written
+  in the last moments before the rest left read as errors (or the pool
+  freezes again) until the rest are back.
 
 ## Checking it on the box
 
