@@ -70,7 +70,7 @@ entry_point_down() {
 D0=/run/desktop-lxc/0
 D0_ID=$(sed -n 's/^lxc.idmap = u 0 \([0-9][0-9]*\) .*/\1/p' "$SYSPATH/desktop0/config")   # what lxc-start uses
 desktop0_up() {
-	local n k f
+	local n f
 	[ -n "$D0_ID" ] || { logger -t desktop "desktop0: no uid line in its config"; return 1; }
 	mkdir -p "$D0"
 	chmod 755 /run/desktop-lxc
@@ -81,12 +81,14 @@ desktop0_up() {
 		grep -q " $D0/$n-wayland " /proc/mounts || mount --bind "/run/desktop/$n/wayland" "$D0/$n-wayland"
 		grep -q " $D0/$n-pulse " /proc/mounts || mount --bind "/run/desktop/$n/pulse" "$D0/$n-pulse"
 	done
-	for k in login pulse-share; do
-		f=/run/desktop/login; [ $k = pulse-share ] && f=/run/pulse-share
-		[ -d "$f" ] || continue
-		mkdir -p "$D0/$k"
-		grep -q " $D0/$k " /proc/mounts || mount --bind "$f" "$D0/$k"
-	done
+	if [ -d /run/desktop/login ]; then
+		mkdir -p "$D0/login"
+		grep -q " $D0/login " /proc/mounts || mount --bind /run/desktop/login "$D0/login"
+	fi
+	if [ -d /run/pulse-share ]; then
+		mkdir -p "$D0/pulse-share"
+		grep -q " $D0/pulse-share " /proc/mounts || mount --bind /run/pulse-share "$D0/pulse-share"
+	fi
 	for f in /dev/dri/card* /dev/input/event*; do [ -c "$f" ] && chgrp "$D0_ID" "$f" && chmod 660 "$f"; done
 	for f in /dev/dri/renderD*; do [ -c "$f" ] && chmod 666 "$f"; done
 }
