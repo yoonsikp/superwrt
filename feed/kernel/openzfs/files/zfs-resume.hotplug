@@ -54,7 +54,7 @@ case $state in ONLINE|DEGRADED) ;; *) ok= ;; esac
 what="$DEVNAME, PARTUUID $uuid,"
 if [ -z "$ok" ]; then
 	mv -f "$GONE/held.$uuid" "$GONE/gone.$uuid"                    # not in use yet
-	log "zpool $act: still $state ($what back); check (zpool status $pool)"
+	log "zpool $act: still $state ($what back); check zpool status $pool"
 elif [ ! -b "$PARTUUIDS/$uuid" ]; then
 	mv -f "$GONE/held.$uuid" "$GONE/gone.$uuid"                    # removed again
 	log "zpool $act done, but $DEVNAME left again"
