@@ -40,14 +40,20 @@ read -r state < "$KSTAT/$pool/state" || exit 0
 mv -f "$GONE/gone.$uuid" "$GONE/held.$uuid"
 [ -b "$PARTUUIDS/$uuid" ] || { mv -f "$GONE/held.$uuid" "$GONE/gone.$uuid"; exit 0; }
 
-# ZFS decides: clear resumes only once every mirror, raidz and single disk can write again (patches/102),
-# reopen opens whatever is there. Each partition back runs this; several at once are run one after another
-# by ZFS. Done: the pool can be used again (ONLINE, or DEGRADED: some disks still out)
-[ "$state" = SUSPENDED ] && act=clear || act="reopen -n"
+# ZFS decides. Each partition back runs this; several at once are run one after another by ZFS
 ok=
-if zpool $act "$pool" && read -r state < "$KSTAT/$pool/state"; then
-	case $state in ONLINE|DEGRADED) ok=1 ;; esac
+if [ "$state" = SUSPENDED ]; then
+	# clear resumes it, only once every mirror, raidz and single disk can write again (patches/102)
+	act=clear
+	zpool clear "$pool" && ok=1
+else
+	# reopen opens whatever is there (-n: a running scrub goes on)
+	act="reopen -n"
+	zpool reopen -n "$pool" && ok=1
 fi
+# done: the pool can be used again (ONLINE, or DEGRADED: some disks still out)
+read -r state < "$KSTAT/$pool/state" || ok=
+case $state in ONLINE|DEGRADED) ;; *) ok= ;; esac
 
 what="$DEVNAME, PARTUUID $uuid,"
 if [ -n "$ok" ] && [ -b "$PARTUUIDS/$uuid" ]; then
