@@ -44,7 +44,7 @@ card in  ──► 2 s quiet ──► zpool clear ──► pool ONLINE, frozen
 ```
 
 - Nothing is lost: the writes waited in memory.
-- Log: `pool card resumed (mmcblk1p1, PARTUUID …, back)`
+- Log: `pool card: zpool clear done (mmcblk1p1, PARTUUID …, back); check zpool status -v card for errors`
 
 ### Pulled while idle, then put back
 
@@ -58,7 +58,7 @@ card out ──► pool still "ONLINE" on the dead device (errors count up)
 card in  ──► 2 s quiet ──► zpool reopen -n ──► pool on the card again
 ```
 
-- Log: `pool card: reopened its disks (…); check zpool status -v card for errors`
+- Log: `pool card: zpool reopen -n done (…); check zpool status -v card for errors`
 - Then: `zpool status -v card` (any damaged files listed?), and
   `zpool clear card` once you've looked, to reset the error counters.
 
@@ -114,7 +114,7 @@ data**:
 | single disk | that disk |
 
 If a group is short, it waits, and says which:
-`pool tank: sdb1 is back; waiting for the rest of s1 (0 of 1 disks present) (the pool needs them)`
+`pool tank: sdb1 is back; waiting for the rest of s1 (0 of 1 disks present)`
 
 **Why that's safe:** ZFS records, for each disk, every write that disk
 missed (a pulled disk, a failing one, one still being filled). When the
@@ -258,13 +258,13 @@ elsewhere (needs the pool healthy), or import read-only there.
 - **A disk added to a pool after boot as `/dev/sdX`** (`zpool attach`,
   `add`, `replace`): ZFS knows it by that name, which can point at another
   device after a re-plug. The box leaves that pool alone and logs
-  `… also has disks by other names (…): not touched`. Fix: `zpool export
+  `… also has disks not by PARTUUID (…): not touched`. Fix: `zpool export
   <pool> && zpool import -d /dev/disk/by-partuuid <pool>`, or reboot.
 - **Partition table re-reads, other USB sticks, SD cards without ZFS:**
   ignored.
 - **A disk of a pool with the same name but another pool** (an old card
   also called `card`): left alone, logged:
-  `… carries a label for pool card, but not the imported one (GUID …): left alone`.
+  `pool card: … carries a label for another pool of that name (GUID …): left alone`.
 - **Hotplug never waits on a disk:** OpenWrt handles device events one at
   a time for the whole system (USB, network, buttons). The scripts do
   their disk reads and `zpool` commands in the background, so a card that
@@ -301,6 +301,57 @@ elsewhere (needs the pool healthy), or import read-only there.
 | out of a frozen pool | `reboot -f` (no `sync`) |
 | a pool that won't import after a mess | `zpool import -F <pool>` (rewinds a few transaction groups; loses the newest) |
 
+## How 90-zfs-resume decides
+
+For the curious; `files/zfs-resume.hotplug` follows these steps, one
+comment line each.
+
+1. **On the event, nothing slow.** A `remove` cancels that partition's
+   pending timer. An `add` (re)starts it: a new random token in
+   `/var/run/zfs-resume/dev.<partition>`; an older timer that finds a newer
+   token (or none) does nothing. No disk reads and no `zpool` here:
+   OpenWrt runs hotplug scripts one at a time for the whole system, and a
+   card that stops answering mid-read would hold up every later event.
+   The timer goes by the kernel's name (`mmcblk1p1`), the only one the
+   event carries; the PARTUUID needs a disk read.
+2. **2 s after the last add** (a flapping card gives one action), in the
+   background:
+   - **Which pool:** one `blkid` reads the partition's ZFS label: pool
+     name, pool GUID, PARTUUID. That's data from the disk, so it's checked
+     (plain characters only) and never evaluated.
+   - **The right pool:** the name must be an imported pool, and the GUID
+     its GUID (`zpool status -j`, key `pool_guid`), or it's an old disk of
+     another pool with that name.
+   - **Its link:** ZFS reopens the disk by `/dev/disk/by-partuuid/<PARTUUID>`,
+     which `20-by-partuuid` makes in the background; wait up to 5 s.
+   - **Anything to do:** a suspended pool, yes. An `ONLINE` one only if
+     `20-by-partuuid` saw this disk leave (`gone.<PARTUUID>`): a pulled
+     disk gives "no such device", and ZFS only checks for removal on plain
+     I/O errors, so it may still be using the dead device while showing
+     `ONLINE`. Not for an add without a remove before it (boot's replayed
+     adds, a partition table re-read): reopening a healthy pool pauses its
+     I/O for nothing, and a reopen that fails marks the disk unusable.
+3. **Enough disks** (one `jq` call over the `zpool status -j` tree):
+   - the groups are the pool's top-level vdevs, plus the special and dedup
+     classes' (logs, cache and spares don't count);
+   - a group's **columns** are its direct children: a disk, or a
+     `spare-N` / `replacing-N` pair, which is here if any disk in it is;
+   - a group needs a mirror 1 column, a raidzN all but N, a draid all (its
+     distributed spares aren't modelled), a single disk itself;
+   - "here" means its `/dev/disk/by-partuuid` link points at a block
+     device. A pool with a disk known by another name (`/dev/sdX`) is left
+     alone, and the log says how to fix it.
+4. **One action per pool at a time:** a lock directory per pool. A disk
+   that comes back while its pool is being handled asks the running job
+   for one more round (`pool.<name>.again`); a lock whose job died is
+   taken over.
+5. **Act:** check step 3 again right before acting (a disk may have gone
+   meanwhile; if so: `changed meanwhile, not touched`). Drop the gone
+   markers of the pool's disks that are here (they're in use again), then
+   `zpool clear` a suspended pool (it reopens its disks and resumes:
+   patches 101 and 102) or `zpool reopen -n` an `ONLINE` one (`-n` keeps
+   a running scrub going).
+
 ## Limits
 
 - **A pool holding the root filesystem** can't be rescued by any of this:
@@ -311,7 +362,8 @@ elsewhere (needs the pool healthy), or import read-only there.
 - **No warning when a disk leaves an idle pool:** it still says `ONLINE`
   until it's back (and reopened) or something reads it.
 - **A failed resume isn't retried** until the disk's next return; it's
-  logged.
+  logged (`zpool clear failed`). The pool stays suspended: `zpool clear
+  <pool>` by hand once its disk is back, or `reboot -f`.
 - **Stale disks back first:** after a full outage the box resumes as soon
   as each group has enough disks, even if those left first; files written
   in the last moments before the rest left read as errors (or the pool
@@ -324,7 +376,7 @@ After a build with patches 102 and 103 and the current scripts:
 | Test | Expected |
 |---|---|
 | card out while writing, `zpool clear card` | fails at once ("no such device or address"), no hang |
-| card out while writing, back in | `logread`: `pool card resumed`; state `ONLINE` |
-| card out while idle, back in | `logread`: `reopened its disks` |
-| plain reboot | no `resumed` / `reopened` line |
+| card out while writing, back in | `logread`: `zpool clear done`; state `ONLINE` |
+| card out while idle, back in | `logread`: `zpool reopen -n done` |
+| plain reboot | no `zpool clear` / `zpool reopen` line |
 | card imported with `-f` on another machine, written, exported, back in | kernel log: `was written by another system`; pool unchanged |

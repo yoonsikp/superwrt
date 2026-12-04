@@ -1,232 +1,90 @@
-# A pool's disk is back (pulled and plugged in again, or a card or connector
-# that dropped out): reopen it.
-#   - pool suspended (writes were pending, failmode=wait): zpool clear,
-#     which reopens its disks (patches/101-clear-reopens-suspended-leaves);
-#     with the disk still missing it fails at once instead of hanging
-#     (patches/102-clear-fails-while-disk-missing)
-#   - pool ONLINE, and this disk really went away before (20-by-partuuid
-#     saw its remove): ZFS may not have noticed (a pulled disk gives ENXIO,
-#     and only EIO makes ZFS check for removal), so it would keep using the
-#     old, dead device and pile up errors while still showing ONLINE:
-#     zpool reopen. Not for an add without a remove before it (the add
-#     events replayed at boot, a partition table re-read): reopening a
-#     healthy pool pauses its I/O for nothing, and a reopen that fails
-#     marks the disk unusable.
-#
-# With the pool holding the root filesystem this can't help: if it's
-# suspended, hotplug-call, sh, blkid and zpool can't even be loaded from it
-# (unless still in memory). That would need these tools copied to RAM at
-# boot; a root pool belongs on disks that don't drop out (a mirror).
-#
-# Debounced per partition: a card or a loose connector can drop out and
-# come back several times in a second. Every add of a partition restarts
-# its timer, a remove cancels it; DEBOUNCE seconds after its last add, the
-# partition is looked at. The timer goes by the kernel's name for the
-# partition (mmcblk1p1), which the event carries: the PARTUUID isn't in it,
-# and reading it, or the ZFS label, needs the disk. This part does no disk
-# reads and no zpool commands: hotplug runs its scripts one after another,
-# and a card that stops answering mid-read would hold up every later event.
+# 90-zfs-resume: a pool's disk is back (pulled and plugged in again, or dropped out): resume or reopen
+# the pool. What it does and why, step by step: SCENARIOS.md ("How 90-zfs-resume decides")
 case $ACTION in add|remove) ;; *) exit 0 ;; esac
 [ "$DEVTYPE" = partition ] || exit 0
 case $DEVNAME in ''|*[!A-Za-z0-9_-]*) exit 0 ;; esac
 DIR=${ZFS_RESUME_DIR:-/var/run/zfs-resume}
-PARTUUIDS=${PARTUUIDS:-/dev/disk/by-partuuid}
+[ "$ACTION" = remove ] && { rm -f "$DIR/dev.$DEVNAME"; exit 0; }   # cancel its pending timer
 
-# remove: cancel the partition's pending timer
-if [ "$ACTION" = remove ]; then
-	rm -f "$DIR/dev.$DEVNAME"
-	exit 0
-fi
-
-# No pool imported: nothing to do (ZFS's per-pool kstats; no ZFS lock)
+# add: no disk reads or zpool here (hotplug runs one script at a time); (re)start a timer per partition
 KSTAT=${KSTAT:-/proc/spl/kstat/zfs}
-GONE=${BY_PARTUUID_DIR:-/var/run/by-partuuid}
-set -- "$KSTAT"/*/state
-[ -e "$1" ] || exit 0
-
-# add: (re)start the partition's timer. A new token; an older timer for the
-# same partition finds a newer token (or none: removed) and does nothing.
+set -- "$KSTAT"/*/state; [ -e "$1" ] || exit 0                    # no pool imported
 mkdir -p "$DIR"
 token=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || date +%s%N)
 echo "$token" > "$DIR/dev.$DEVNAME"
-
-KSTAT=$KSTAT DIR=$DIR PARTUUIDS=$PARTUUIDS GONE=$GONE DEBOUNCE=${DEBOUNCE:-2} \
-DEVNAME=$DEVNAME token=$token \
+export KSTAT DIR DEVNAME token DEBOUNCE=${DEBOUNCE:-2} PARTUUIDS=${PARTUUIDS:-/dev/disk/by-partuuid} \
+	GONE=${BY_PARTUUID_DIR:-/var/run/by-partuuid}
 sh <<'EOF' >/dev/null 2>&1 &
-sleep "$DEBOUNCE"
-read -r tok < "$DIR/dev.$DEVNAME" 2>/dev/null
-[ "$tok" = "$token" ] || exit 0          # added again, or removed, since
+log() { logger -t zfs "pool $pool: $*"; }
+sleep "$DEBOUNCE"; read -r tok < "$DIR/dev.$DEVNAME"; [ "$tok" = "$token" ] || exit 0   # added again, or removed
 rm -f "$DIR/dev.$DEVNAME"
 
-# Which pool is this partition part of: its own ZFS label (blkid: TYPE
-# zfs_member, LABEL the pool's name, UUID the pool's GUID). The label is
-# data from the disk: a name ZFS allows, the pool imported here, and its
-# GUID must match (an old disk of another pool with the same name: no).
-# One blkid call (each one reads the disk), its KEY=value lines read as
-# text, never evaluated.
+# The partition's ZFS label: one blkid (it reads the disk); data from the disk, checked, never evaluated
 type= pool= guid= uuid=
-while IFS='=' read -r k v; do
-	case $k in
-		TYPE) type=$v ;; LABEL) pool=$v ;; UUID) guid=$v ;; PARTUUID) uuid=$v ;;
-	esac
-done <<EOB
-$(blkid -o export "/dev/$DEVNAME" 2>/dev/null)
+while IFS='=' read -r k v; do case $k in TYPE) type=$v;; LABEL) pool=$v;; UUID) guid=$v;; PARTUUID) uuid=$v;; esac; done <<EOB
+$(blkid -o export "/dev/$DEVNAME")
 EOB
-[ "$type" = zfs_member ] || exit 0
-case $pool in ''|*[!A-Za-z0-9_.:-]*) exit 0 ;; esac
-case $guid in ''|*[!0-9]*) exit 0 ;; esac
-[ -d "$KSTAT/$pool" ] || exit 0          # that pool isn't imported
+case $pool$guid$uuid in *[!A-Za-z0-9_.:-]*) exit 0 ;; esac
+[ "$type" = zfs_member ] && [ -n "$pool" ] && [ -n "$uuid" ] && [ -d "$KSTAT/$pool" ] || exit 0
 
-# The pool as ZFS sees it, as JSON (zpool status -j; -P: full paths): its
-# GUID ("pool_guid"; "guid" in some versions' docs) and its disks, read with
-# jq below. No -v: that reads the error log from the pool.
-pj=$(zpool status -j -P "$pool" 2>/dev/null)
-[ "$(printf '%s' "$pj" | jq -r --arg p "$pool" '.pools[$p] | .pool_guid // .guid // empty' 2>/dev/null)" = "$guid" ] || {
-	logger -t zfs "$DEVNAME carries a label for pool $pool, but not the imported one (GUID $guid): left alone"
-	exit 0
-}
+# The pool as ZFS sees it; the label must be the imported pool's (not an old disk of a same-named one)
+pj=$(zpool status -j -P "$pool")
+[ "$(printf '%s' "$pj" | jq -r --arg p "$pool" '.pools[$p] | .pool_guid // .guid // empty')" = "$guid" ] ||
+	{ log "$DEVNAME carries a label for another pool of that name (GUID $guid): left alone"; exit 0; }
 
-# ZFS reopens the disk by its by-partuuid link, which 20-by-partuuid makes
-# in the background (its own blkid): wait for it, a few seconds at most
-case $uuid in ''|*[!0-9A-Za-z-]*) exit 0 ;; esac
-i=0
-until [ "$(readlink "$PARTUUIDS/$uuid" 2>/dev/null)" = "../../$DEVNAME" ]; do
-	[ $i -lt 5 ] || {
-		logger -t zfs "pool $pool: $DEVNAME has no $PARTUUIDS/$uuid link yet; not reopened"
-		exit 0
-	}
-	sleep 1; i=$((i + 1))   # whole seconds: BusyBox's sleep may lack fractions
+# ZFS reopens the disk by its by-partuuid link (20-by-partuuid makes it in the background): 5 s at most
+i=0; until [ "$(readlink "$PARTUUIDS/$uuid")" = "../../$DEVNAME" ]; do
+	[ $((i += 1)) -le 5 ] || { log "$DEVNAME has no $PARTUUIDS/$uuid link yet; not reopened"; exit 0; }; sleep 1
 done
 
-# Anything to do? A suspended pool: yes. An ONLINE one: only if this disk
-# really went away before (its PARTUUID recorded as gone by 20-by-partuuid).
-read -r state < "$KSTAT/$pool/state" 2>/dev/null || exit 0
+# Anything to do: a suspended pool, or an ONLINE one whose disk really went away (not boot's replayed adds)
+read -r state < "$KSTAT/$pool/state" || exit 0
 [ "$state" = SUSPENDED ] || [ -e "$GONE/gone.$uuid" ] || exit 0
 
-# Only carry on once every group of the pool (a mirror, a raidz, a single
-# disk; the special and dedup ones too, not cache, spares or logs) has
-# enough of its disks back to hold its data: a mirror one, a raidzN all but
-# N, a single disk itself. ZFS records, per disk, every write that disk
-# missed, so the disks still out (or behind) are brought up to date
-# (resilvered) when they're back. Until then, blocks only they hold give
-# read errors, and the pool may suspend again if ZFS needs one of them.
-# Otherwise wait: a later return of another disk looks again.
-#
-# jq lists the groups' disks and whether each is here (its device node) is
-# tested here; jq then decides per group. Groups from the JSON (zpool
-# status -j): .pools[pool].vdevs[pool] is the pool's root, its .vdevs the
-# top-level groups; .pools[pool].special and .dedup hold those classes'
-# groups (logs, l2cache and spares sit next to them, not counted).
-groups='def leaves: if .vdevs then .vdevs[] | leaves else .path // empty end;
-	.pools[$p] | [(.vdevs[$p].vdevs, .special, .dedup) | objects | .[] | objects]
-	| map(select(.vdev_type != "indirect" and .vdev_type != "hole"))'
-check() {
-	here= total=0
-	while read -r path; do
-		case $path in /*) ;; *) continue ;; esac
-		case $path in *[!A-Za-z0-9/_.:-]*) continue ;; esac   # matched as words below
-		total=$((total + 1))
-		[ -b "$path" ] && here="$here$path "
-	done <<EOL
-$(printf '%s' "$pj" | jq -r --arg p "$pool" "$groups | .[] | leaves" 2>/dev/null)
-EOL
-	[ $total -gt 0 ] || { short=; return 1; }
-	# Per group: columns are its direct children (a disk, or a spare/replacing
-	# pair, here if any disk in it is); need = columns that must be here: a
-	# mirror 1, raidzN all but N, a single disk 1; a draid all (its
-	# distributed spares aren't modelled here). jq prints "ok", or each group
-	# that has to wait: its name, disks present, disks in all.
-	short=$(printf '%s' "$pj" | jq -r --arg p "$pool" --arg here " $here" "$groups"'
-		| def isin($l): . as $x | $l | contains(" " + $x + " ");
+# ready MSG: true if every group (mirror, raidz, single disk; special, dedup) has enough disks here to hold
+# its data (a mirror 1, a raidzN all but N), with v the PARTUUIDs here; else logs MSG and why not
+ready() {
+	local l here=; for l in "$PARTUUIDS"/*; do [ -b "$l" ] && here="$here${l##*/} "; done
+	v=$(printf '%s' "$pj" | jq -r --arg p "$pool" --arg d "$PARTUUIDS/" --arg here " $here" '
 		def leaves: if .vdevs then .vdevs[] | leaves else .path // empty end;
-		map(
-			(if .vdevs then [.vdevs[]] else [.] end) as $cols
-			| ($cols | length) as $n
-			| (if .vdev_type == "mirror" then 1
-			   elif .vdev_type == "raidz" then $n - (.name | ltrimstr("raidz") | .[0:1] | tonumber? // $n)
-			   elif .vdev_type == "draid" then $n
-			   else 1 end) as $need
-			| [leaves] as $d
-			| select([$cols[] | select([leaves] | any(isin($here)))] | length < $need)
-			| "\(.name | split("/") | last)\t\([$d[] | select(isin($here))] | length)\t\($d | length)"
-		) | if length == 0 then "ok" else .[] end' 2>/dev/null)
-	[ "$short" = ok ]
+		def isin: ltrimstr($d) as $u | $here | contains(" " + $u + " ");
+		[.pools[$p] | (.vdevs[$p].vdevs, .special, .dedup) | objects | .[] | objects
+			| select(.vdev_type != "indirect" and .vdev_type != "hole")] as $g
+		| [$g[] | leaves | select(startswith($d) | not)] as $other
+		| [$g[] | (if .vdevs then [.vdevs[]] else [.] end) as $c | ($c | length) as $n
+			| ({mirror: 1, raidz: ($n - (.name[5:6] | tonumber? // 0)), draid: $n}[.vdev_type] // 1) as $need
+			| select([$c[] | select([leaves] | any(isin))] | length < $need)
+			| "\(.name | split("/") | last) (\([leaves | select(isin)] | length) of \([leaves] | length) disks present)"
+		] as $short
+		| if $g == [] then empty
+		  elif $other != [] then ", but it also has disks not by PARTUUID (\($other | join(" "))): not touched;" +
+			" zpool export \($p) && zpool import -d \($d | rtrimstr("/")) \($p) (or a reboot) makes it automatic"
+		  elif $short != [] then "; waiting for the rest of \($short | join(", "))"
+		  else "ok " + ([$g[] | leaves | select(isin) | ltrimstr($d)] | join(" ")) end')
+	case $v in ok*) return 0 ;; ?*) log "$1$v" ;; esac
+	return 1
 }
+ready "$DEVNAME is back" || exit 0
 
-# The groups still short, for the log: "mirror-0 (1 of 2 disks present), ..."
-shortlist() {
-	waiting=
-	while IFS='	' read -r g h t; do
-		waiting="${waiting:+$waiting, }$g ($h of $t disks present)"
-	done <<EOW
-$short
-EOW
-}
-
-# Every disk of those groups must be known by its by-partuuid link: one
-# added after the import under another name (zpool attach/add/replace with
-# /dev/sdX) is reopened by that name, which may be another device by now,
-# and its gone marker (by PARTUUID) can't be matched to it. Until the pool
-# is imported again (a reboot, or zpool export + import -d $PARTUUIDS) it
-# is left to you.
-other=$(printf '%s' "$pj" | jq -r --arg p "$pool" --arg d "$PARTUUIDS/" \
-	"$groups"' | [.[] | leaves | select(startswith($d) | not)] | join(" ")' 2>/dev/null) || exit 0
-if [ -n "$other" ]; then
-	logger -t zfs "pool $pool: $DEVNAME is back, but the pool also has disks by other names ($other): not touched; zpool export $pool && zpool import -d $PARTUUIDS $pool (or a reboot) makes it automatic"
-	exit 0
-fi
-
-if ! check; then
-	[ -n "$short" ] || exit 0                # no answer from jq: leave it
-	shortlist
-	logger -t zfs "pool $pool: $DEVNAME is back; waiting for the rest of $waiting (the pool needs them)"
-	exit 0
-fi
-
-# One action per pool at a time (a mirror's disks coming back together):
-# a disk that needs its pool handled while it's being handled already asks
-# the running action for one more round, which covers it.
+# One action per pool at a time: a disk back meanwhile asks the running one for another round
 lock=$DIR/pool.$pool
-if ! mkdir "$lock" 2>/dev/null; then
-	touch "$lock.again"
-	pid=$(cat "$lock/pid" 2>/dev/null)
-	[ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && exit 0
-	rm -f "$lock/pid"; rmdir "$lock" 2>/dev/null   # its action is gone
-	mkdir "$lock" 2>/dev/null || exit 0
+if ! mkdir "$lock"; then
+	touch "$lock.again"; kill -0 "$(cat "$lock/pid")" && exit 0
+	rm -f "$lock/pid"; rmdir "$lock"; mkdir "$lock" || exit 0       # its action died: take over
 fi
-echo $$ > "$lock/pid"
-trap 'rm -f "$lock/pid"; rmdir "$lock" 2>/dev/null' EXIT
+echo $$ > "$lock/pid"; trap 'rm -f "$lock/pid"; rmdir "$lock"' EXIT
 
-# A clear that fails isn't retried here: it's logged, and the disk's next
-# add (it came back properly) tries again
-#
-# Checked again right before each action: another disk may have gone since
-# and left a group short. The gone markers of the disks present are dropped
-# only when acting: those disks are in use again from then on.
+# Checked again right before acting (a disk may have gone since); a failure is logged, the next return retries
 what="$DEVNAME, PARTUUID $uuid,"
 while :; do
-	rm -f "$lock.again"
-	read -r state < "$KSTAT/$pool/state" 2>/dev/null || exit 0
-	if ! check; then
-		shortlist
-		logger -t zfs "pool $pool: changed meanwhile, not touched ($what back); waiting for the rest of ${waiting:-its disks}"
-		[ -e "$lock.again" ] || break
-		what="another of its disks"; continue
+	rm -f "$lock.again"; read -r state < "$KSTAT/$pool/state" || exit 0
+	if ready "changed meanwhile, not touched ($what back)"; then
+		for u in ${v#ok}; do rm -f "$GONE/gone.$u"; done             # these disks are in use again
+		[ "$state" = SUSPENDED ] && act=clear || act="reopen -n"         # clear resumes a suspended pool
+		zpool $act "$pool" && log "zpool $act done ($what back); check zpool status -v $pool for errors" ||
+			log "zpool $act failed ($what back)"
 	fi
-	for p in $here; do rm -f "$GONE/gone.${p##*/}"; done
-	if [ "$state" = SUSPENDED ]; then
-		if zpool clear "$pool" 2>/dev/null; then
-			logger -t zfs "pool $pool resumed ($what back)"
-		else
-			logger -t zfs "pool $pool: resume failed ($what back); still suspended (zpool clear $pool by hand once its disk is back, or reboot)"
-		fi
-	elif zpool reopen -n "$pool" 2>/dev/null; then
-		logger -t zfs "pool $pool: reopened its disks ($what back); check zpool status -v $pool for errors"
-	else
-		logger -t zfs "pool $pool: reopen failed ($what back)"
-	fi
-	[ -e "$lock.again" ] || break
-	what="another of its disks"
+	[ -e "$lock.again" ] || break; what="another of its disks"
 done
 EOF
 exit 0
