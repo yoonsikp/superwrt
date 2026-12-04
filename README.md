@@ -17,7 +17,7 @@ feed/         - local package feed (backport hid-multitouch-custom, openzfs)
 files-boot/   - files added to every image (inittab, verified boot, sysupgrade)
 files-desktop/ - files for the optional compositor (desktop0, desktops, PulseAudio, backlight)
 firstboot/    - sample first-boot (uci-defaults) scripts
-patches/      - kernel patches (backport disable `kmod-fb`, kernel module signing, DRM: no EBUSY for a hidden cursor plane)
+patches/      - kernel patches (backport disable `kmod-fb`, kernel module signing, DRM: no EBUSY for a hidden cursor plane, PARTUUID in partition events)
 lxc/          - secure compositor, desktop patches, and container builder
 ```
 
@@ -226,6 +226,9 @@ Added, built in:
 - **DRM: no EBUSY for a plane that was off** (`patches/0003-*`, a kernel patch): with
   the pointer hidden or just shown again, i915 refused sway's next frame ("cursor A busy with a previous
   commit") and the screen kept its old picture until something else changed.
+- **PARTUUID in partition events** (`patches/0004-*`, a backport from Linux 6.13): a
+  partition's hotplug event carries its PARTUUID, so the ZFS package makes
+  `/dev/disk/by-partuuid` links without reading the disk.
 
 Changed:
 - **Pre-emption**: full (`PREEMPT`, switchable at boot with `preempt=` through

@@ -1,0 +1,55 @@
+kernel: PARTUUID in partition uevents (backport from v6.13)
+
+Adds target/linux/generic/backport-6.12/500-05-v6.13-block-add-partition-
+uuid-into-uevent-as-PARTUUID.patch: upstream commit 758737d86f8a ("block:
+add partition uuid into uevent as "PARTUUID""), in Linux since 6.13. A
+partition's add/remove/change event, and its /sys/class/block/*/uevent,
+then carry PARTUUID=, from the partition table the kernel has already
+read. The openzfs package's 20-by-partuuid hotplug script makes
+/dev/disk/by-partuuid links from it without reading the disk (no blkid),
+so it can run synchronously.
+
+Follows OpenWrt's own v6.13 backports to the same file (500-01, 500-04);
+checked with those, pending 450 and hack 499 on 6.12.112: all apply
+without fuzz.
+
+diff --git a/target/linux/generic/backport-6.12/500-05-v6.13-block-add-partition-uuid-into-uevent-as-PARTUUID.patch b/target/linux/generic/backport-6.12/500-05-v6.13-block-add-partition-uuid-into-uevent-as-PARTUUID.patch
+new file mode 100644
+index 0000000..dfb856a
+--- /dev/null
++++ b/target/linux/generic/backport-6.12/500-05-v6.13-block-add-partition-uuid-into-uevent-as-PARTUUID.patch
+@@ -0,0 +1,34 @@
++From 758737d86f8a2d74c0fa9f8b2523fa7fd1e0d0aa Mon Sep 17 00:00:00 2001
++From: Konstantin Khlebnikov <khlebnikov@yandex-team.ru>
++Date: Fri, 4 Oct 2024 17:13:43 -0700
++Subject: [PATCH] block: add partition uuid into uevent as "PARTUUID"
++
++Both most common formats have uuid in addition to partition name:
++GPT: standard uuid xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
++DOS: 4 byte disk signature and 1 byte partition xxxxxxxx-xx
++
++Tools from util-linux use the same notation for them.
++
++Signed-off-by: Konstantin Khlebnikov <khlebnikov@yandex-team.ru>
++Reviewed-by: Kyle Fortin <kyle.fortin@oracle.com>
++[dianders: rebased to modern kernels]
++Signed-off-by: Douglas Anderson <dianders@google.com>
++Signed-off-by: Douglas Anderson <dianders@chromium.org>
++Reviewed-by: Christoph Hellwig <hch@lst.de>
++Link: https://lore.kernel.org/r/20241004171340.v2.1.I938c91d10e454e841fdf5d64499a8ae8514dc004@changeid
++Signed-off-by: Jens Axboe <axboe@kernel.dk>
++---
++ block/partitions/core.c | 2 ++
++ 1 file changed, 2 insertions(+)
++
++--- a/block/partitions/core.c
+++++ b/block/partitions/core.c
++@@ -256,6 +256,8 @@
++ 	add_uevent_var(env, "PARTN=%u", bdev_partno(part));
++ 	if (part->bd_meta_info && part->bd_meta_info->volname[0])
++ 		add_uevent_var(env, "PARTNAME=%s", part->bd_meta_info->volname);
+++	if (part->bd_meta_info && part->bd_meta_info->uuid[0])
+++		add_uevent_var(env, "PARTUUID=%s", part->bd_meta_info->uuid);
++ 	return 0;
++ }
++ 

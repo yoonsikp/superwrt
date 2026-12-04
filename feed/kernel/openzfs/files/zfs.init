@@ -111,16 +111,15 @@ start() {
 		return 1
 	}
 	# /dev/disk/by-partuuid links for the partitions already there (the
-	# hotplug script makes them for later ones; here synchronously, it
-	# otherwise works in the background), then import through them:
-	# a pool then remembers the links as its disk paths and survives its
-	# disk coming back under another name (README "Pulled disks").
-	# A second import picks up pools on devices without a PARTUUID (device
-	# mapper, md, loop). -N: import only; mounting is below.
+	# hotplug script makes them as partitions appear; here in case boot's
+	# replayed events haven't all been handled yet; no disk reads), then
+	# import through them: a pool then remembers the links as its disk
+	# paths and survives its disk coming back under another name (README
+	# "Pulled disks"). A second import picks up pools on devices without a
+	# PARTUUID (device mapper, md, loop). -N: import only; mounting is below.
 	for d in /sys/class/block/*; do
 		[ -f "$d/partition" ] &&
-			ACTION=add DEVTYPE=partition DEVNAME=${d##*/} BY_PARTUUID_SYNC=1 \
-				sh /etc/hotplug.d/block/20-by-partuuid
+			ACTION=add DEVTYPE=partition DEVNAME=${d##*/} sh /etc/hotplug.d/block/20-by-partuuid
 	done
 	[ -d /dev/disk/by-partuuid ] &&
 		zpool import -a -N -o cachefile=none -d /dev/disk/by-partuuid 2>&1 | logger -t zfs
