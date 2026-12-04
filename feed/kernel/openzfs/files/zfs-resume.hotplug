@@ -97,7 +97,41 @@ done
 # really went away before (its PARTUUID recorded as gone by 20-by-partuuid).
 read -r state < "$KSTAT/$pool/state" 2>/dev/null || exit 0
 [ "$state" = SUSPENDED ] || [ -e "$GONE/gone.$uuid" ] || exit 0
-rm -f "$GONE/gone.$uuid"
+
+# Only carry on with disks that have everything the pool wrote, or it
+# continues from a stale base and the disks still out hold another history
+# (a full outage, then only part of it back). The pool's disks that hold its
+# data (zpool list -v; not cache, spares or logs) must all be present now,
+# or, for an ONLINE pool of mirrors and single disks, another of them must
+# be present that never went away: it has everything, and this disk is
+# resilvered from it. (In a raidz one surviving disk isn't a full copy.)
+# Otherwise wait: a later return of another disk looks again.
+total=0 here=0 live=0 parity=0 present=
+while IFS='	' read -r name path; do
+	case $name in
+		parity) parity=1 ;;
+		leaf)
+			total=$((total + 1))
+			[ -b "$path" ] || continue
+			here=$((here + 1)); present="$present $path"
+			[ "$path" != "$PARTUUIDS/$uuid" ] &&
+				[ ! -e "$GONE/gone.${path##*/}" ] && live=1 ;;
+	esac
+done <<EOL
+$(zpool list -H -v -P "$pool" 2>/dev/null | awk -F'\t' '
+	NR == 1 { next }
+	$1 != "" { sec = $1; next }
+	sec == "cache" || sec == "spares" || sec == "logs" { next }
+	$2 ~ /^\// { print "leaf\t" $2; next }
+	$2 ~ /^(raidz|draid)/ { print "parity\t-" }')
+EOL
+[ $total -gt 0 ] || exit 0
+if [ $here -lt $total ] &&
+    ! { [ "$state" != SUSPENDED ] && [ $parity = 0 ] && [ $live = 1 ]; }; then
+	logger -t zfs "pool $pool: $DEVNAME is back, $here of its $total disks are; waiting for the rest (to carry on without them: zpool clear $pool, or zpool reopen $pool if it isn't suspended)"
+	exit 0
+fi
+for p in $present; do rm -f "$GONE/gone.${p##*/}"; done
 
 # One action per pool at a time (a mirror's disks coming back together):
 # a disk that needs its pool handled while it's being handled already asks

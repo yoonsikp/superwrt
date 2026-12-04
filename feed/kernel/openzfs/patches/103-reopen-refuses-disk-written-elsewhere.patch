@@ -1,0 +1,67 @@
+A running pool doesn't take back a disk that was written by another system
+
+When a pool's disk goes away and comes back while the pool stays imported
+here (failmode=wait: suspended, or still ONLINE on the dead device), zpool
+clear (patch 101) or zpool reopen opens it again. vdev_validate() only
+checks the pool, top-level and disk GUIDs, which a disk of this pool
+imported on another machine in the meantime still has; the label's txg is
+only checked while the config lock is held as writer (not on this path),
+and the pool state (ACTIVE, EXPORTED) only while a pool is being opened.
+So a disk imported elsewhere (zpool import -f) and written there was taken
+back, and this pool carried on over the other system's writes: blocks it
+still references may have been freed and reused there, and both wrote
+uberblocks with the same txg numbers. Two histories mixed on one disk.
+
+For a running pool (SPA_LOAD_NONE) reopening a leaf, the disk's newest
+label must carry this pool's hostid (any import rewrites the labels with
+the importing host's) and a txg no more than one past the last synced one
+(one more: a sync cut off by the removal may have written this pool's own
+label for a txg it never completed). Otherwise the disk can't be opened
+(VDEV_AUX_BAD_LABEL) and a warning names it. Imports are unaffected
+(they have their own hostid check), as are disks never gone.
+
+--- a/module/zfs/vdev.c
++++ b/module/zfs/vdev.c
+@@ -2629,6 +2629,42 @@
+ 		}
+ 	}
+ 
++	/*
++	 * A running pool reopening one of its disks (a disk that went away and
++	 * came back): refuse it if it was imported and written elsewhere in
++	 * the meantime. Using it would mix two histories on one disk. Signs,
++	 * in its newest label: another host's hostid (any import rewrites the
++	 * labels with its own), or a txg this pool hasn't reached (one more is
++	 * allowed: a sync cut off by the disk's removal may have written this
++	 * pool's own label for a txg it then never completed).
++	 */
++	if (spa_load_state(spa) == SPA_LOAD_NONE &&
++	    vd->vdev_ops->vdev_op_leaf && spa_last_synced_txg(spa) != 0) {
++		nvlist_t *newest = vdev_label_read_config(vd, UINT64_MAX);
++		uint64_t l_hostid = 0, l_txg = 0;
++
++		if (newest != NULL) {
++			(void) nvlist_lookup_uint64(newest,
++			    ZPOOL_CONFIG_HOSTID, &l_hostid);
++			(void) nvlist_lookup_uint64(newest,
++			    ZPOOL_CONFIG_POOL_TXG, &l_txg);
++			nvlist_free(newest);
++		}
++		if (l_hostid != spa_get_hostid(spa) ||
++		    l_txg > spa_last_synced_txg(spa) + 1) {
++			vdev_set_state(vd, B_FALSE, VDEV_STATE_CANT_OPEN,
++			    VDEV_AUX_BAD_LABEL);
++			nvlist_free(label);
++			cmn_err(CE_WARN, "pool '%s': %s was written by another "
++			    "system (label hostid %llx, txg %llu; this pool is "
++			    "at txg %llu): not reopened", spa_name(spa),
++			    vd->vdev_path != NULL ? vd->vdev_path : "a disk",
++			    (u_longlong_t)l_hostid, (u_longlong_t)l_txg,
++			    (u_longlong_t)spa_last_synced_txg(spa));
++			return (0);
++		}
++	}
++
+ 	if (nvlist_lookup_uint64(label, ZPOOL_CONFIG_POOL_STATE,
+ 	    &state) != 0) {
+ 		vdev_set_state(vd, B_FALSE, VDEV_STATE_CANT_OPEN,
