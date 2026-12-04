@@ -108,13 +108,31 @@ another history; ZFS never merges two histories, one of them would be lost.
 
 The box looks at each **group** of the pool (each mirror, raidz or single
 disk; special and dedup groups too; cache, spares and logs don't count).
-Every group must have either all its disks back, or, while the pool is
-`ONLINE`, enough disks that never left to hold all its data: one for a
-mirror, all but one for a raidz1, all but two for a raidz2. The disks that
-come back are then resilvered from those. A suspended pool waits for all
-disks of every group that lost any. If one group is short, it waits, and
-says which:
+Every group must have either all its disks back (together they hold
+everything: whatever the pool wrote landed on at least one of them), or,
+while the pool is `ONLINE`, enough **complete** disks to hold all its data:
+one for a mirror, all but one for a raidz1, all but two for a raidz2. The
+disks that come back are then resilvered from those. A suspended pool
+waits for all disks of every group that lost any. If one group is short,
+it waits, and says which:
 `pool tank: sdb1 is back; waiting for the rest of mirror-0 (1 of 2 disks present); …`
+
+A disk counts as **complete** only if both sides agree:
+
+| Check | From | Rules out |
+|---|---|---|
+| it never went away | the box's own record of removals | a disk that was pulled and came back (it missed what was written meanwhile) |
+| ZFS says `ONLINE` | `zpool status -j` | a disk ZFS has faulted, removed or taken offline |
+| no write errors | `zpool status -j` | a disk that is there but failing: each write error is a write it missed |
+| not being resilvered, not waiting for one | `zpool status -j` | a new or returning disk that is still being filled |
+
+Being present proves nothing by itself: a failing card or a hung USB
+bridge can stay present while every write to it fails.
+
+Write errors count since the last `zpool clear`. A disk with old errors
+isn't counted as complete until you've looked (`zpool status -v`) and
+cleared them; until then the box waits where it would otherwise carry on
+from that disk.
 
 | Pool | Sequence | What the box does |
 |---|---|---|
@@ -126,6 +144,7 @@ says which:
 | | 3 → 1 → 2 → 3 | reopens each time; resilvered from the live ones |
 | | 3 → 0 → 1 → 2 | waits (1 of 3, 2 of 3) |
 | | 3 → 0 → … → 3 | resumes / reopens with all three |
+| | `c` out, `b` out and back, `a` with write errors | waits for `c`: `a` isn't complete |
 | raidz1 of 3 | 3 → 2 → 3 | reopens (all back) |
 | | 3 → 1 → 2 | waits: one surviving raidz disk isn't a full copy |
 | | 3 → 1 → 2 → 3 | reopens with all |
@@ -196,11 +215,10 @@ b ████░░░░░░ 40%
   The pool never forked, so nothing conflicts.
 - Then `zpool scrub` to clear the error list.
 
-**Why the box counts the half-resilvered `b` as a disk "that never left":**
-what matters is whether the pool kept writing to it, not whether it's
-complete. Two diverging histories only happen when every disk of a group
-went away; a half-done resilver only means some old blocks sit on one disk
-for now, and ZFS knows exactly which.
+**The half-resilvered `b` doesn't count as complete** (it is still being
+filled), so the box never carries on from `b` alone. Here it doesn't need
+to: once `a` is back, every disk of the group is present again, and
+together they hold everything.
 
 ## A disk that visited another machine
 

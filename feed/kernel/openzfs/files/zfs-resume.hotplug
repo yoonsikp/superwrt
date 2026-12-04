@@ -77,10 +77,12 @@ case $pool in ''|*[!A-Za-z0-9_.:-]*) exit 0 ;; esac
 case $guid in ''|*[!0-9]*) exit 0 ;; esac
 [ -d "$KSTAT/$pool" ] || exit 0          # that pool isn't imported
 
-# The pool as ZFS sees it, as JSON (zpool list -j): its GUID and its disks
-# (-v: the vdev tree, -P: full paths), read with jq below
-pj=$(zpool list -j -v -P "$pool" 2>/dev/null)
-[ "$(printf '%s' "$pj" | jq -r --arg p "$pool" '.pools[$p].guid // empty' 2>/dev/null)" = "$guid" ] || {
+# The pool as ZFS sees it, as JSON (zpool status -j; -P: full paths, -p:
+# exact numbers): its GUID ("pool_guid"; "guid" in some versions' docs),
+# its disks with their state and error counts, and its resilver, read with
+# jq below. No -v: that reads the error log from the pool.
+pj=$(zpool status -j -p -P "$pool" 2>/dev/null)
+[ "$(printf '%s' "$pj" | jq -r --arg p "$pool" '.pools[$p] | .pool_guid // .guid // empty' 2>/dev/null)" = "$guid" ] || {
 	logger -t zfs "$DEVNAME carries a label for pool $pool, but not the imported one (GUID $guid): left alone"
 	exit 0
 }
@@ -107,17 +109,25 @@ read -r state < "$KSTAT/$pool/state" 2>/dev/null || exit 0
 # (a full outage, then only part of it back). Looked at per group of the
 # pool (a mirror, a raidz, a single disk; the special and dedup ones too,
 # not cache, spares or logs): each must have all its disks present, or, for
-# an ONLINE pool, enough of its disks that never went away to hold all its
-# data (a mirror: one, a raidz1 of 3: two); the others are resilvered from
-# them. Otherwise wait: a later return of another disk looks again.
+# an ONLINE pool, enough of its disks that still hold everything it wrote
+# (a mirror: one, a raidz1 of 3: two); the others are resilvered from them.
+# Otherwise wait: a later return of another disk looks again.
+#
+# "Holds everything" (live) takes both sides: the disk never went away
+# (present, no gone marker from 20-by-partuuid), and ZFS has been writing
+# to it fine: its state ONLINE (not FAULTED, REMOVED, OFFLINE, ...), no
+# write errors (each one is a write it missed; counted since the last
+# zpool clear), not waiting for a resilver, and not being resilvered. A
+# disk that is present but failing, or still being filled, isn't one.
 #
 # jq lists the groups' disks; whether each is here (its device node) and
 # never went away (no gone marker from 20-by-partuuid) is tested here, then
-# jq decides per group. Groups from the JSON (zpool list -j -v):
-# .pools[pool].vdevs holds the top-level groups (objects with a name) and
-# the classes (special, dedup, logs: their groups; l2cache, spares).
+# jq decides per group. Groups from the JSON (zpool status -j):
+# .pools[pool].vdevs[pool] is the pool's root, its .vdevs the top-level
+# groups; .pools[pool].special and .dedup hold those classes' groups (logs,
+# l2cache and spares sit next to them, not counted).
 groups='def leaves: if .vdevs then .vdevs[] | leaves else .path // empty end;
-	.pools[$p].vdevs | ([.[] | objects | select(.name)] + [(.special, .dedup) | objects | .[]])
+	.pools[$p] | [(.vdevs[$p].vdevs, .special, .dedup) | objects | .[] | objects]
 	| map(select(.vdev_type != "indirect" and .vdev_type != "hole"))'
 check() {
 	here= live= total=0
@@ -139,8 +149,17 @@ EOL
 	# spares aren't modelled here). jq prints "ok", or each group that has to
 	# wait: its name, disks present, disks in all.
 	short=$(printf '%s' "$pj" | jq -r --arg p "$pool" --arg here " $here" --arg live " $live" \
-	    --arg susp "$( [ "$state" = SUSPENDED ] && echo 1)" "$groups"'
+	    --arg susp "$( [ "$state" = SUSPENDED ] && echo 1)" \
+	    --arg resilvering "$(printf '%s' "$pj" | jq -r --arg p "$pool" '.pools[$p].scan_stats
+		| select(.function == "RESILVER" and .state == "SCANNING") | 1' 2>/dev/null)" "$groups"'
 		| def isin($l): . as $x | $l | contains(" " + $x + " ");
+		# ZFS has been writing to this disk fine (see above)
+		def healthy: (.state == "ONLINE" or .state == "HEALTHY")
+			and ((.write_errors // 0) | tostring) == "0"
+			and .resilver_deferred == null
+			and ($resilvering == "" or ((.scan_processed // 0) | tostring) == "0");
+		def live: if .vdevs then .vdevs[] | live
+			else select(healthy) | .path // empty | select(isin($live)) end;
 		def leaves: if .vdevs then .vdevs[] | leaves else .path // empty end;
 		map(
 			(if .vdevs then [.vdevs[]] else [.] end) as $cols
@@ -151,7 +170,7 @@ EOL
 			   else 1 end) as $need
 			| [leaves] as $d
 			| select(($d | all(isin($here))) or
-			    ($susp == "" and ([$cols[] | select([leaves] | any(isin($live)))] | length) >= $need)
+			    ($susp == "" and ([$cols[] | select([live] | length > 0)] | length) >= $need)
 			    | not)
 			| "\(.name | split("/") | last)\t\([$d[] | select(isin($here))] | length)\t\($d | length)"
 		) | if length == 0 then "ok" else .[] end' 2>/dev/null)
