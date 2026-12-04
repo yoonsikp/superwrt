@@ -54,11 +54,19 @@ while :; do
 	select_parts=; for f in "$returned"/*; do [ -e "$f" ] && select_parts="$select_parts ${f##*/}"; done
 	if [ -n "$select_parts" ] || [ "$state" = SUSPENDED ]; then                 # something new, or still frozen
 		[ "$state" = SUSPENDED ] && act=clear || act="reopen -n"
-		ok=; zpool $act "$pool" && read -r state < "$KSTAT/$pool/state" &&
+		# done: the command worked and the pool can be used again (ONLINE, or DEGRADED: some disks still out)
+		ok=
+		if zpool $act "$pool" && read -r state < "$KSTAT/$pool/state"; then
 			case $state in ONLINE|DEGRADED) ok=1 ;; esac
+		fi
+
 		if [ -n "$ok" ]; then
 			for u in $select_parts; do
-				rm -f "$returned/$u"; [ -b "$PARTUUIDS/$u" ] && rm -f "$GONE/gone.$u"   # in use again
+				rm -f "$returned/$u"
+				# in use again: no longer "gone" (unless it left again meanwhile: then its next return counts)
+				if [ -b "$PARTUUIDS/$u" ]; then
+					rm -f "$GONE/gone.$u"
+				fi
 			done
 			log "zpool $act done ($what back); check zpool status -v $pool for errors"
 		else
