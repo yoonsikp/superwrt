@@ -4,7 +4,7 @@
 # Like lxc/desktop0/build-rootfs.sh: as a normal user it runs in a user namespace (needs uidmap and a range in
 # /etc/subuid, /etc/subgid); not x86_64 (e.g. arm64): qemu-user-static. Owners are stored as the container
 # sees them (root 0, users 1000). Env: REL=trixie, EXTRA_CA=FILE (trusted during the build only)
-# Import on the box, desktop N unprivileged at N000000 (BusyBox tar: file capabilities, e.g. ping's, are lost):
+# Import on the box, desktop N unprivileged at N000000 (BusyBox tar drops file capabilities; ping needs none):
 #   mkdir -p /srv/lxc/desktopN/rootfs && chown N000000:N000000 /srv/lxc/desktopN/rootfs
 #   lxc-usernsexec -m b:0:N000000:65536 -- tar -xzpf OUT.tar.gz --numeric-owner -C /srv/lxc/desktopN/rootfs
 # then its config as in lxc/desktop/desktop1.lxc.template (lxc.rootfs.path = dir:/srv/lxc/desktopN/rootfs)
@@ -74,6 +74,10 @@ in_root '
 	apt-get clean'
 
 version=$(in_root "dpkg-query -W -f '\${Version}' brave-browser")
+
+# ping for every user: Debian's ping has no capability, it needs ping_group_range, and systemd's
+# "0 2147483647" is refused in a user namespace (wider than its map); this fits a 65536 map
+mkdir -p "$R/etc/sysctl.d"; printf 'net.ipv4.ping_group_range = 0 65535\n' > "$R/etc/sysctl.d/60-ping-container.conf"
 
 # 4. Nothing unique or left over: machine-id as the image has it (systemd makes one on first boot)
 if [ -n "$EXTRA_CA" ]; then rm -f "$R/$CA"; in_root 'update-ca-certificates --fresh >/dev/null'; fi
