@@ -321,7 +321,8 @@ comment line each.
 1. **On the event, nothing slow.** A `remove` cancels that partition's
    pending timer. An `add` (re)starts it: a new random token in
    `/var/run/zfs-resume/dev.<partition>`; an older timer that finds a newer
-   token (or none) does nothing. No disk reads and no `zpool` here:
+   token (or none) does nothing. The file stays after its timer is done:
+   deleting it could delete a newer add's token. No disk reads and no `zpool` here:
    OpenWrt runs hotplug scripts one at a time for the whole system, and a
    card that stops answering mid-read would hold up every later event.
    The event carries the partition's name (`mmcblk1p1`) and PARTUUID.
@@ -330,7 +331,8 @@ comment line each.
    - **Which pool:** one `blkid` reads the pool's name from the
      partition's ZFS label. That's data from the disk, so it's checked
      (plain characters, starting with a letter) and never evaluated; the
-     pool must be imported.
+     pool must be imported. The partition's name must still carry the
+     event's PARTUUID (by then the name could be another disk's).
    - **Anything to do:** a suspended pool, yes. An `ONLINE` one only if
      `20-by-partuuid` saw this disk leave (`gone.<PARTUUID>`): a pulled
      disk gives "no such device", and ZFS only checks for removal on plain
@@ -339,8 +341,10 @@ comment line each.
      adds, a partition table re-read): reopening a healthy pool pauses its
      I/O for nothing, and a reopen that fails marks the disk unusable.
 3. **One job per pool at a time:** its lock is `lock.<pool>`, a symlink to
-   the job's PID (made in one step, PID included); a lock whose job died
-   is taken over. A disk that comes back while its pool is being handled
+   the job's id, its PID and start time (made in one step, id included; a
+   PID alone could be reused by another process once the job is gone). A
+   lock whose job died is taken over, and the markers that job had set
+   aside (step 5) are given back first. A disk that comes back while its pool is being handled
    adds a file named after its PARTUUID to `returned.<pool>/` (one file
    each: a line appended to one shared list could land after the list was
    read) and raises `rerun.<pool>` (another round, please), both before
@@ -355,16 +359,16 @@ comment line each.
    (`-n` keeps a running scrub going) and read its state after: `ONLINE`
    or `DEGRADED` is done, `UNAVAIL` means not enough disks yet.
 5. **Markers set aside:** at the start of a round, each listed
-   partition's `gone.<PARTUUID>` is renamed `handled.<PARTUUID>`, then its
-   presence checked: one pulled from then on gets a new `gone.*` from
-   `20-by-partuuid`, which the round never touches; one already gone again
-   (the kernel removes its device node before its event) goes back to
-   `gone.*` and off the list.
-6. **Done:** for the listed partitions that are here, `handled.*` and
-   their files in `returned.<pool>/` are dropped (they're in use again);
-   one that left during the round gets its `gone.*` back. **Not yet:** the
-   markers go back to `gone.*`, the list stays for the next disk back,
-   which tries again.
+   partition's `gone.<PARTUUID>` moves to `handled.<pool>/<PARTUUID>`,
+   then its presence is checked: one pulled from then on gets a new
+   `gone.*` from `20-by-partuuid`, which the round never touches; one
+   already gone again (the kernel removes its device node before its
+   event) goes back to `gone.*` and off the list.
+6. **Done:** for the listed partitions that are here, `handled.<pool>/*`
+   and their files in `returned.<pool>/` are dropped (they're in use
+   again); one that left during the round gets its `gone.*` back. **Not
+   yet:** the markers go back to `gone.*`, the list stays for the next
+   disk back, which tries again.
 
 ## Limits
 
