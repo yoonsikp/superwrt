@@ -7,12 +7,13 @@ RELEASE=${RELEASE:-trixie}
 SERVER=https://images.linuxcontainers.org
 OUTPUT=$(realpath "${1:-brave-debian-$RELEASE-amd64.tar.gz}")
 [ -n "${IN_USERNS:-}" ] || IN_USERNS=1 exec unshare --map-root-user --map-auto -m -- "$0" "$OUTPUT"
-WORK=$(mktemp -d) ROOTFS=$(mktemp -d)   # the namespace's mounts are private: none reach the host
-trap 'umount -l "$ROOTFS/dev" "$ROOTFS/proc" 2>/dev/null || :; grep -q " $ROOTFS/" /proc/self/mounts || rm -rf --one-file-system "$WORK" "$ROOTFS"' EXIT
+WORK=$(mktemp -d) ROOTFS=$WORK/rootfs   # the namespace's mounts are private: none reach the host
+trap 'umount -l "$ROOTFS/dev" "$ROOTFS/proc" 2>/dev/null || :; grep -q " $WORK/" /proc/self/mounts || rm -rf --one-file-system "$WORK"' EXIT
 
 IMAGE_PATH=$(curl -fsS $SERVER/meta/1.0/index-system | grep "^debian;$RELEASE;amd64;default;" | tail -n1 | cut -d';' -f6)
 curl -fsS -o "$WORK/image.tar.xz" "$SERVER${IMAGE_PATH}rootfs.tar.xz"
 curl -fsS "$SERVER${IMAGE_PATH}SHA256SUMS" | sed -n "s|  rootfs.tar.xz$|  $WORK/image.tar.xz|p" | sha256sum -c --quiet
+mkdir "$ROOTFS"
 tar -xJpf "$WORK/image.tar.xz" --numeric-owner -C "$ROOTFS"
 
 install -D /etc/resolv.conf "$ROOTFS/run/systemd/resolve/stub-resolv.conf"   # where the image's resolv.conf points
