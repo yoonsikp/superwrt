@@ -102,5 +102,12 @@ the disk (`chown 1000:1000` the top once), and root inside can't create
 files (`EOVERFLOW`). To allow root too, as root on the disk (so only with
 `nosuid,nodev`): `X-mount.idmap='b:0:3000000:1 b:1000:3001000:1'`. Mount
 the disk itself `nosuid,nodev`, and unmount the binds before the disk when
-it goes. Tested on the box with tmpfs and ZFS 2.4.5; groups and more users:
-`ideas.md`.
+it goes. Tested on the box with tmpfs and ZFS 2.4.5.
+
+For a group on such a disk, map the users who write as well as the group
+(a new file needs a mapped owner): for desktop3,
+`X-mount.idmap='u:1000:3001000:1000 g:1000:3001000:1000 g:2000:3002000:1'`
+(users and groups 1000-1999, group 2000). On the disk, a folder owned by
+`1000:2000`, mode `2775` (new files get group 2000); in the desktop,
+`groupadd -g 2000 share`, `usermod -aG share USER`, and umask 002 for those
+users so their files stay group-writable.
