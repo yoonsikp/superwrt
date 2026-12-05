@@ -3,12 +3,14 @@
 # Run as a normal user (uidmap, /etc/subuid and /etc/subgid ranges); not x86_64: qemu-user-static. Env: RELEASE
 # Import as desktop N (rootfs dir owned N000000; OpenWrt's BusyBox tar keeps the IDs and setuid bits):
 #   lxc-usernsexec -m b:0:N000000:65536 -- tar -xzf OUTPUT.tar.gz -C /srv/lxc/desktopN/rootfs
+#   sed -i s/LXC_NAME/desktopN/ /srv/lxc/desktopN/rootfs/etc/hostname /srv/lxc/desktopN/rootfs/etc/hosts  (as lxc-create)
 RELEASE=${RELEASE:-trixie}
 SERVER=https://images.linuxcontainers.org
 OUTPUT=$(realpath "${1:-brave-debian-$RELEASE-amd64.tar.gz}")
 [ -n "${IN_USERNS:-}" ] || IN_USERNS=1 exec unshare --map-root-user --map-auto -m -- "$0" "$OUTPUT"
 WORK=$(mktemp -d) ROOTFS=$WORK/rootfs   # the namespace's mounts are private: none reach the host
 trap 'umount -l "$ROOTFS/dev" "$ROOTFS/proc" 2>/dev/null || :; grep -q " $WORK/" /proc/self/mounts || rm -rf --one-file-system "$WORK"' EXIT
+trap 'exit 1' INT TERM   # dash runs the EXIT trap only on a normal exit
 
 IMAGE_PATH=$(curl -fsS $SERVER/meta/1.0/index-system | grep "^debian;$RELEASE;amd64;default;" | tail -n1 | cut -d';' -f6)
 curl -fsS -o "$WORK/image.tar.xz" "$SERVER${IMAGE_PATH}rootfs.tar.xz"
