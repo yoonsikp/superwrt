@@ -275,10 +275,12 @@ rsync
 # status). There's no disk swap: with several desktops and browsers the box
 # ran out of memory (OOM kills, stalls while the kernel dropped program code
 # from the page cache); with zram, idle memory compresses about 2x.
-# kmod-zram comes from this build (signed); zram_comp_algo, zram_size_mb in
-# /etc/config/system. With error correction (patches/0005-*, kernel-config
-# CONFIG_ZRAM_FEC): bit flips in swapped-out pages are corrected on swap-in;
-# counters in /sys/block/zram0/fec_stat
+# The zram module comes from this build (signed); zram_comp_algo, zram_size_mb in
+# /etc/config/system.
+# zram with error correction: kmod-zram-ecc (feed/kernel/zram-ecc) in place of
+# kmod-zram (it provides it, for zram-swap): bit flips in swapped-out pages
+# are corrected on swap-in; counters in /sys/block/zram0/fec_stat
+kmod-zram-ecc
 zram-swap
 
 # Boot: no GRUB. The firmware starts the UKI on the ESP

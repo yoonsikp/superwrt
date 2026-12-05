@@ -13,11 +13,11 @@ image.sh      - create bootable images with the ImageBuilder from build.sh
 packages.txt  - packages for image.sh (on top of the target defaults)
 
 docs/         - documents for upgrade, security, TODO
-feed/         - local package feed (backport hid-multitouch-custom, openzfs)
+feed/         - local package feed (backport hid-multitouch-custom, openzfs, zram-ecc)
 files-boot/   - files added to every image (inittab, verified boot, sysupgrade)
 files-desktop/ - files for the optional compositor (desktop0, desktops, PulseAudio, backlight)
 firstboot/    - sample first-boot (uci-defaults) scripts
-patches/      - kernel patches (backport disable `kmod-fb`, kernel module signing, DRM: no EBUSY for a hidden cursor plane, PARTUUID in partition events, zram error correction)
+patches/      - kernel patches (backport disable `kmod-fb`, kernel module signing, DRM: no EBUSY for a hidden cursor plane, PARTUUID in partition events)
 lxc/          - secure compositor, desktop patches, and container builder
 ```
 
