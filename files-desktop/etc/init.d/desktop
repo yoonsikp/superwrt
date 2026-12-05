@@ -184,9 +184,11 @@ start() {
 
 # At shutdown procd gives a K script 15 s, then sends it SIGTERM, and kills it
 # 10 s later (rcS.c, not configurable). Here, the SIGTERM is ignored, and
-# desktop0 goes last with what's left (~24 s in all)
+# desktop0 goes last with what's left (~24 s in all).
+# SIGHUP too: run from the Ctrl+Alt+0 shell, stopping desktop0 and login_sock
+# takes that shell's terminal away; a restart must still get to start()
 stop() {
-	trap '' TERM
+	trap '' TERM HUP
 	for n in $SLOTS; do
 		running "desktop$n" && lxc-stop -n "desktop$n" -t 22 &
 	done
