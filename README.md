@@ -31,9 +31,6 @@ It will autostart containers named `desktop[1-6]` from the default LXC path in `
 The container GUIs are displayed only on their permitted `desktop[1-6]` workspaces, fullscreen by default.
 Press `Ctrl+Alt+<n>` to access the respective `desktop[n]` workspace.  Hold `Ctrl+Alt` to see the current workspace.
 Press `Ctrl+Alt+0` to access a login shell on the SYSTEM (trusted) workspace.
-Insecure inputs (i.e. USB mouse, keyboard, etc.) can be disabled with `/etc/config/desktop ... desktop<n> ... all_input '0'`, then `/etc/init.d/desktop restart` (no hotplug support for inputs).
-The sway configuration can be changed at `/etc/sway/config`.
-Audio is output-only, use `full_audio '1'` for full mic/monitor access.
 
 Inside the LXC configuration, mount:
 ```
@@ -53,6 +50,9 @@ WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0
 PULSE_SERVER=unix:/mnt/slot/pulse/native
 ```
 
+Insecure inputs (i.e. USB mouse, keyboard, etc.) can be disabled with `/etc/config/desktop ... desktop<n> ... all_input '0'`, then `/etc/init.d/desktop restart` (no hotplug support for inputs).
+The sway configuration can be changed at `/etc/sway/config`.
+Audio is output-only, use `full_audio '1'` for full mic/monitor access.
 See `./lxc/misc/` for more, and build scripts for Debian 13 + Brave Browser, and Debian Sid + KDE.
 
 
