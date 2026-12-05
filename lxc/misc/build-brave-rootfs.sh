@@ -8,7 +8,7 @@ RELEASE=${RELEASE:-trixie} SERVER=https://images.linuxcontainers.org OUTPUT=$(re
 [ -n "${IN_USERNS:-}" ] || IN_USERNS=1 exec unshare --map-root-user --map-auto -m -p -f --kill-child -- "$0" "$OUTPUT"
 WORK=$(mktemp -d) ROOTFS=$(mktemp -d)   # the namespace's mounts are private: none reach the host
 trap 'umount -l "$ROOTFS/dev" "$ROOTFS/proc" 2>/dev/null || :; grep -q " $ROOTFS/" /proc/self/mounts || rm -rf --one-file-system "$WORK" "$ROOTFS"' EXIT
-IMAGE_PATH=$(curl -fsS $SERVER/meta/1.0/index-system | awk -F';' -v want="debian;$RELEASE;amd64;default;" 'index($0, want) == 1 { path = $6 } END { print path }')
+IMAGE_PATH=$(curl -fsS $SERVER/meta/1.0/index-system | grep "^debian;$RELEASE;amd64;default;" | tail -n1 | cut -d';' -f6)
 curl -fsS -o "$WORK/image.tar.xz" "$SERVER${IMAGE_PATH}rootfs.tar.xz"
 curl -fsS "$SERVER${IMAGE_PATH}SHA256SUMS" | sed -n "s|  rootfs.tar.xz$|  $WORK/image.tar.xz|p" | sha256sum -c --quiet
 tar -xJpf "$WORK/image.tar.xz" --numeric-owner --xattrs --xattrs-include='*' -C "$ROOTFS"
