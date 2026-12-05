@@ -26,7 +26,7 @@ MESA_LLVM=1 lxc/desktop0/build-rootfs.sh ./desktop0-out
 
 
 ## Secure Wayland/PulseAudio Sockets
-Runs Sway in a read-only (`/rom`) Alpine Container, with a tagged Wayland socket for each container.
+Runs Sway in a read-only Alpine Container, with a tagged Wayland socket for each container.
 The container GUIs are displayed only on their permitted `desktop[1-6]` workspaces, fullscreen by default.
 Press `Ctrl+Alt+<n>` to access the respective `desktop[n]` workspace.  Hold `Ctrl+Alt` to see the current workspace.
 Press `Ctrl+Alt+0` to access a login shell on the SYSTEM (trusted) workspace.
