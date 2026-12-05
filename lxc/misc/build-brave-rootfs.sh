@@ -25,5 +25,5 @@ curl -fsS -o "$ROOTFS/tmp/brave-install.sh" https://dl.brave.com/install.sh
 chroot "$ROOTFS" env -i PATH=/usr/sbin:/usr/bin sh -eu /tmp/brave-install.sh
 # ping for users: systemd's 0-2147483647 is refused in a container (wider than its ID map)
 echo 'net.ipv4.ping_group_range = 0 65535' | install -Dm 644 /dev/stdin "$ROOTFS/etc/sysctl.d/60-ping.conf"
-tar -czpf "$OUTPUT" --one-file-system --numeric-owner --anchored --exclude=./var/lib/dbus/machine-id \
+tar -czf "$OUTPUT" --one-file-system --numeric-owner --anchored --exclude=./var/lib/dbus/machine-id \
 	--exclude='./var/lib/apt/lists/*' --exclude='./var/cache/apt/*' --exclude='./tmp/*' --exclude='./run/*' -C "$ROOTFS" .
