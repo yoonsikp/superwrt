@@ -1,6 +1,6 @@
 # superwrt
 
-Custom OpenWrt x86/64 build: Secure Boot, UKI, lockdown kernel, verified root with dm-verity, built-in
+Custom OpenWrt x86/64 build: Secure Boot, lockdown kernel, verified root with dm-verity, built-in
 Wayland compositor with security-tagged sockets and direct scanout, Intel/AMD GPU drivers for VAAPI,
 ZFS hotplug, PulseAudio (hotplug), PREEMPT
 
