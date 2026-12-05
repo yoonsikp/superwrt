@@ -54,7 +54,8 @@ WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0
 PULSE_SERVER=unix:/mnt/slot/pulse/native
 ```
 
-See `./lxc/misc/` for more.
+See `./lxc/misc/` for more, and build scripts for Debian 13 + Brave Browser, and Debian Sid + KDE.
+
 
 ## Disk Layout
 
