@@ -17,7 +17,7 @@ header). Copy both files to the box.
 
 ## Create
 
-The example is desktop3, whose root is host uid 1000000 (desktop N:
+The example is desktop1, whose root is host uid 1000000 (to prevent conflict, desktop N:
 N * 1000000).
 
 1. **Its range for root**, in `/etc/subuid` and `/etc/subgid` (newuidmap and
