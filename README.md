@@ -17,9 +17,8 @@ git clone https://github.com/yoonsikp/superwrt/ && cd superwrt
 # Download OpenWrt and compile
 ./build.sh  ./openwrt/
 
-# Generate trusted compositor rootfs (desktop0), skip the Mesa rebuild (~1 hour) with:
-# MESA_LLVM=1 lxc/desktop0/build-rootfs.sh ./desktop0-out
-lxc/desktop0/build-rootfs.sh ./desktop0-out
+# Generate trusted compositor rootfs (desktop0), smaller (but slower) build with MESA_LLVM=0
+MESA_LLVM=1 lxc/desktop0/build-rootfs.sh ./desktop0-out
 
 # Create final image with specified packages
 ./image.sh -F ./files-boot -F ./files-desktop -F ./desktop0-out -f ./firstboot/ec25.sh ./openwrt
