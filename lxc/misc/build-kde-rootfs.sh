@@ -1,7 +1,7 @@
 #!/bin/sh -eu
 # A KDE Plasma LXC image: Debian sid amd64 (Plasma nested in desktop0 needs KWin 6.4+, lxc/misc/README.md) with
-# systemd and Debian's defaults (ifupdown with DHCP, D-Bus user session), a login screen (greetd, gtkgreet in
-# cage) and Plasma as the session, nested on desktop0. Nothing unique. Built rootless with mmdebstrap (uidmap,
+# systemd and Debian's defaults (ifupdown with DHCP, D-Bus user session), a login screen (greetd, gtkgreet) and
+# Plasma as the session, nested on desktop0. Nothing unique. Built rootless with mmdebstrap (uidmap,
 # ranges in /etc/subuid, /etc/subgid; not x86_64: qemu-user-static). Writes NAME.rootfs.tar.xz and
 # NAME.meta.tar.xz (default NAME kde-sid). On the box, the ID map given at create, e.g. desktop4.conf:
 #   lxc.idmap = u 0 4000000 65536
@@ -19,17 +19,18 @@ FILES=$META/files
 mkdir -p "$FILES/etc/network" "$FILES/etc/sysctl.d" "$FILES/etc/greetd" "$FILES/usr/local/bin"
 printf 'auto lo\niface lo inet loopback\n\nauto eth0\niface eth0 inet dhcp\niface eth0 inet6 auto\n' \
 	> "$FILES/etc/network/interfaces"
-# Login screen: greetd (no VT in a container) runs gtkgreet in cage, a kiosk compositor nested on desktop0;
-# gtkgreet starts the session below. cage -d: no title bar with a close button (it only restarted the greeter)
+# Login screen: greetd (no VT in a container) runs gtkgreet straight on desktop0 (its window: fullscreen on the
+# desktop's workspace; sway draws decorations, so GTK draws no title bar), in Breeze Dark. The one session,
+# plasma (below), preselected; -x: a fixed list, no command typed in
 cat > "$FILES/etc/greetd/config.toml" <<EOF
 [terminal]
 vt = "none"
 
 [default_session]
-command = "env WAYLAND_DISPLAY=$SLOT/wayland/wayland-0 cage -s -d -- gtkgreet -c /usr/local/bin/plasma-session"
+command = "env WAYLAND_DISPLAY=$SLOT/wayland/wayland-0 GTK_THEME=Breeze-Dark gtkgreet -x -c plasma"
 user = "_greetd"
 EOF
-echo /usr/local/bin/plasma-session > "$FILES/etc/greetd/environments"
+echo plasma > "$FILES/etc/greetd/environments"
 # The session: Plasma, nested on desktop0 through the slot; sound through the slot's PulseAudio
 cat > "$FILES/usr/local/bin/plasma-session" <<EOF
 #!/bin/sh
@@ -38,19 +39,20 @@ export PULSE_SERVER=unix:$SLOT/pulse/native
 exec startplasma-wayland
 EOF
 chmod 755 "$FILES/usr/local/bin/plasma-session"
+ln -s plasma-session "$FILES/usr/local/bin/plasma"   # the name the login screen shows
 # ping for users: systemd's own 0-2147483647 is refused in a container (wider than its ID map)
 echo 'net.ipv4.ping_group_range = 0 65535' > "$FILES/etc/sysctl.d/60-ping.conf"
 chmod -R a+rX "$FILES"
 
 # The rootfs, without recommends (Plasma's pull in much more): systemd, ifupdown with dhcpcd; Plasma, Konsole,
 # Alacritty, System Settings, the sound applet (plasma-pa: the host's PulseAudio through PULSE_SERVER), battery
-# and power (upower, powerdevil); greetd, gtkgreet, cage. No sound server of its own: the user's PipeWire and
+# and power (upower, powerdevil); greetd, gtkgreet with the Breeze GTK theme. No sound server of its own: the user's PipeWire and
 # PulseAudio units are masked. User user (1000) with an empty password: logs in with none (PAM's nullok)
 mmdebstrap --mode=unshare --variant=apt --arch=amd64 --skip=output/dev --aptopt='APT::Install-Recommends "false"' \
-	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,plasma-desktop,plasma-workspace,kwin-wayland,konsole,alacritty,systemsettings,plasma-pa,upower,powerdevil,greetd,gtkgreet,cage \
+	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,plasma-desktop,plasma-workspace,kwin-wayland,konsole,alacritty,systemsettings,plasma-pa,upower,powerdevil,greetd,gtkgreet,breeze-gtk-theme \
 	--customize-hook='chroot "$1" useradd -m -u 1000 -U -s /bin/bash user' --customize-hook='chroot "$1" passwd -d user' \
 	--customize-hook="sync-in $FILES /" \
-	--customize-hook='cd "$1" && chown -R 0:0 etc/network/interfaces etc/sysctl.d/60-ping.conf etc/greetd/config.toml etc/greetd/environments usr/local/bin/plasma-session && chmod go-w etc/network/interfaces etc/sysctl.d/60-ping.conf etc/greetd/config.toml etc/greetd/environments usr/local/bin/plasma-session' \
+	--customize-hook='cd "$1" && chown -R 0:0 etc/network/interfaces etc/sysctl.d/60-ping.conf etc/greetd/config.toml etc/greetd/environments usr/local/bin/plasma-session && chown -h 0:0 usr/local/bin/plasma && chmod go-w etc/network/interfaces etc/sysctl.d/60-ping.conf etc/greetd/config.toml etc/greetd/environments usr/local/bin/plasma-session' \
 	--customize-hook='chroot "$1" systemctl --global mask pipewire.socket pipewire.service pipewire-pulse.socket pipewire-pulse.service wireplumber.service pulseaudio.socket pulseaudio.service' \
 	--customize-hook='rm -f "$1/etc/apt/apt.conf.d/99mmdebstrap"' \
 	--customize-hook='echo LXC_NAME > "$1/etc/hostname"' \
