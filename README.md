@@ -39,7 +39,8 @@ Audio is output-only, use `full_audio '1'` for full mic/monitor access.
 Inside the LXC configuration, mount:
 ```
 # LXC Mount, replace <n> with the desired slot (e.g. 1 to 6)
-lxc.mount.entry = /run/desktop-lxc/<n>/share mnt/slot none bind,create=dir 0 0
+lxc.mount.entry = /run/desktop-lxc/<*n*>/share mnt/slot none bind,create=dir 0 0
+
 # For GPU acceleration
 lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0
 ```
@@ -48,9 +49,9 @@ Inside the container
 ```
 # Wayland Environment (mouse, keyboard, display)
 WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0
+
 # PulseAudio Environment (defaults to output-only)
 PULSE_SERVER=unix:/mnt/slot/pulse/native
-
 ```
 
 See `./lxc/misc/` for more.
