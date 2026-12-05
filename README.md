@@ -26,13 +26,14 @@ MESA_LLVM=1 lxc/desktop0/build-rootfs.sh ./desktop0-out
 
 
 ## Secure Wayland/PulseAudio Sockets
-Runs Sway in a read-only Alpine Container, with a tagged Wayland socket for each container.
+Runs Sway in a read-only Alpine Container, with a tagged Wayland socket and protected PulseAudio socket for each container.
 The container GUIs are displayed only on their permitted `desktop[1-6]` workspaces, fullscreen by default.
 Press `Ctrl+Alt+<n>` to access the respective `desktop[n]` workspace.  Hold `Ctrl+Alt` to see the current workspace.
 Press `Ctrl+Alt+0` to access a login shell on the SYSTEM (trusted) workspace.
 Insecure inputs (i.e. USB mouse, keyboard, etc.) can be disabled with `/etc/config/desktop ... all_input '0'`, then `/etc/init.d/desktop restart`.
 There is no hotplug support for inputs, so the desktop service must be restarted.
-The sway configuration can be changed at `/etc/sway/config`. Audio output only, (no mic/monitor access), unless `full_audio '1'` is specified.
+The sway configuration can be changed at `/etc/sway/config`.
+Audio is output-only, use `full_audio '1'` for full mic/monitor access.
 
 To build the trusted compositor:
 ```
