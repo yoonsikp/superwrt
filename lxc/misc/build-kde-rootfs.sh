@@ -20,13 +20,13 @@ mkdir -p "$FILES/etc/network" "$FILES/etc/sysctl.d" "$FILES/etc/greetd" "$FILES/
 printf 'auto lo\niface lo inet loopback\n\nauto eth0\niface eth0 inet dhcp\niface eth0 inet6 auto\n' \
 	> "$FILES/etc/network/interfaces"
 # Login screen: greetd (no VT in a container) runs gtkgreet in cage, a kiosk compositor nested on desktop0;
-# gtkgreet starts the session below
+# gtkgreet starts the session below. cage -d: no title bar with a close button (it only restarted the greeter)
 cat > "$FILES/etc/greetd/config.toml" <<EOF
 [terminal]
 vt = "none"
 
 [default_session]
-command = "env WAYLAND_DISPLAY=$SLOT/wayland/wayland-0 cage -s -- gtkgreet -c /usr/local/bin/plasma-session"
+command = "env WAYLAND_DISPLAY=$SLOT/wayland/wayland-0 cage -s -d -- gtkgreet -c /usr/local/bin/plasma-session"
 user = "_greetd"
 EOF
 echo /usr/local/bin/plasma-session > "$FILES/etc/greetd/environments"
