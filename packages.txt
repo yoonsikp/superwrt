@@ -277,11 +277,13 @@ rsync
 # from the page cache); with zram, idle memory compresses about 2x.
 # The zram module comes from this build (signed); zram_comp_algo, zram_size_mb in
 # /etc/config/system.
+kmod-zram
+zram-swap
 # zram with error correction: kmod-zram-ecc (feed/kernel/zram-ecc) in place of
 # kmod-zram (it provides it, for zram-swap): bit flips in swapped-out pages
-# are corrected on swap-in; counters in /sys/block/zram0/fec_stat
-kmod-zram-ecc
-zram-swap
+# are corrected on swap-in; counters in /sys/block/zram0/fec_stat. To use it,
+# comment out kmod-zram above and uncomment:
+# kmod-zram-ecc
 
 # Boot: no GRUB. The firmware starts the UKI on the ESP
 # directly (mkdisk.sh); the x86 target's default grub2-bios-setup only
