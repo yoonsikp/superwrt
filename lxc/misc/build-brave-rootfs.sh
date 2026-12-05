@@ -15,7 +15,7 @@ trap 'umount -l "$ROOTFS/dev" "$ROOTFS/proc" 2>/dev/null || :; grep -q " $ROOTFS
 IMAGE_PATH=$(curl -fsS $SERVER/meta/1.0/index-system | grep "^debian;$RELEASE;amd64;default;" | tail -n1 | cut -d';' -f6)
 curl -fsS -o "$WORK/image.tar.xz" "$SERVER${IMAGE_PATH}rootfs.tar.xz"
 curl -fsS "$SERVER${IMAGE_PATH}SHA256SUMS" | sed -n "s|  rootfs.tar.xz$|  $WORK/image.tar.xz|p" | sha256sum -c --quiet
-tar -xJpf "$WORK/image.tar.xz" --numeric-owner --xattrs --xattrs-include='*' -C "$ROOTFS"
+tar -xJpf "$WORK/image.tar.xz" --numeric-owner -C "$ROOTFS"
 
 mv "$ROOTFS/etc/resolv.conf" "$WORK/"
 cp /etc/resolv.conf "$ROOTFS/etc/"
@@ -29,7 +29,7 @@ mv "$WORK/resolv.conf" "$ROOTFS/etc/"
 # Enable Ping in Container
 echo 'net.ipv4.ping_group_range = 0 65535' | install -Dm 644 /dev/stdin "$ROOTFS/etc/sysctl.d/60-ping.conf"
 # Packed without /dev, /proc (other filesystems) and the build's leftovers
-tar -czpf "$OUTPUT" --one-file-system --numeric-owner --xattrs --xattrs-include='*' --anchored \
+tar -czpf "$OUTPUT" --one-file-system --numeric-owner --anchored \
 	--exclude=./usr/sbin/policy-rc.d --exclude=./var/lib/dbus/machine-id --exclude='./var/lib/apt/lists/*' \
 	--exclude='./var/cache/apt/*.bin' --exclude='./var/cache/apt/archives/*.deb' --exclude='./var/cache/debconf/*-old' \
 	--exclude='./tmp/*' --exclude='./var/tmp/*' -C "$ROOTFS" .
