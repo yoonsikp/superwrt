@@ -1,8 +1,9 @@
 # superwrt
 
-The perfect couch web browser and mini-lab combo. Full GPU-acceleration and audio for containers.
-Blazing fast system upgrades (~30 seconds). The ease-of-use and security of OpenWrt.
+The perfect couch web browser and mini-lab combo base on OpenWrt and LXC.
 Built-in Wayland compositor with security-tagged sockets and direct scanout.
+Secure GPU-acceleration and audio for containers.
+Blazing fast system upgrades (<30 seconds).
 Designed ground-up for harsh environments (ZFS hotplug, verified root, lockdown kernel)
 
 ```
