@@ -19,10 +19,10 @@ mv "$R/etc/resolv.conf" "$W/" && cp /etc/resolv.conf "$R/etc/" && mkdir -p "$R/u
 printf '#!/bin/sh\nexit 101\n' > "$R/usr/sbin/policy-rc.d" && chmod 755 "$R/usr/sbin/policy-rc.d"
 chroot "$R" env -i PATH=/usr/sbin:/usr/bin DEBIAN_FRONTEND=noninteractive sh -euc '
 	K=/usr/share/keyrings/brave-browser-archive-keyring.gpg U=https://brave-browser-apt-release.s3.brave.com
-	apt-get -qq update && apt-get -qq install -y --no-install-recommends ca-certificates curl >/dev/null
+	apt-get -qq update && apt-get -qq install -y --no-install-recommends ca-certificates curl
 	curl -fsSLo $K $U/brave-browser-archive-keyring.gpg && echo "deb [signed-by=$K] $U/ stable main" > /etc/apt/sources.list.d/brave.list
-	apt-get -qq update && apt-get -qq install -y brave-browser >/dev/null && apt-get clean
-	rm -f /usr/local/share/ca-certificates/build.crt && update-ca-certificates --fresh >/dev/null 2>&1'
+	apt-get -qq update && apt-get -qq install -y brave-browser && apt-get clean
+	rm -f /usr/local/share/ca-certificates/build.crt && update-ca-certificates --fresh'
 umount -l "$R/dev" "$R/proc" && rm -f "$R/usr/sbin/policy-rc.d" "$R/etc/resolv.conf" && mv "$W/resolv.conf" "$R/etc/"
 echo uninitialized > "$R/etc/machine-id" && mkdir -p "$R/etc/sysctl.d" && echo 'net.ipv4.ping_group_range = 0 65535' > "$R/etc/sysctl.d/60-ping.conf"
 rm -rf "$R/var/lib/dbus/machine-id" "$R/var/lib/systemd/random-seed" "$R"/etc/ssh/ssh_host_* "$R/root/.bash_history" \
