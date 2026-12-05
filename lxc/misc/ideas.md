@@ -145,8 +145,8 @@ mount --bind -o X-mount.idmap='b:1000:2001000:1' /mnt/data /srv/share/2/data   #
   `/srv/share/N` a shared mount, owned by the desktop's root, 0711 (0700
   keeps its users out), under a root 0711 `/srv/share`); binds made there
   later arrive inside, still idmapped (the kernel copies the mapping with
-  the mount). Tested on the box with tmpfs (desktop1, root at 300000:
-  `b:1000:301000:1`).
+  the mount). Tested on the box with tmpfs and ZFS 2.4.5 (desktop1, root
+  at 300000: `b:1000:301000:1`).
 - Writes need a mapped owner: a desktop user can only write in folders
   owned by 1000 on the disk (the kernel refuses writes to files and
   folders whose owner the idmap doesn't map, whatever their mode), so
@@ -168,5 +168,7 @@ mount --bind -o X-mount.idmap='b:1000:2001000:1' /mnt/data /srv/share/2/data   #
 - [x] desktop0 unprivileged (host 100000, idmapped `/rom` rootfs).
 - [ ] Idmapped desktops with slot-derived IDs (plan above): test idmapped
       `/srv/lxc` on ZFS, then the map rewrite, then desktop1's migration.
-- [ ] Shared disks (plan above): an idmapped bind survives propagation
-      into a running desktop (tested, tmpfs); check ZFS accepts it.
+- [x] Shared disks (plan above): an idmapped bind survives propagation
+      into a running desktop (tested: tmpfs, ZFS 2.4.5).
+- [ ] Shared disks: the script that makes the binds when a disk is
+      mounted (`list share` in `/etc/config/desktop`).
