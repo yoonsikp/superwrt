@@ -52,7 +52,8 @@ mmdebstrap --mode=unshare --variant=apt --arch=amd64 --skip=output/dev --aptopt=
 	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,sway,alacritty,greetd,gtkgreet,breeze-gtk-theme \
 	--customize-hook='chroot "$1" useradd -m -u 1000 -U -s /bin/bash user' --customize-hook='chroot "$1" passwd -d user' \
 	--customize-hook="sync-in $FILES /" \
-	--customize-hook='cd "$1" && chown -R 0:0 etc/network/interfaces etc/sysctl.d/60-ping.conf etc/greetd/config.toml etc/greetd/environments etc/sway/config-vars.d usr/local/bin/sway-session && chown -h 0:0 usr/local/bin/sway && chmod -R go-w etc/network/interfaces etc/sysctl.d/60-ping.conf etc/greetd/config.toml etc/greetd/environments etc/sway/config-vars.d usr/local/bin/sway-session' \
+	--customize-hook='cd "$1" && chown -hR 0:0 etc/network/interfaces etc/sysctl.d/60-ping.conf etc/greetd etc/sway/config-vars.d usr/local/bin' \
+	--customize-hook='cd "$1" && chmod -R go-w etc/network/interfaces etc/sysctl.d/60-ping.conf etc/greetd etc/sway/config-vars.d usr/local/bin/sway-session' \
 	--customize-hook='rm -f "$1/etc/apt/apt.conf.d/99mmdebstrap"' \
 	--customize-hook='echo LXC_NAME > "$1/etc/hostname"' \
 	--customize-hook='printf "127.0.0.1\tlocalhost\n127.0.1.1\tLXC_NAME\n::1\tlocalhost ip6-localhost ip6-loopback\n" > "$1/etc/hosts"' \
