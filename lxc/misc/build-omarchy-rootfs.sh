@@ -38,12 +38,14 @@ tar --zstd -xf "$WORK/$KR" -C "$WORK/kr" usr/share/pacman/keyrings
 G=$WORK/gnupg
 pacman-key --gpgdir "$G" --init >/dev/null 2>&1
 pacman-key --gpgdir "$G" --add "$WORK/kr/usr/share/pacman/keyrings/archlinux.gpg" >/dev/null 2>&1
+gpg --homedir "$G" --batch --quiet --no-permission-warning --import-ownertrust "$WORK/kr/usr/share/pacman/keyrings/archlinux-trusted" 2>/dev/null
 for f in $(sed 's/:.*//' "$WORK/kr/usr/share/pacman/keyrings/archlinux-trusted"); do
 	pacman-key --gpgdir "$G" --lsign-key "$f" >/dev/null 2>&1
 done
 for f in $(cat "$WORK/kr/usr/share/pacman/keyrings/archlinux-revoked"); do
 	pacman-key --gpgdir "$G" --delete "$f" >/dev/null 2>&1 || true
 done
+pacman-key --gpgdir "$G" --updatedb >/dev/null 2>&1
 
 # Omarchy's key, from its Web Key Directory, only the pinned fingerprint
 curl -fsSL -o "$WORK/omarchy.key" "$OMARCHY_WKD"
