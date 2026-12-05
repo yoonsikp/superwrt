@@ -159,6 +159,22 @@ mount --bind -o X-mount.idmap='b:1000:2001000:1' /mnt/data /srv/share/2/data   #
 - Needs: a script run when a disk is mounted, making the binds for the
   desktops listed for it (e.g. `list share 'data'` in `/etc/config/desktop`).
 
+### A dataset owned by one desktop (`zfs zone`)
+
+OpenZFS 2.2+ can hand a dataset to a user namespace: `zfs set zoned=on
+card/x`, then `zfs zone /proc/PID/ns/user card/x` (PID: a process in the
+desktop); `zfs unzone` takes it back. Root in the desktop then mounts it and
+manages it itself (child datasets, snapshots, properties), through `/dev/zfs`
+and ZFS tools of the box's version in the desktop. Untested here.
+
+- Files are stored with host IDs (300000+), as in a shifted rootfs, not
+  plain 0 and 1000 as with idmapped binds.
+- Tied to one namespace: every start of the desktop makes a new one, so the
+  box has to zone it again each time (e.g. from `/etc/init.d/desktop`).
+- `/dev/zfs` gives the desktop ZFS's whole control interface: more to trust
+  than a bind. For sharing between desktops, idmapped binds are simpler;
+  this is for one desktop that should own its snapshots.
+
 ## To do
 
 - [x] One desktop unprivileged: idmap, rootfs from `lxc-create -t download`,

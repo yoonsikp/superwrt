@@ -1,25 +1,10 @@
 # superwrt
 
-Custom OpenWrt x86/64 build: Secure Boot, UKI, lockdown kernel, verified root with dm-verity, built-in
-Wayland compositor with security-tagged sockets and direct scanout, multitouch trackpad support, Intel/AMD GPU drivers,
-ZFS hotplug, PulseAudio (hotplug), PREEMPT, huge pages, custom boot splash, VT console disabled, sysupgrade
-
-```
-build.sh      - prepare an OpenWrt tree and build it
-diffconfig    - build selection, based on the official x86/64 release 
-kernel-config - extra kernel build flags (e.g. no VTs, lockdown mode)
-
-image.sh      - create bootable images with the ImageBuilder from build.sh
-packages.txt  - packages for image.sh (on top of the target defaults)
-
-docs/         - documents for upgrade, security, TODO
-feed/         - local package feed (backport hid-multitouch-custom, openzfs, zram-ecc)
-files-boot/   - files added to every image (inittab, verified boot, sysupgrade)
-files-desktop/ - files for the optional compositor (desktop0, desktops, PulseAudio, backlight)
-firstboot/    - sample first-boot (uci-defaults) scripts
-patches/      - kernel patches (backport disable `kmod-fb`, kernel module signing, DRM: no EBUSY for a hidden cursor plane, PARTUUID in partition events)
-lxc/          - secure compositor, desktop patches, and container builder
-```
+The perfect couch web browser and mini-lab combo based on OpenWrt and LXC.
+Built-in Wayland compositor with security-tagged sockets and direct scanout.
+Secure GPU-acceleration and audio for containers.
+Blazing fast system upgrades (<30 seconds).
+Designed ground-up for harsh environments (ZFS hotplug, verified root, lockdown kernel)
 
 ## Quick Build
 ```
@@ -32,14 +17,44 @@ git clone https://github.com/yoonsikp/superwrt/ && cd superwrt
 # Download OpenWrt and compile
 ./build.sh  ./openwrt/
 
-# Generate trusted compositor rootfs (desktop0), as a normal user (uidmap: a user
-# namespace); for a quick test build, skip the Mesa rebuild (up to an hour) with:
-# MESA_LLVM=1 lxc/desktop0/build-rootfs.sh ./desktop0-out
-lxc/desktop0/build-rootfs.sh ./desktop0-out
+# Generate trusted compositor rootfs (desktop0), smaller (but slower) build with MESA_LLVM=0
+MESA_LLVM=1 lxc/desktop0/build-rootfs.sh ./desktop0-out
 
 # Create final image with specified packages
 ./image.sh -F ./files-boot -F ./files-desktop -F ./desktop0-out -f ./firstboot/ec25.sh ./openwrt
 ```
+
+
+## Secure Compositor (desktop0)
+The `desktop` service starts Sway from a read-only Alpine rootfs, and creates a tagged Wayland and PulseAudio socket for each desktop container.
+It will autostart containers named `desktop[1-6]` (usually from `/srv/lxc`).
+The container GUIs are displayed only on their permitted `desktop[1-6]` workspaces, fullscreen by default.
+Press `Ctrl+Alt+<n>` to access the respective `[n]` workspace.  Hold `Ctrl+Alt` to see the current workspace.
+Press `Ctrl+Alt+0` to access a login shell on the SYSTEM workspace.
+
+Inside the LXC configuration, mount:
+```
+# LXC Mount, replace <n> with the desired slot (e.g. 1 to 6)
+lxc.mount.entry = /run/desktop-lxc/<*n*>/share mnt/slot none bind,create=dir 0 0
+
+# For GPU acceleration
+lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0
+```
+
+Inside the container 
+```
+# Wayland Environment (mouse, keyboard, display)
+WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0
+
+# PulseAudio Environment (defaults to output-only)
+PULSE_SERVER=unix:/mnt/slot/pulse/native
+```
+
+Insecure inputs (i.e. USB mouse, keyboard, etc.) can be disabled with `/etc/config/desktop ... desktop<n> ... all_input '0'`, then `/etc/init.d/desktop restart` (no hotplug support for inputs).
+The sway configuration can be changed at `/etc/sway/config`.
+Audio is output-only, use `full_audio '1'` for full mic/monitor access.
+See `./lxc/misc/` for more, and build scripts for the desktop containers (e.g. Debian 13 + Brave Browser, and Debian Sid + KDE).
+
 
 ## Disk Layout
 
@@ -114,38 +129,6 @@ TAG=v25.12.7 ./build.sh ...              # use a different tag or branch
    still fails, it runs again as `make -j1 V=s` (one job, full output), so the
    error is the last thing on screen. 
 
-## Secure Wayland/PulseAudio Sockets
-Runs the Sway compositor in a read-only (`/rom`) Alpine Container, with security-tagged Wayland sockets shared to individual containers.
-The windows are strictly displayed on their respective `desktop[1-6]` workspaces, which are fullscreen by default (no borders).
-Press `Ctrl+Alt+n` to access the respective `desktop[n]` workspace. Start on `desktop1` by default.
-Press `Ctrl+Alt+0` to access a login shell on the SYSTEM (trusted) workspace.
-Disable insecure inputs (USB mouse, keyboard, etc.) by editing `/etc/config/desktop --> all_input 0`. Any changes to input require
-a restart of the desktop service (`/etc/init.d/desktop restart`). There is no hotplug support for inputs.
-Modify the sway configuration at `/etc/sway/config`. Audio is one-way (output only), which prevents mic/monitor access. 
-To build the trusted compositor:
-```
-lxc/desktop0/build-rootfs.sh ~/desktop0-out # used by image.sh later
-```
-
-Inside the untrusted container, mount:
-```
-# LXC Mount, replace <n> with the desired slot (e.g. 1 to 6)
-lxc.mount.entry = /run/desktop-lxc/<n>/share mnt/slot none bind,create=dir 0 0
-
-# Wayland Environment (mouse, keyboard, display)
-WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0
-
-# PulseAudio Environment (output-only)
-PULSE_SERVER=unix:/mnt/slot/pulse/native
-
-# For GPU acceleration
-lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0
-
-# For Mic / Monitor Access (same socket, unfiltered), on the host in /etc/config/desktop:
-#   config desktop 'desktop<n>'
-#       option full_audio '1'
-# then /etc/init.d/desktop restart
-```
 ## Bootable Image
 
 ### image.sh
@@ -216,6 +199,23 @@ sudo apt install qemu-user-static binfmt-support
 Every line of code outside of `./lxc/` has been thoroughly reviewed, tested, and is to the best of my knowledge secure.
 The`./lxc/` folder is still under constant development, and does not have the same security guarantee.
 
+## Files
+```
+build.sh      - prepare an OpenWrt tree and build it
+diffconfig    - build selection, based on the official x86/64 release 
+kernel-config - extra kernel build flags (e.g. no VTs, lockdown mode)
+
+image.sh      - create bootable images with the ImageBuilder from build.sh
+packages.txt  - packages for image.sh (on top of the target defaults)
+
+docs/         - documents for upgrade, security, TODO
+feed/         - local package feed (backport hid-multitouch-custom, openzfs, zram-ecc)
+files-boot/   - files added to every image (inittab, verified boot, sysupgrade)
+files-desktop/ - files for the optional compositor (desktop0, desktops, PulseAudio, backlight)
+firstboot/    - sample first-boot (uci-defaults) scripts
+patches/      - kernel patches (backport disable `kmod-fb`, kernel module signing, DRM: no EBUSY for a hidden cursor plane, PARTUUID in partition events)
+lxc/          - secure compositor, desktop patches, and container builder
+```
 
 ## Kernel vs stock OpenWrt
 Compared with the official v25.12.6 x86/64 kernel (Linux 6.12). Set in `kernel-config`

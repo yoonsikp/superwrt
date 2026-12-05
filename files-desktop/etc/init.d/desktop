@@ -76,6 +76,13 @@ D0_ID=$(sed -n 's/^lxc.idmap = u 0 \([0-9][0-9]*\) .*/\1/p' "$SYSPATH/desktop0/c
 desktop0_up() {
 	local n f
 	[ -n "$D0_ID" ] || { logger -t desktop "desktop0: no uid line in its config"; return 1; }
+	# With newuidmap installed (lxc-unprivileged), lxc-start maps IDs through
+	# it even as root, and newuidmap only allows ranges root holds in
+	# /etc/subuid, /etc/subgid: without "root:D0_ID:65536" there, desktop0
+	# fails with 'newuidmap: uid range [0-65536) -> [100000-165536) not allowed'
+	for f in /etc/subuid /etc/subgid; do
+		grep -qx "root:$D0_ID:65536" "$f" 2>/dev/null || echo "root:$D0_ID:65536" >> "$f"
+	done
 	mkdir -p "$D0"
 	chmod 711 /run/desktop-lxc
 	chmod 700 "$D0"
