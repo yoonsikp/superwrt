@@ -53,6 +53,7 @@ mmdebstrap --mode=unshare --variant=apt --arch=amd64 \
 	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,brave-browser,cage,intel-media-va-driver,mesa-va-drivers,fonts-noto-color-emoji,tzdata \
 	--customize-hook="upload $META/brave.gpg $KEYRING" --customize-hook="sed -i 's#$META/brave.gpg#$KEYRING#' \"\$1/etc/apt/sources.list\"" \
 	--customize-hook="sync-in $FILES /" \
+	--customize-hook='cd "$1" && chown -R 0:0 etc/network/interfaces etc/environment.d etc/systemd/user etc/sysctl.d/60-ping.conf && chmod -R go-w etc/network/interfaces etc/environment.d etc/systemd/user etc/sysctl.d/60-ping.conf' \
 	--customize-hook='chroot "$1" useradd -m -u 1000 -U brave' \
 	--customize-hook='mkdir -p "$1/var/lib/systemd/linger" && touch "$1/var/lib/systemd/linger/brave"' \
 	--customize-hook='chroot "$1" systemctl --global enable brave-session.service' \
