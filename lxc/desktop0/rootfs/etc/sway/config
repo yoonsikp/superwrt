@@ -65,9 +65,9 @@ bindsym --inhibited --passthrough Mod1+Control_R [workspace=__focused__] title_o
 # turn markup off, before adding a tabbed or stacked layout.
 font pango:DejaVu Sans Bold 12
 title_align center
-client.focused #000000e6 #000000e6 #ffffffff #000000e6 #000000e6
-client.focused_inactive #000000e6 #000000e6 #ffffffff #000000e6 #000000e6
-client.unfocused #000000e6 #000000e6 #ffffffff #000000e6 #000000e6
+client.focused #0f0f0fd6 #0f0f0fd6 #ffffffff #0f0f0fd6 #0f0f0fd6
+client.focused_inactive #0f0f0fd6 #0f0f0fd6 #ffffffff #0f0f0fd6 #0f0f0fd6
+client.unfocused #0f0f0fd6 #0f0f0fd6 #ffffffff #0f0f0fd6 #0f0f0fd6
 
 # One tagged socket per slot: /run/display/N/wayland-0
 exec /usr/local/bin/slot-socket 1 2 3 4 5 6
