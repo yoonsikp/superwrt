@@ -13,19 +13,6 @@ config desktop 'desktop0'
 # config desktop 'desktop2'
 #	option autostart '0'
 #
-# Memory: each desktop (not desktop0) runs with memory.high 128M: when its
-# programs, their files in the page cache and its tmpfs use more, the
-# kernel takes memory back from it (idle pages into zram swap, with error
-# correction) before it can grow, and slows it while it's over. Keeps most
-# of a desktop's memory compressed and checked rather than in plain RAM;
-# a browser's working set is usually larger, so it may swap often. Another
-# limit, or none ('max'), for one desktop (applies after
-# /etc/init.d/desktop restart):
-# config desktop 'desktop4'
-#	option memory_high '512M'
-# Check: cat /sys/fs/cgroup/lxc.payload.desktop4/memory.high, and
-# memory.events ("high": times it went over) and memory.pressure there
-#
 # Sound through a desktop's slot (/mnt/slot/pulse/native) is filtered: no
 # recording (mic or output monitors), no stream or mic volume. To give one
 # desktop everything, recording included (applies after
