@@ -46,10 +46,10 @@ chmod -R a+rX "$FILES"
 
 # The rootfs, without recommends (Plasma's pull in much more): systemd, ifupdown with dhcpcd; Plasma, Konsole,
 # Alacritty, System Settings, the sound applet (plasma-pa: the host's PulseAudio through PULSE_SERVER), battery
-# and power (upower, powerdevil); greetd, gtkgreet with the Breeze GTK theme.
+# and power (upower, powerdevil), video decoding (VA-API: Intel, AMD); greetd, gtkgreet with the Breeze GTK theme.
 # User user (1000) with an empty password: logs in with none (PAM's nullok)
 mmdebstrap --mode=unshare --variant=apt --arch=amd64 --skip=output/dev --aptopt='APT::Install-Recommends "false"' \
-	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,plasma-desktop,plasma-workspace,kwin-wayland,konsole,alacritty,systemsettings,plasma-pa,upower,powerdevil,greetd,gtkgreet,breeze-gtk-theme \
+	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,plasma-desktop,plasma-workspace,kwin-wayland,konsole,alacritty,systemsettings,plasma-pa,upower,powerdevil,intel-media-va-driver,mesa-va-drivers,greetd,gtkgreet,breeze-gtk-theme \
 	--customize-hook='chroot "$1" useradd -m -u 1000 -U -s /bin/bash user' --customize-hook='chroot "$1" passwd -d user' \
 	--customize-hook="sync-in $FILES /" \
 	--customize-hook='cd "$1" && chown -R 0:0 etc/network/interfaces etc/sysctl.d/60-ping.conf etc/greetd/config.toml etc/greetd/environments usr/local/bin/plasma-session && chown -h 0:0 usr/local/bin/plasma && chmod go-w etc/network/interfaces etc/sysctl.d/60-ping.conf etc/greetd/config.toml etc/greetd/environments usr/local/bin/plasma-session' \
