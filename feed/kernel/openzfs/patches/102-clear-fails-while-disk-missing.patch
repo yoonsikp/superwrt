@@ -9,11 +9,13 @@ resume finished the I/O, and meanwhile the resume hotplug script saw its
 job alive and skipped. Its waking every waiter also made every program
 using the pool retry and fail once more.
 
-After vdev_clear(), a pool that is suspended and whose root vdev still
-can't be written (vdev_writeable(), false while no copy of the data is
-reachable; a mirror missing one side is still writeable) is left
-suspended and the clear fails with ENXIO. Clearing again once the disk is
-back resumes it as before.
+After vdev_clear(), a pool that is suspended and whose root vdev is still
+dead (vdev_is_dead(): the reopen recomputed its state from the top-level
+vdevs, CANT_OPEN while one of them can't be read or written; a mirror
+missing one side only makes it DEGRADED) is left suspended and the clear
+fails with ENXIO. Clearing again once the disk is back resumes it as
+before. (Not vdev_writeable(): the root vdev isn't "concrete", so that is
+always false for it, and every clear of a suspended pool failed.)
 
 --- a/module/zfs/zfs_ioctl.c
 +++ b/module/zfs/zfs_ioctl.c
@@ -23,7 +25,7 @@ back resumes it as before.
  
 +	/* Disk still gone: zio_resume() would wait forever, so fail. */
 +	boolean_t no_disks = spa_suspended(spa) &&
-+	    !vdev_writeable(spa->spa_root_vdev);
++	    vdev_is_dead(spa->spa_root_vdev);
 +
  	(void) spa_vdev_state_exit(spa, spa_suspended(spa) ?
  	    NULL : spa->spa_root_vdev, 0);
