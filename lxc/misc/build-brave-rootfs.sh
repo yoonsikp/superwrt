@@ -17,7 +17,7 @@ mount -t proc proc "$R/proc" && mount --rbind /dev "$R/dev" && mount --make-rsla
 mv "$R/etc/resolv.conf" "$W/" && cp /etc/resolv.conf "$R/etc/" && mkdir -p "$R/usr/local/share/ca-certificates"
 [ -z "${EXTRA_CA:-}" ] || cp "$EXTRA_CA" "$R/usr/local/share/ca-certificates/build.crt"
 printf '#!/bin/sh\nexit 101\n' > "$R/usr/sbin/policy-rc.d" && chmod 755 "$R/usr/sbin/policy-rc.d"
-chroot "$R" env -i PATH=/usr/sbin:/usr/bin DEBIAN_FRONTEND=noninteractive ${https_proxy:+https_proxy=$https_proxy} sh -euc '
+chroot "$R" env -i PATH=/usr/sbin:/usr/bin DEBIAN_FRONTEND=noninteractive sh -euc '
 	K=/usr/share/keyrings/brave-browser-archive-keyring.gpg U=https://brave-browser-apt-release.s3.brave.com
 	apt-get -qq update && apt-get -qq install -y --no-install-recommends ca-certificates curl >/dev/null
 	curl -fsSLo $K $U/brave-browser-archive-keyring.gpg && echo "deb [signed-by=$K] $U/ stable main" > /etc/apt/sources.list.d/brave.list
