@@ -37,7 +37,7 @@ Audio is output-only, use `full_audio '1'` for full mic/monitor access.
 
 To build the trusted compositor:
 ```
-lxc/desktop0/build-rootfs.sh ~/desktop0-out # used by image.sh later
+lxc/desktop0/build-rootfs.sh ~/desktop0-out 
 ```
 
 Inside the untrusted container, mount:
