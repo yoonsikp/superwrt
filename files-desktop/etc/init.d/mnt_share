@@ -1,0 +1,14 @@
+#!/bin/sh /etc/rc.common
+# Keep START within the first lines: rpcd (LuCI's Startup page) reads only the first 11
+START=10
+
+# /mnt is a plain folder of the root filesystem, and sharing is set on mounts, not folders:
+# the bind onto itself makes /mnt a mount of its own (same contents), which is then shared.
+# A desktop given a folder of it (rbind,rslave) then sees disks mounted inside that folder
+# later, and loses them on unplug, without a restart.
+# Boot only, before anything is mounted under /mnt (fstab: S11, ZFS: S45).
+
+boot() {
+	mount --bind /mnt /mnt
+	mount --make-rshared /mnt
+}
