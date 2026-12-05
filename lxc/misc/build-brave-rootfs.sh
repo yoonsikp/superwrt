@@ -18,17 +18,18 @@ trap 'rm -r "$META"' EXIT
 
 # Files for the rootfs (copied in as root)
 FILES=$META/files
-mkdir -p "$FILES/etc/network" "$FILES/etc/environment.d" "$FILES/etc/systemd/user" "$FILES/etc/sysctl.d"
+HOMECFG=$FILES/home/brave/.config   # brave's own: its session's environment and Brave's service
+mkdir -p "$FILES/etc/network" "$FILES/etc/sysctl.d" "$HOMECFG/environment.d" "$HOMECFG/systemd/user/default.target.wants"
 printf 'auto lo\niface lo inet loopback\n\nauto eth0\niface eth0 inet dhcp\niface eth0 inet6 auto\n' \
 	> "$FILES/etc/network/interfaces"
-# The user session's environment (Brave, and anything D-Bus starts for it): the slot's display and sound
-cat > "$FILES/etc/environment.d/50-slot.conf" <<'EOF'
+# brave's session environment (Brave, and anything D-Bus starts for it): the slot's display and sound
+cat > "$HOMECFG/environment.d/50-slot.conf" <<'EOF'
 WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0
 XDG_SESSION_TYPE=wayland
 XDG_CURRENT_DESKTOP=sway
 PULSE_SERVER=unix:/mnt/slot/pulse/native
 EOF
-cat > "$FILES/etc/systemd/user/brave-session.service" <<'EOF'
+cat > "$HOMECFG/systemd/user/brave-session.service" <<'EOF'
 [Unit]
 Description=Brave on desktop0 (slot /mnt/slot), straight on its socket
 
@@ -41,6 +42,7 @@ RestartSec=2
 [Install]
 WantedBy=default.target
 EOF
+ln -s ../brave-session.service "$HOMECFG/systemd/user/default.target.wants/brave-session.service"   # enabled
 # ping for users: systemd's own 0-2147483647 is refused in a container (wider than its ID map)
 echo 'net.ipv4.ping_group_range = 0 65535' > "$FILES/etc/sysctl.d/60-ping.conf"
 chmod -R a+rX "$FILES"
@@ -52,11 +54,10 @@ curl -fsS -o "$META/brave.gpg" $BRAVE/brave-browser-archive-keyring.gpg
 mmdebstrap --mode=unshare --variant=apt --arch=amd64 --skip=output/dev \
 	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,brave-browser,intel-media-va-driver,mesa-va-drivers,fonts-noto-color-emoji,tzdata \
 	--customize-hook="upload $META/brave.gpg $KEYRING" --customize-hook="sed -i 's#$META/brave.gpg#$KEYRING#' \"\$1/etc/apt/sources.list\"" \
-	--customize-hook="sync-in $FILES /" \
-	--customize-hook='cd "$1" && chown -R 0:0 etc/network/interfaces etc/environment.d etc/systemd/user etc/sysctl.d/60-ping.conf && chmod -R go-w etc/network/interfaces etc/environment.d etc/systemd/user etc/sysctl.d/60-ping.conf' \
 	--customize-hook='chroot "$1" useradd -m -u 1000 -U brave' \
+	--customize-hook="sync-in $FILES /" \
+	--customize-hook='cd "$1" && chown -R 0:0 etc/network/interfaces etc/sysctl.d/60-ping.conf && chown -hR 1000:1000 home/brave && chmod 700 home/brave && chmod -R go-w etc/network/interfaces etc/sysctl.d/60-ping.conf home/brave/.config' \
 	--customize-hook='mkdir -p "$1/var/lib/systemd/linger" && touch "$1/var/lib/systemd/linger/brave"' \
-	--customize-hook='chroot "$1" systemctl --global enable brave-session.service' \
 	--customize-hook='echo LXC_NAME > "$1/etc/hostname"' \
 	--customize-hook='printf "127.0.0.1\tlocalhost\n127.0.1.1\tLXC_NAME\n::1\tlocalhost ip6-localhost ip6-loopback\n" > "$1/etc/hosts"' \
 	"$RELEASE" "$NAME.rootfs.tar.xz" "deb http://deb.debian.org/debian $RELEASE main" "deb [signed-by=$META/brave.gpg] $BRAVE/ stable main"
