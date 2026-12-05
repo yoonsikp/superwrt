@@ -1,6 +1,6 @@
 #!/bin/sh -eu
 # A Brave LXC image: Debian amd64 with systemd and Debian's defaults (ifupdown with DHCP, D-Bus user session),
-# Brave in cage as user brave, nothing unique. Built rootless with mmdebstrap (uidmap, ranges in /etc/subuid,
+# Brave as user brave, straight on desktop0 (no compositor of its own), nothing unique. Built rootless with mmdebstrap (uidmap, ranges in /etc/subuid,
 # /etc/subgid; not x86_64: qemu-user-static). Writes NAME.rootfs.tar.xz and NAME.meta.tar.xz (default NAME
 # brave-trixie). On the box, the ID map given at create (it decides how the files are unpacked; lxc-create
 # fills in the name), e.g. desktop3.conf:
@@ -30,10 +30,10 @@ PULSE_SERVER=unix:/mnt/slot/pulse/native
 EOF
 cat > "$FILES/etc/systemd/user/brave-session.service" <<'EOF'
 [Unit]
-Description=Brave in cage on desktop0 (slot /mnt/slot)
+Description=Brave on desktop0 (slot /mnt/slot), straight on its socket
 
 [Service]
-ExecStart=/usr/bin/cage -- /usr/bin/brave-browser --ozone-platform=wayland
+ExecStart=/usr/bin/brave-browser --ozone-platform=wayland
 # Waits for desktop0 at boot, reconnects when desktop0 restarts
 Restart=always
 RestartSec=2
@@ -45,12 +45,12 @@ EOF
 echo 'net.ipv4.ping_group_range = 0 65535' > "$FILES/etc/sysctl.d/60-ping.conf"
 chmod -R a+rX "$FILES"
 
-# The rootfs: Brave from its repository, cage; systemd, ifupdown with dhcpcd; user brave (1000), whose
+# The rootfs: Brave from its repository; systemd, ifupdown with dhcpcd; user brave (1000), whose
 # session (lingering: no login) runs brave-session.service. Video decoding (VA-API): intel-media-va-driver
 # (Intel, Broadwell on), mesa-va-drivers (AMD); emoji; tzdata
 curl -fsS -o "$META/brave.gpg" $BRAVE/brave-browser-archive-keyring.gpg
 mmdebstrap --mode=unshare --variant=apt --arch=amd64 --skip=output/dev \
-	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,brave-browser,cage,intel-media-va-driver,mesa-va-drivers,fonts-noto-color-emoji,tzdata \
+	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,brave-browser,intel-media-va-driver,mesa-va-drivers,fonts-noto-color-emoji,tzdata \
 	--customize-hook="upload $META/brave.gpg $KEYRING" --customize-hook="sed -i 's#$META/brave.gpg#$KEYRING#' \"\$1/etc/apt/sources.list\"" \
 	--customize-hook="sync-in $FILES /" \
 	--customize-hook='cd "$1" && chown -R 0:0 etc/network/interfaces etc/environment.d etc/systemd/user etc/sysctl.d/60-ping.conf && chmod -R go-w etc/network/interfaces etc/environment.d etc/systemd/user etc/sysctl.d/60-ping.conf' \
