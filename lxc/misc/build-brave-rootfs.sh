@@ -49,7 +49,7 @@ chmod -R a+rX "$FILES"
 # session (lingering: no login) runs brave-session.service. Video decoding (VA-API): intel-media-va-driver
 # (Intel, Broadwell on), mesa-va-drivers (AMD); emoji; tzdata
 curl -fsS -o "$META/brave.gpg" $BRAVE/brave-browser-archive-keyring.gpg
-mmdebstrap --mode=unshare --variant=apt --arch=amd64 \
+mmdebstrap --mode=unshare --variant=apt --arch=amd64 --skip=output/dev \
 	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,brave-browser,cage,intel-media-va-driver,mesa-va-drivers,fonts-noto-color-emoji,tzdata \
 	--customize-hook="upload $META/brave.gpg $KEYRING" --customize-hook="sed -i 's#$META/brave.gpg#$KEYRING#' \"\$1/etc/apt/sources.list\"" \
 	--customize-hook="sync-in $FILES /" \
@@ -61,8 +61,10 @@ mmdebstrap --mode=unshare --variant=apt --arch=amd64 \
 	--customize-hook='printf "127.0.0.1\tlocalhost\n127.0.1.1\tLXC_NAME\n::1\tlocalhost ip6-localhost ip6-loopback\n" > "$1/etc/hosts"' \
 	"$RELEASE" "$NAME.rootfs.tar.xz" "deb http://deb.debian.org/debian $RELEASE main" "deb [signed-by=$META/brave.gpg] $BRAVE/ stable main"
 
-# The metadata: the files lxc-create fills in, and the container config (config-user: unprivileged)
+# The metadata: the files lxc-create fills in, what it leaves out (unprivileged: no device nodes, LXC
+# makes /dev at each start), and the container config (config-user: unprivileged)
 printf 'etc/hostname\netc/hosts\n' > "$META/templates"
+echo './dev/*' > "$META/excludes-user"
 printf 'lxc.include = LXC_TEMPLATE_CONFIG/common.conf\nlxc.arch = x86_64\n' > "$META/config"
 { cat "$META/config"; echo 'lxc.include = LXC_TEMPLATE_CONFIG/userns.conf'; } > "$META/config-user"
-tar -cJf "$NAME.meta.tar.xz" -C "$META" config config-user templates
+tar -cJf "$NAME.meta.tar.xz" -C "$META" config config-user templates excludes-user
