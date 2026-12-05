@@ -4,9 +4,10 @@
 # Like lxc/desktop0/build-rootfs.sh: as a normal user it runs in a user namespace (needs uidmap and a range in
 # /etc/subuid, /etc/subgid); not x86_64 (e.g. arm64): qemu-user-static. Owners are stored as the container
 # sees them (root 0, users 1000). Env: REL=trixie, EXTRA_CA=FILE (trusted during the build only)
-# Import on the box, desktop N unprivileged at N000000 (BusyBox tar drops file capabilities; ping needs none):
+# Import on the box, desktop N unprivileged at N000000. The archive holds IDs only, no names, so BusyBox tar
+# restores them as stored, setuid bits too (tested with OpenWrt 25.12's); it drops file capabilities (none here):
 #   mkdir -p /srv/lxc/desktopN/rootfs && chown N000000:N000000 /srv/lxc/desktopN/rootfs
-#   lxc-usernsexec -m b:0:N000000:65536 -- tar -xzpf OUT.tar.gz --numeric-owner -C /srv/lxc/desktopN/rootfs
+#   lxc-usernsexec -m b:0:N000000:65536 -- tar -xzf OUT.tar.gz -C /srv/lxc/desktopN/rootfs
 # then its config as in lxc/desktop/desktop1.lxc.template (lxc.rootfs.path = dir:/srv/lxc/desktopN/rootfs)
 set -eu
 
@@ -90,7 +91,7 @@ rm -rf "$R/var/lib/dbus/machine-id" "$R/var/lib/systemd/random-seed" "$R"/etc/ss
 	"$R"/tmp/* "$R"/var/tmp/*
 find "$R/var/log" -type f -exec truncate -s 0 {} +
 
-# 5. Packed as stored: numeric owners, file capabilities (xattrs)
+# 5. Packed as stored: IDs without names (--numeric-owner: BusyBox can't map them to the box's users), xattrs
 log "packing"
 tar -czpf "$OUT" --numeric-owner --xattrs --xattrs-include='*' -C "$R" .
 log "done: $OUT ($(du -h "$OUT" | cut -f1)), Brave $version"
