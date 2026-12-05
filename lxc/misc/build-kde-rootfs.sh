@@ -7,8 +7,8 @@
 #   lxc.idmap = u 0 4000000 65536
 #   lxc.idmap = g 0 4000000 65536
 #   lxc-create -n desktopN -f desktopN.conf -t local -- --metadata NAME.meta.tar.xz --fstree NAME.rootfs.tar.xz
-# then the network, slot mount and render node in its config, as in lxc/desktop/desktop1.lxc.template, and a
-# password for the login screen: lxc-attach -n desktopN -- passwd user
+# then the network, slot mount and render node in its config, as in lxc/desktop/desktop1.lxc.template.
+# The login screen takes user without a password (root stays locked; set one: lxc-attach -n desktopN -- passwd user)
 NAME=${1:-kde-sid}
 SLOT=/mnt/slot
 META=$(mktemp -d)
@@ -45,10 +45,10 @@ chmod -R a+rX "$FILES"
 # The rootfs, without recommends (Plasma's pull in much more): systemd, ifupdown with dhcpcd; Plasma, Konsole,
 # Alacritty, System Settings, the sound applet (plasma-pa: the host's PulseAudio through PULSE_SERVER), battery
 # and power (upower, powerdevil); greetd, gtkgreet, cage. No sound server of its own: the user's PipeWire and
-# PulseAudio units are masked. User user (1000), no password yet
+# PulseAudio units are masked. User user (1000) with an empty password: logs in with none (PAM's nullok)
 mmdebstrap --mode=unshare --variant=apt --arch=amd64 --skip=output/dev --aptopt='APT::Install-Recommends "false"' \
 	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,plasma-desktop,plasma-workspace,kwin-wayland,konsole,alacritty,systemsettings,plasma-pa,upower,powerdevil,greetd,gtkgreet,cage \
-	--customize-hook='chroot "$1" useradd -m -u 1000 -U -s /bin/bash user' \
+	--customize-hook='chroot "$1" useradd -m -u 1000 -U -s /bin/bash user' --customize-hook='chroot "$1" passwd -d user' \
 	--customize-hook="sync-in $FILES /" \
 	--customize-hook='cd "$1" && chown -R 0:0 etc/network/interfaces etc/sysctl.d/60-ping.conf etc/greetd/config.toml etc/greetd/environments usr/local/bin/plasma-session && chmod go-w etc/network/interfaces etc/sysctl.d/60-ping.conf etc/greetd/config.toml etc/greetd/environments usr/local/bin/plasma-session' \
 	--customize-hook='chroot "$1" systemctl --global mask pipewire.socket pipewire.service pipewire-pulse.socket pipewire-pulse.service wireplumber.service pulseaudio.socket pulseaudio.service' \
