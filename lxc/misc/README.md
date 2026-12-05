@@ -118,4 +118,7 @@ Read-only for one desktop is simplest without hotplug: a line in its config,
 the owners through the desktop's own map). A `ro` bind made into a shared
 folder instead arrives writable, since the read-only switch comes after the
 copy. After an unplug that desktop keeps a dead, read-only copy until it
-restarts, and sees the disk again after a restart.
+restarts, and sees the disk again after a restart. ZFS is the exception:
+its pool is suspended on unplug, not unmounted (programs reading it wait),
+and resumed on replug (`90-zfs-resume`), so the same bind works again
+without a restart, unless the pool was exported or imported anew.
