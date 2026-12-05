@@ -111,3 +111,11 @@ For a group on such a disk, map the users who write as well as the group
 `1000:2000`, mode `2775` (new files get group 2000); in the desktop,
 `groupadd -g 2000 share`, `usermod -aG share USER`, and umask 002 for those
 users so their files stay group-writable.
+
+Read-only for one desktop is simplest without hotplug: a line in its config,
+`lxc.mount.entry = /mnt/data mnt/data none bind,ro,idmap=container,optional,create=dir 0 0`
+(LXC makes it read-only before the desktop sees it; `idmap=container` maps
+the owners through the desktop's own map). A `ro` bind made into a shared
+folder instead arrives writable, since the read-only switch comes after the
+copy. After an unplug that desktop keeps a dead, read-only copy until it
+restarts, and sees the disk again after a restart.
