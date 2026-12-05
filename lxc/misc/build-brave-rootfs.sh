@@ -7,19 +7,19 @@
 RELEASE=${RELEASE:-trixie}
 NAME=${1:-brave-$RELEASE}
 BRAVE=https://brave-browser-apt-release.s3.brave.com
-KEYRING=/usr/share/keyrings/brave-browser-archive-keyring.gpg
+KEYRING=/etc/apt/trusted.gpg.d/brave-browser.gpg   # where apt looks during the build too (signed-by would mean the build host)
 META=$(mktemp -d)
 trap 'rm -r "$META"' EXIT
 
 # The rootfs: Brave from its repository, cage, tini; user brave (1000) with a private runtime folder
 curl -fsS -o "$META/brave.gpg" $BRAVE/brave-browser-archive-keyring.gpg
 mmdebstrap --mode=unshare --variant=apt --arch=amd64 --include=brave-browser,cage,tini,ca-certificates,passwd \
-	--setup-hook="mkdir -p \"\$1${KEYRING%/*}\"" --setup-hook="upload $META/brave.gpg $KEYRING" \
+	--setup-hook="upload $META/brave.gpg $KEYRING" \
 	--customize-hook='chroot "$1" useradd -m -u 1000 -U brave' \
 	--customize-hook='chroot "$1" install -d -m 700 -o brave -g brave /home/brave/.run' \
 	--customize-hook='echo LXC_NAME > "$1/etc/hostname"' \
 	--customize-hook='printf "127.0.0.1\tlocalhost\n127.0.1.1\tLXC_NAME\n::1\tlocalhost ip6-localhost ip6-loopback\n" > "$1/etc/hosts"' \
-	"$RELEASE" "$NAME.rootfs.tar.xz" "deb http://deb.debian.org/debian $RELEASE main" "deb [signed-by=$KEYRING] $BRAVE/ stable main"
+	"$RELEASE" "$NAME.rootfs.tar.xz" "deb http://deb.debian.org/debian $RELEASE main" "deb $BRAVE/ stable main"
 
 # The metadata: the files lxc-create fills in, and the container config (config-user: unprivileged)
 printf 'etc/hostname\netc/hosts\n' > "$META/templates"
