@@ -75,9 +75,9 @@ does the reverse.
 | File | Role |
 |---|---|
 | `lxc/desktop0/build-rootfs.sh` | builds desktop0's root filesystem (rebuilds sway with the patches below) |
-| `lxc/desktop/sway/sway-sandboxed-placement.patch` | sway 1.11: tagged clients can't move their windows (fullscreen on and off only where the window is: the output they name is ignored) or put popups outside their window |
-| `lxc/desktop/sway/sway-bind-passthrough.patch` | sway 1.11: `bindsym --passthrough`: the binding runs and the key still goes to the focused window (for the label's Ctrl+Alt bindings) |
-| `lxc/desktop/sway/sway-title-overlay.patch` | sway 1.11: `title_overlay <seconds>`: the window's title bar drawn over its top (fullscreen, or no title bar of its own), the window keeps its size; sway's own timer hides it. With `workspace` in the same command list, the switch and the label reach the screen in the same frame (the desktop label); the label takes no clicks, they go to the window under it. Also centres titles on the whole bar, not in what the marks leave |
+| `lxc/patches/sway/sway-sandboxed-placement.patch` | sway 1.11: tagged clients can't move their windows (fullscreen on and off only where the window is: the output they name is ignored) or put popups outside their window |
+| `lxc/patches/sway/sway-bind-passthrough.patch` | sway 1.11: `bindsym --passthrough`: the binding runs and the key still goes to the focused window (for the label's Ctrl+Alt bindings) |
+| `lxc/patches/sway/sway-title-overlay.patch` | sway 1.11: `title_overlay <seconds>`: the window's title bar drawn over its top (fullscreen, or no title bar of its own), the window keeps its size; sway's own timer hides it. With `workspace` in the same command list, the switch and the label reach the screen in the same frame (the desktop label); the label takes no clicks, they go to the window under it. Also centres titles on the whole bar, not in what the marks leave |
 | `lxc/desktop0/bugs.md` | display bugs found on i915 (broken frames with direct scan-out, refused frames with a hidden cursor): findings, causes, fixes |
 | `lxc/desktop0/rootfs/` | desktop0's own files (copied in by the build) |
 | `…/usr/local/sbin/display-init` | desktop0's PID 1 (under `tini`): `udev-seat.sh`, seatd (`SEATD_VTBOUND=0`), sway as `display`; restarts sway, each time after stopping the old session's processes (everything running as `display`), recreating its runtime folder, and restarting seatd if it died |
@@ -91,9 +91,9 @@ does the reverse.
 | `files-desktop/etc/config/desktop` | host settings: `all_input` (below) |
 | `files-desktop/usr/share/lxc-system/desktop0/config` | desktop0's LXC config, used from `/rom` (read-only, verified) |
 | `lxc/misc/desktop.conf` | the config every desktop image carries (LXC's base, devices, render node, FUSE, TUN); a desktop from an image: [README.md](README.md) |
-| `lxc/desktop/desktop-session.service` | for desktop1…6: their session (nested sway) as a systemd user service |
-| `lxc/desktop/kwin/` | KWin patch for nested scrolling (a KDE desktop) |
-| `lxc/desktop/sunshine/` | Sunshine in a desktop: libvirtualhid patch for Wayland keyboard/mouse input, build instructions |
+| `lxc/misc/desktop-session.service` | for desktop1…6: their session (nested sway) as a systemd user service |
+| `lxc/patches/kwin/` | KWin patch for nested scrolling (a KDE desktop) |
+| `lxc/patches/sunshine/` | Sunshine in a desktop: libvirtualhid patch for Wayland keyboard/mouse input, build instructions |
 | `files-desktop/etc/sway/config` | **local sway settings** (outputs, keyboard layout), edited on the host |
 | `files-desktop/etc/init.d/desktop` | starts/stops desktop0 and the desktops |
 | `files-desktop/etc/init.d/login_sock` | Ctrl+Alt+0 host side: `socat` runs `/bin/login` per connection |
@@ -185,7 +185,7 @@ Inside, start the session as a Wayland client of desktop0, e.g. nested
 sway, as a systemd user service with lingering: it starts at boot without
 a login, and systemd provides `XDG_RUNTIME_DIR` and a session bus, so
 PipeWire/PulseAudio work too. The unit is
-[`lxc/desktop/desktop-session.service`](desktop/desktop-session.service);
+[`lxc/misc/desktop-session.service`](desktop-session.service);
 copy it into the desktop (e.g. from the host to
 `/srv/lxc/desktopN/rootfs/root/`), then inside, as root (`USER` = the
 desktop's user):
@@ -335,7 +335,7 @@ loginctl enable-linger browser
 ```
 
 Then, on both, the session unit as above
-([`desktop-session.service`](desktop/desktop-session.service), copied in
+([`desktop-session.service`](desktop-session.service), copied in
 from the host, e.g. to `<lxcpath>/desktop2/rootfs/root/`), with cage
 instead of sway:
 
@@ -463,7 +463,7 @@ Notes:
 - Scrolling: KWin's nested backend passes scroll events on without their
   source, wheel steps or end, so wheel scrolling is far too fast in Brave
   and Alacritty, and Brave's two-finger swipe back doesn't work (pinch and
-  three-finger swipes do). A patch for KWin: [`desktop/kwin/`](desktop/kwin/).
+  three-finger swipes do). A patch for KWin: [`lxc/patches/kwin/`](../patches/kwin/).
   Until then, per program: `scrolling.multiplier = 1` in Alacritty's config.
 - Sunshine: KWin has neither wlroots screencopy nor the wlroots virtual
   input protocols, so `capture = wlr` and the libvirtualhid patch don't
@@ -542,7 +542,7 @@ fields in `get_tree`; 1.9 and 1.10 don't.
   matches no `assign` and would open on whatever workspace is focused
   (another desktop's, or SYSTEM): it goes to the scratchpad too
   (`sandbox_app_id="^(?!desktop[1-6]$)"`, a PCRE2 "not").
-- **sway is patched** (`lxc/desktop/sway/sway-sandboxed-placement.patch`, built
+- **sway is patched** (`lxc/patches/sway/sway-sandboxed-placement.patch`, built
   by `build-rootfs.sh`): sway's `assign`/`for_window` rules only run when a
   window appears (and on title, app id or mark changes), and stock sway lets
   any client request fullscreen *on a named output*, which moved the window
