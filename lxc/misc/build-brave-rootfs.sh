@@ -1,9 +1,10 @@
 #!/bin/sh -eu
 # A Brave-only LXC image: Debian amd64 with Brave in cage, no init system, nothing unique. Built rootless with
 # mmdebstrap (uidmap, ranges in /etc/subuid, /etc/subgid; not x86_64: qemu-user-static). Writes NAME.rootfs.tar.xz
-# and NAME.meta.tar.xz (default NAME brave-trixie). On the box (lxc-create fills in the name, maps the IDs):
-#   lxc-create -n desktopN -t local -- --metadata NAME.meta.tar.xz --fstree NAME.rootfs.tar.xz
-# then the desktop's own lines in its config (idmap, slot at mnt/slot, render node): lxc/desktop/desktop1.lxc.template
+# and NAME.meta.tar.xz (default NAME brave-trixie). On the box, the ID map given at create (it decides how the
+# files are unpacked; lxc-create fills in the name), e.g. desktop3.conf: lxc.idmap = u 0 3000000 65536, g the same:
+#   lxc-create -n desktopN -f desktopN.conf -t local -- --metadata NAME.meta.tar.xz --fstree NAME.rootfs.tar.xz
+# then the slot mount and render node in its config, as in lxc/desktop/desktop1.lxc.template
 RELEASE=${RELEASE:-trixie}
 NAME=${1:-brave-$RELEASE}
 BRAVE=https://brave-browser-apt-release.s3.brave.com
