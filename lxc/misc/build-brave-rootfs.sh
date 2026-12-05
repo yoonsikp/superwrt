@@ -1,6 +1,6 @@
 #!/bin/sh
 # A Brave LXC image: Debian amd64 with systemd and Debian's defaults (ifupdown with DHCP, D-Bus user session),
-# Brave as user brave in a nested sway on desktop0 (default config: volume keys), nothing unique. Built rootless with mmdebstrap (uidmap, ranges in /etc/subuid,
+# Brave as user brave in a nested sway on desktop0, nothing unique. Built rootless with mmdebstrap (uidmap, ranges in /etc/subuid,
 # /etc/subgid; not x86_64: qemu-user-static). Writes NAME.rootfs.tar.xz and NAME.meta.tar.xz (default NAME
 # brave-trixie). On the box: README.md (lxc-create, then the desktop's map and slot)
 set -eu   # also when run as sh SCRIPT (the #! line is ignored then)
@@ -20,7 +20,7 @@ HOMECFG=$FILES/home/brave/.config   # brave's own: its session's environment and
 mkdir -p "$FILES/etc/network" "$FILES/etc/sysctl.d" "$FILES/etc/sway/config.d" "$HOMECFG/environment.d" "$HOMECFG/systemd/user/default.target.wants"
 printf 'auto lo\niface lo inet loopback\n\nauto eth0\niface eth0 inet dhcp\niface eth0 inet6 auto\n' \
 	> "$FILES/etc/network/interfaces"
-# brave's session environment (sway, and anything D-Bus starts): the slot's display and sound
+# brave's session environment (Brave, and anything D-Bus starts for it): the slot's display and sound
 cat > "$HOMECFG/environment.d/50-slot.conf" <<'EOF'
 WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0
 XDG_SESSION_TYPE=wayland
@@ -29,13 +29,7 @@ PULSE_SERVER=unix:/mnt/slot/pulse/native
 # UTF-8 (built into glibc, no locales package): otherwise the C locale, ASCII only, e.g. for file names
 LANG=C.UTF-8
 EOF
-# Volume keys: Brave ignores them, and desktop0 gives a desktop no global shortcuts, so Brave runs in a
-# nested sway (a Wayland client of desktop0, through the slot) with sway's default config, whose
-# XF86Audio* bindings run pactl (sec_pulse passes output volume and mute). Its last line includes
-# config.d/*: Brave is started from there, after Debian's 50-systemd-user.conf. When Brave quits, sway
-# exits too, and the service starts both again
 cat > "$FILES/etc/sway/config.d/90-brave.conf" <<'EOF'
-# Brave, on this sway's own socket (sway sets WAYLAND_DISPLAY for it)
 exec sh -c '/usr/bin/brave-browser --ozone-platform=wayland; swaymsg exit'
 EOF
 cat > "$HOMECFG/systemd/user/browser-session.service" <<'EOF'
@@ -64,8 +58,7 @@ echo 'net.ipv4.ping_group_range = 0 65535' > "$FILES/etc/sysctl.d/60-ping.conf"
 # sans and serif preferences name none of the other fonts); librsvg2-common: GTK's SVG icons (file
 # dialogs), only a Recommends, which mmdebstrap skips; emoji; Chinese, Japanese, Korean (Noto CJK); tzdata.
 # libpulse0: Brave plays through PulseAudio (PULSE_SERVER) only if it finds the library, otherwise ALSA,
-# which has no card here. sway (without its Recommends: foot, wmenu, swaybg), pulseaudio-utils: pactl
-# for the volume keys
+# which has no card here
 curl -fsS -o "$META/brave.gpg" $BRAVE/brave-browser-archive-keyring.gpg
 mmdebstrap --mode=unshare --variant=apt --arch=amd64 --skip=output/dev \
 	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,brave-browser,libpulse0,sway,pulseaudio-utils,libegl1,librsvg2-common,intel-media-va-driver,mesa-va-drivers,fonts-dejavu-core,fonts-noto-color-emoji,fonts-noto-cjk,tzdata \
