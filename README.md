@@ -48,7 +48,7 @@ disk (GPT)
 ├── p1  kernel   /boot/ (64 MiB): ESP (FAT32), \EFI\BOOT\BOOTX64.EFI = UKI:
 │                kernel + command line (verity root hash), temporary upgrade files
 ├── p2  rootfs   /rom/ (192 MiB): EROFS (lz4hc), verified by dm-verity,
-|                the hash tree is appended after the EROFS 
+|                the hash tree and FEC data are appended after the EROFS
 └── p3  data     /overlay/ (128 MiB): F2FS overlay, mounted by extroot
 
 / = overlayfs:   /rom/ + /overlay/
@@ -72,12 +72,22 @@ disk (GPT)
   root=/dev/dm-0 rootwait noinitrd console=ttyS0,115200n8
   dm-mod.waitfor=PARTUUID=<p2 GUID>
   dm-mod.create="vroot,,,ro,0 <blocks * 8> verity 1 PARTUUID=<p2 GUID> PARTUUID=<p2 GUID>
-  4096 4096 <blocks> <blocks> sha256 <root hash> <salt>"
+  4096 4096 <blocks> <blocks> sha256 <root hash> <salt>
+  8 use_fec_from_device PARTUUID=<p2 GUID> fec_roots 2 fec_blocks <F> fec_start <F>"
   ```
+  (`<F>`: the block after the hash tree, where the FEC data starts)
 - **dm-verity**: the kernel sets up the verified root itself. Every read of
   `/rom` is checked against the root hash in the UKI's command line; a changed
   block gives a read error. The hash tree is in the same rootfs partition, since
   dm-verity holds its devices exclusively.
+- **FEC** (forward error correction): after the hash tree, Reed-Solomon parity over
+  the EROFS and the hash tree (`mkdisk.sh`, `SW_FEC_ROOTS`, default 2: about 0.8%
+  of the EROFS). A block that fails its hash is rebuilt from the parity and the
+  other blocks, and must then match its hash, so a worn or damaged flash block
+  doesn't stop the boot or a program, and FEC can't be used to change `/rom`.
+  Codewords interleave blocks across the partition: any 2 bad blocks per codeword
+  are corrected, which includes about 2 x (blocks / 253) bad blocks in a row
+  (about 1 MiB for a 128 MiB EROFS).
 - **IDs per build**: every `image.sh` run makes new GUIDs and a new filesystem UUID
   for the overlay. The UKI finds its rootfs by GUID; preinit, extroot and sysupgrade use
   partitions p1 & p3 from the same disk as `/dev/dm-0` (p2) for any operations.

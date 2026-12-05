@@ -95,10 +95,14 @@ CONFIG_MODULE_SIG_KEY_TYPE_RSA=y
 # CONFIG_PKCS7_TEST_KEY is not set
 # CONFIG_FIPS_SIGNATURE_SELFTEST is not set
 # dm-verity: the root hash is trusted because it is inside the signed UKI's
-# command line, so no separate root hash signature; no forward error
-# correction (FEC) data in the image.
+# command line, so no separate root hash signature.
 # CONFIG_DM_VERITY_VERIFY_ROOTHASH_SIG is not set
-# CONFIG_DM_VERITY_FEC is not set
+# Forward error correction: Reed-Solomon parity in p2 after the hash tree
+# (mkdisk.sh), so blocks of the rootfs that read back wrong are rebuilt
+# instead of failing. Corrected data still has to match its hash, so FEC
+# can't be used to change the rootfs. Selects REED_SOLOMON (and DEC8), built
+# in with dm-verity: kmod-reed-solomon is then empty (zram's FEC uses it too).
+CONFIG_DM_VERITY_FEC=y
 # CONFIG_DM_DEBUG_BLOCK_MANAGER_LOCKING is not set
 # Intel SGX enclaves: not used
 # CONFIG_X86_SGX is not set
@@ -144,7 +148,8 @@ CONFIG_TRANSPARENT_HUGEPAGE_MADVISE=y
 # /sys/block/zramX/fec_stat (roots, CRC and parity bytes stored, pages
 # corrected, bytes corrected, uncorrectable pages). Needs a kernel without
 # ZRAM_WRITEBACK and ZRAM_MULTI_COMP (both off in OpenWrt's kmod-zram).
-# zram.ko then needs reed_solomon.ko: kmod-zram depends on kmod-reed-solomon
-# (patches/0005-*).
+# zram.ko uses the Reed-Solomon library: built in with DM_VERITY_FEC (above);
+# kmod-zram also depends on kmod-reed-solomon (patches/0005-*), for a kernel
+# without it.
 CONFIG_ZRAM_FEC=y
 CONFIG_ZRAM_FEC_DEF_ROOTS=8

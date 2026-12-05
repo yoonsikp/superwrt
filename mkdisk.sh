@@ -6,6 +6,7 @@ set -euo pipefail
 PATH=$PATH:/usr/sbin:/sbin   # sgdisk, mkfs.* and veritysetup on Debian; none needs root for image files
 KERNEL= ROOTFS= IDS= OUT= KEYDIR= SPLASH= P3_MB=128 EXTRA=
 STUB=${SW_EFI_STUB:-/usr/lib/systemd/boot/efi/linuxx64.efi.stub}
+FEC_ROOTS=${SW_FEC_ROOTS:-2}   # dm-verity FEC: Reed-Solomon parity bytes per 255 (2-24)
 
 die() { echo "mkdisk: error: $*" >&2; exit 1; }
 while getopts "K:R:i:o:s:l:d:c:h" opt; do
@@ -23,18 +24,33 @@ MiB=$((1024 * 1024)) P1=$((64 * 1024 * 1024)) P3=$((P3_MB * 1024 * 1024))
 
 # p2: the erofs, padded to the partition size; verity covers the filesystem (its size from the
 # superblock at 1 KiB: blocks at +36, log2 of the block size at +12, rounded up to 4 KiB),
-# and the hash tree goes right after it, in the padding
+# and the hash tree goes right after it, in the padding, then the FEC data (forward error
+# correction): Reed-Solomon parity over the erofs and the hash tree, so blocks that read back
+# wrong (failing their hash) are rebuilt instead of giving a read error. Each codeword takes
+# one byte from each of 255 - FEC_ROOTS blocks spread over the whole partition (rounds blocks
+# apart), and blocks failing their hash are known bad (erasures): any FEC_ROOTS bad blocks in
+# a codeword are corrected, so up to FEC_ROOTS * rounds bad blocks in a row; with 2, about
+# 0.8% of the erofs. FEC covers everything before it (cryptsetup, hash tree and FEC in one
+# image), so it starts right after the hash tree: 4 KiB blocks, 128 sha256 hashes each, one
+# level per 128x, up to a single block
 case $ROOTFS in *.gz) gzip -dc "$ROOTFS" > "$W/p2.img" ;; *) cp "$ROOTFS" "$W/p2.img" ;; esac
 [[ $(od -An -t x4 -j 1024 -N 4 "$W/p2.img" | tr -d ' ') = e0f5e1e2 ]] || die "$ROOTFS: not an erofs"
 used=$(( $(od -An -t u4 -j 1060 -N 4 "$W/p2.img") << $(od -An -t u1 -j 1036 -N 1 "$W/p2.img") ))
 data=$(( (used + 4095) / 4096 * 4096 )) P2=$(stat -c %s "$W/p2.img")
-veritysetup format "$W/p2.img" "$W/p2.img" --no-superblock --data-blocks=$((data / 4096)) --hash-offset=$data > "$W/verity.txt"
+hashblocks=0 n=$((data / 4096))
+while (( n > 1 )); do n=$(( (n + 127) / 128 )); hashblocks=$((hashblocks + n)); done
+fec=$((data + hashblocks * 4096))
+veritysetup format "$W/p2.img" "$W/p2.img" --no-superblock --data-blocks=$((data / 4096)) --hash-offset=$data \
+	--fec-device="$W/p2.img" --fec-offset=$fec --fec-roots=$FEC_ROOTS > "$W/verity.txt"
 ROOTHASH=$(sed -n 's/^Root hash:[[:space:]]*//p' "$W/verity.txt") SALT=$(sed -n 's/^Salt:[[:space:]]*//p' "$W/verity.txt")
 (( P2 % MiB == 0 )) || die "$ROOTFS: not padded to whole MiB"
-(( $(stat -c %s "$W/p2.img") == P2 )) || die "the hash tree doesn't fit in p2's padding: use a bigger image.sh -r"
+(( $(stat -c %s "$W/p2.img") == P2 )) || die "the hash tree and FEC data don't fit in p2's padding: use a bigger image.sh -r"
 
 # p1: the UKI (kernel + command line: dm-init sets up the verified root from p2, found by its GUID)
+# FEC: fec_blocks (what it covers, erofs and hash tree) and fec_start (where it is) are
+# both the block after the hash tree
 table="vroot,,,ro,0 $((data / 512)) verity 1 PARTUUID=$SW_ROOTFS_GUID PARTUUID=$SW_ROOTFS_GUID 4096 4096 $((data / 4096)) $((data / 4096)) sha256 $ROOTHASH $SALT"
+table+=" 8 use_fec_from_device PARTUUID=$SW_ROOTFS_GUID fec_roots $FEC_ROOTS fec_blocks $((fec / 4096)) fec_start $((fec / 4096))"
 # panic=30: after a kernel panic, wait 30 s (time to read it on the serial console), then reboot
 CMDLINE="root=/dev/dm-0 rootwait noinitrd panic=30 console=ttyS0,115200n8 dm-mod.waitfor=PARTUUID=$SW_ROOTFS_GUID dm-mod.create=\"$table\"${EXTRA:+ $EXTRA}"
 ukify build --linux "$KERNEL" --cmdline "$CMDLINE" --stub "$STUB" ${SPLASH:+--splash "$SPLASH"} \
@@ -60,4 +76,5 @@ for n in 1 2 3; do
 	off=$((off + $(stat -c %s "$W/p$n.img")))
 done
 gzip -c "$W/disk.img" > "$OUT"
-echo "==> $OUT: p2 $((P2 / MiB)) MiB (erofs $((data / 1024)) KiB), root hash $ROOTHASH"
+fecsize=$(( (fec / 4096 + 254 - FEC_ROOTS) / (255 - FEC_ROOTS) * FEC_ROOTS * 4 ))   # KiB: rounds * roots blocks
+echo "==> $OUT: p2 $((P2 / MiB)) MiB (erofs $((data / 1024)) KiB, hash tree $((hashblocks * 4)) KiB, FEC $fecsize KiB), root hash $ROOTHASH"
