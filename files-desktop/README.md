@@ -4,7 +4,7 @@ Added to images with the compositor (`image.sh -F files-desktop -F <desktop0-out
 desktop slots, sound, the backlight (lxc/misc/compositor.md, lxc/audio.md).
 
 ```
-etc/config/desktop                      settings: desktop0's input, per-desktop autostart
+etc/config/desktop                      settings: desktop0's input, per-desktop autostart and memory.high
 etc/init.d/desktop                      starts desktop0 and the desktops, makes their slots /run/desktop/N
 etc/init.d/login_sock                   the root login socket for desktop0 (/run/desktop/login)
 etc/profile.d/resize.sh                 that login's terminal size: BusyBox resize when the size is 0x0

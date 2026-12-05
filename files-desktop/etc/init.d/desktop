@@ -20,6 +20,9 @@ STOP=10                               # stop early on shutdown
 # a 'disable' lasts until the next sysupgrade.
 
 SLOTS="1 2 3 4 5 6"
+# memory.high of a desktop (desktop1..6, not desktop0) unless its
+# memory_high option in /etc/config/desktop says otherwise (see there)
+MEMORY_HIGH=128M
 LXCPATH=$(sed -n 's/^[[:space:]]*lxc\.lxcpath[[:space:]]*=[[:space:]]*//p' \
 	/etc/lxc/lxc.conf 2>/dev/null)
 LXCPATH=${LXCPATH:-/srv/lxc}
@@ -178,7 +181,11 @@ start() {
 		# /etc/config/desktop): it can still be started by hand
 		entry_point_up "$n"
 		[ "$(uci -q get "desktop.$c.autostart")" = 0 ] && continue
-		lxc-start -n "$c" || logger -t desktop "$c failed to start"
+		# memory.high: over it, the kernel reclaims the desktop's memory
+		# (into zram swap) before it can grow; overrides one in its config
+		mem=$(uci -q get "desktop.$c.memory_high")
+		lxc-start -n "$c" -s "lxc.cgroup2.memory.high=${mem:-$MEMORY_HIGH}" ||
+			logger -t desktop "$c failed to start"
 	done
 }
 
