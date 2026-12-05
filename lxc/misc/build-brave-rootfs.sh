@@ -49,11 +49,13 @@ chmod -R a+rX "$FILES"
 
 # The rootfs: Brave from its repository; systemd, ifupdown with dhcpcd; user brave (1000), whose
 # session (lingering: no login) runs browser-session.service. Video decoding (VA-API): intel-media-va-driver
-# (Intel, Broadwell on), mesa-va-drivers (AMD); emoji; tzdata. libpulse0: Brave plays through PulseAudio
+# (Intel, Broadwell on), mesa-va-drivers (AMD). libegl1 (with libegl-mesa0): Brave's ANGLE draws through
+# the system's libEGL.so.1; brave-browser only depends on libgbm1, so without it the GPU process finds no
+# GL and falls back to software (brave://gpu: "Software only, hardware acceleration unavailable"); emoji; tzdata. libpulse0: Brave plays through PulseAudio
 # (PULSE_SERVER) only if it finds the library, otherwise ALSA, which has no card here
 curl -fsS -o "$META/brave.gpg" $BRAVE/brave-browser-archive-keyring.gpg
 mmdebstrap --mode=unshare --variant=apt --arch=amd64 --skip=output/dev \
-	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,brave-browser,libpulse0,intel-media-va-driver,mesa-va-drivers,fonts-noto-color-emoji,tzdata \
+	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,brave-browser,libpulse0,libegl1,intel-media-va-driver,mesa-va-drivers,fonts-noto-color-emoji,tzdata \
 	--customize-hook="upload $META/brave.gpg $KEYRING" --customize-hook="sed -i 's#$META/brave.gpg#$KEYRING#' \"\$1/etc/apt/sources.list\"" \
 	--customize-hook='chroot "$1" useradd -m -u 1000 -U brave' \
 	--customize-hook="sync-in $FILES /" \
