@@ -81,7 +81,24 @@ N * 1000000).
   btrfs, xfs, OpenZFS 2.2+. Tested with ZFS 2.4.5 (desktop3, Brave).
 - Moving data from an older desktop whose files are shifted (e.g. owned by
   3001000): `rsync -a --chown=1000:1000 OLD/rootfs/home/USER/ /srv/lxc/desktopN/rootfs/home/USER/`.
-- Disks for desktops: folders under `/mnt` (shared at boot by
-  `/etc/init.d/mount_propagate`), bound in with
-  `lxc.mount.entry = /mnt/X mnt/X none rbind,rslave,create=dir 0 0`; mount
-  disks inside such a folder, not on it. Idmapped shares: `ideas.md`.
+
+## Disks for desktops
+
+`/etc/init.d/mount_propagate` makes `/mnt` a shared mount at boot, so a
+desktop given a folder of it sees disks mounted inside that folder later,
+and loses them on unplug, without a restart:
+`lxc.mount.entry = /mnt/X mnt/X none rbind,rslave,create=dir 0 0` in its
+config. Mount disks inside such a folder (`/mnt/X/disk`), never on it, or a
+replug won't reach the desktop; a folder listed by several desktops is
+shared between them. A disk without owners (FAT, exFAT, NTFS) is the same
+for every desktop: mount it with `fmask=0000,dmask=0000,nosuid,nodev`, and
+it shows as `nobody` inside, readable and writable by all. A disk with
+owners (ext4, btrfs, ZFS 2.2+) gets an idmapped bind per desktop, made on
+the box with util-linux mount, so its user 1000 owns the files as on the
+disk; for desktop3 (root 3000000):
+`/usr/bin/mount --bind -o X-mount.idmap='b:1000:3001000:1' /mnt/data /mnt/X/data`.
+Only the mapped IDs work there: folders written to must be owned by 1000 on
+the disk (`chown 1000:1000` the top once), and root inside can't create
+files (`EOVERFLOW`). Mount the disk itself `nosuid,nodev`, and unmount the
+binds before the disk when it goes. Tested on the box with tmpfs and ZFS
+2.4.5; groups and more users: `ideas.md`.
