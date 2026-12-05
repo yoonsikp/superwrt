@@ -63,7 +63,7 @@ bindsym --inhibited --passthrough Mod1+Control_R [workspace=__focused__] title_o
 # desktop could fill with markup through its app id. desktop0 never uses
 # those layouts (desktops can't run sway commands); keep it that way, or
 # turn markup off, before adding a tabbed or stacked layout.
-font pango:DejaVu Sans Bold 14
+font pango:DejaVu Sans Bold 12
 title_align center
 client.focused #000000e6 #000000e6 #ffffffff #000000e6 #000000e6
 client.focused_inactive #000000e6 #000000e6 #ffffffff #000000e6 #000000e6
