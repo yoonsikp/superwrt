@@ -1,6 +1,6 @@
 # superwrt
 
-Built-in Wayland compositor with security-tagged sockets and direct scanout.
+Built-in Wayland compositor with security-tagged sockets for untrusted containers.
 Secure GPU-acceleration and audio for containers.
 Blazing fast system upgrades (<30 seconds).
 Battle-tested in harsh environments (ZFS hotplug, verified root, lockdown kernel)
