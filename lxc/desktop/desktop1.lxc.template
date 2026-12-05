@@ -30,3 +30,6 @@ lxc.cgroup2.devices.allow = c 136:* rwm
 lxc.cgroup2.devices.allow = c 226:128 rwm
 lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0
 
+# FUSE (kmod-fuse; /dev/fuse made 666 on the box): kio-fuse, the document portal (file dialogs, Flatpak)
+lxc.cgroup2.devices.allow = c 10:229 rwm
+lxc.mount.entry = /dev/fuse dev/fuse none bind,optional,create=file 0 0
