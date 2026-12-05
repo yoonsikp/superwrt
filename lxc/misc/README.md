@@ -7,7 +7,7 @@ range at start. How desktop0 and the slots work: `compositor.md`.
 
 | Script | Image |
 |---|---|
-| `build-brave-rootfs.sh` | Debian 13, Brave in a nested sway, as user `brave` |
+| `build-brave-rootfs.sh` | Debian 13, Brave on desktop0, as user `brave` |
 | `build-kde-rootfs.sh` | Debian sid, KDE Plasma at boot, as user `user` |
 | `build-sway-rootfs.sh` | Debian 13, sway and Alacritty, behind a login screen (gtkgreet) |
 

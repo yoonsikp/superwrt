@@ -1,6 +1,6 @@
 #!/bin/sh
 # A Brave LXC image: Debian amd64 with systemd and Debian's defaults (ifupdown with DHCP, D-Bus user session),
-# Brave as user brave in a nested sway on desktop0, nothing unique. Built rootless with mmdebstrap (uidmap, ranges in /etc/subuid,
+# Brave as user brave, nothing unique. Built rootless with mmdebstrap (uidmap, ranges in /etc/subuid,
 # /etc/subgid; not x86_64: qemu-user-static). Writes NAME.rootfs.tar.xz and NAME.meta.tar.xz (default NAME
 # brave-trixie). On the box: README.md (lxc-create, then the desktop's map and slot)
 set -eu   # also when run as sh SCRIPT (the #! line is ignored then)
@@ -34,7 +34,7 @@ exec sh -c '/usr/bin/brave-browser --ozone-platform=wayland; swaymsg exit'
 EOF
 cat > "$HOMECFG/systemd/user/browser-session.service" <<'EOF'
 [Unit]
-Description=Brave in a nested sway on desktop0 (slot /mnt/slot)
+Description=Brave on desktop0 (slot /mnt/slot)
 
 [Service]
 ExecStart=/usr/bin/sway
