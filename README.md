@@ -24,6 +24,40 @@ MESA_LLVM=1 lxc/desktop0/build-rootfs.sh ./desktop0-out
 ./image.sh -F ./files-boot -F ./files-desktop -F ./desktop0-out -f ./firstboot/ec25.sh ./openwrt
 ```
 
+
+## Secure Wayland/PulseAudio Sockets
+Runs the Sway compositor in a read-only (`/rom`) Alpine Container, with security-tagged Wayland sockets shared to individual containers.
+The windows are strictly displayed on their respective `desktop[1-6]` workspaces, which are fullscreen by default (no borders).
+Press `Ctrl+Alt+n` to access the respective `desktop[n]` workspace. Start on `desktop1` by default.
+Press `Ctrl+Alt+0` to access a login shell on the SYSTEM (trusted) workspace.
+Disable insecure inputs (USB mouse, keyboard, etc.) by editing `/etc/config/desktop --> all_input 0`. Any changes to input require
+a restart of the desktop service (`/etc/init.d/desktop restart`). There is no hotplug support for inputs.
+Modify the sway configuration at `/etc/sway/config`. Audio is one-way (output only), which prevents mic/monitor access. 
+To build the trusted compositor:
+```
+lxc/desktop0/build-rootfs.sh ~/desktop0-out # used by image.sh later
+```
+
+Inside the untrusted container, mount:
+```
+# LXC Mount, replace <n> with the desired slot (e.g. 1 to 6)
+lxc.mount.entry = /run/desktop-lxc/<n>/share mnt/slot none bind,create=dir 0 0
+
+# Wayland Environment (mouse, keyboard, display)
+WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0
+
+# PulseAudio Environment (output-only)
+PULSE_SERVER=unix:/mnt/slot/pulse/native
+
+# For GPU acceleration
+lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0
+
+# For Mic / Monitor Access (same socket, unfiltered), on the host in /etc/config/desktop:
+#   config desktop 'desktop<n>'
+#       option full_audio '1'
+# then /etc/init.d/desktop restart
+```
+
 ## Disk Layout
 
 ```
@@ -87,38 +121,6 @@ TAG=v25.12.7 ./build.sh ...              # use a different tag or branch
    still fails, it runs again as `make -j1 V=s` (one job, full output), so the
    error is the last thing on screen. 
 
-## Secure Wayland/PulseAudio Sockets
-Runs the Sway compositor in a read-only (`/rom`) Alpine Container, with security-tagged Wayland sockets shared to individual containers.
-The windows are strictly displayed on their respective `desktop[1-6]` workspaces, which are fullscreen by default (no borders).
-Press `Ctrl+Alt+n` to access the respective `desktop[n]` workspace. Start on `desktop1` by default.
-Press `Ctrl+Alt+0` to access a login shell on the SYSTEM (trusted) workspace.
-Disable insecure inputs (USB mouse, keyboard, etc.) by editing `/etc/config/desktop --> all_input 0`. Any changes to input require
-a restart of the desktop service (`/etc/init.d/desktop restart`). There is no hotplug support for inputs.
-Modify the sway configuration at `/etc/sway/config`. Audio is one-way (output only), which prevents mic/monitor access. 
-To build the trusted compositor:
-```
-lxc/desktop0/build-rootfs.sh ~/desktop0-out # used by image.sh later
-```
-
-Inside the untrusted container, mount:
-```
-# LXC Mount, replace <n> with the desired slot (e.g. 1 to 6)
-lxc.mount.entry = /run/desktop-lxc/<n>/share mnt/slot none bind,create=dir 0 0
-
-# Wayland Environment (mouse, keyboard, display)
-WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0
-
-# PulseAudio Environment (output-only)
-PULSE_SERVER=unix:/mnt/slot/pulse/native
-
-# For GPU acceleration
-lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0
-
-# For Mic / Monitor Access (same socket, unfiltered), on the host in /etc/config/desktop:
-#   config desktop 'desktop<n>'
-#       option full_audio '1'
-# then /etc/init.d/desktop restart
-```
 ## Bootable Image
 
 ### image.sh
