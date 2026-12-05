@@ -1,6 +1,6 @@
 #!/bin/sh
 # A Brave LXC image: Debian amd64 with systemd and Debian's defaults (ifupdown with DHCP, D-Bus user session),
-# Brave as user brave, straight on desktop0 (no compositor of its own), nothing unique. Built rootless with mmdebstrap (uidmap, ranges in /etc/subuid,
+# Brave as user brave in a small nested sway on desktop0 (only for the volume keys), nothing unique. Built rootless with mmdebstrap (uidmap, ranges in /etc/subuid,
 # /etc/subgid; not x86_64: qemu-user-static). Writes NAME.rootfs.tar.xz and NAME.meta.tar.xz (default NAME
 # brave-trixie). On the box: README.md (lxc-create, then the desktop's map and slot)
 set -eu   # also when run as sh SCRIPT (the #! line is ignored then)
@@ -17,10 +17,10 @@ trap 'rm -r "$META"' EXIT
 # Files for the rootfs (copied in owned by root; folders already in the image keep their owner and mode)
 FILES=$META/files
 HOMECFG=$FILES/home/brave/.config   # brave's own: its session's environment and Brave's service
-mkdir -p "$FILES/etc/network" "$FILES/etc/sysctl.d" "$HOMECFG/environment.d" "$HOMECFG/systemd/user/default.target.wants"
+mkdir -p "$FILES/etc/network" "$FILES/etc/sysctl.d" "$FILES/etc/sway" "$FILES/usr/local/bin" "$HOMECFG/environment.d" "$HOMECFG/systemd/user/default.target.wants"
 printf 'auto lo\niface lo inet loopback\n\nauto eth0\niface eth0 inet dhcp\niface eth0 inet6 auto\n' \
 	> "$FILES/etc/network/interfaces"
-# brave's session environment (Brave, and anything D-Bus starts for it): the slot's display and sound
+# brave's session environment (sway, and anything D-Bus starts): the slot's display and sound
 cat > "$HOMECFG/environment.d/50-slot.conf" <<'EOF'
 WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0
 XDG_SESSION_TYPE=wayland
@@ -29,12 +29,49 @@ PULSE_SERVER=unix:/mnt/slot/pulse/native
 # UTF-8 (built into glibc, no locales package): otherwise the C locale, ASCII only, e.g. for file names
 LANG=C.UTF-8
 EOF
+# Volume keys: Brave ignores them, and desktop0 gives a desktop no global shortcuts, so a nested sway
+# (a Wayland client of desktop0, through the slot) gets the keys first and runs this. Changes the one
+# shared output volume (sec_pulse passes output volume and mute), at most 100 %, unmuting on a step
+cat > "$FILES/usr/local/bin/volume" <<'EOF'
+#!/bin/sh
+# volume up|down|mute: the default output's volume in steps of 5 %, 0-100 %
+S=@DEFAULT_SINK@
+case ${1:-} in
+up|down)
+	v=$(pactl get-sink-volume $S | grep -o '[0-9]*%' | head -n 1 | tr -d %)
+	[ "$1" = up ] && v=$((${v:-0} + 5)) || v=$((${v:-0} - 5))
+	[ $v -gt 100 ] && v=100; [ $v -lt 0 ] && v=0
+	pactl set-sink-mute $S 0 && pactl set-sink-volume $S $v% ;;
+mute) pactl set-sink-mute $S toggle ;;
+*) echo "usage: volume up|down|mute" >&2; exit 2 ;;
+esac
+EOF
+chmod 755 "$FILES/usr/local/bin/volume"
+# The nested sway: one fullscreen window (Brave), no bar, no other keys; Brave is started last. When
+# Brave quits, sway exits too, and the service starts both again
+cat > "$FILES/etc/sway/brave.conf" <<'EOF'
+# Brave's sway (browser-session.service): nested on desktop0, only for the volume keys
+xwayland disable
+default_border none
+focus_follows_mouse no
+
+# Volume keys (held: repeated)
+bindsym XF86AudioRaiseVolume exec /usr/local/bin/volume up
+bindsym XF86AudioLowerVolume exec /usr/local/bin/volume down
+bindsym XF86AudioMute        exec /usr/local/bin/volume mute
+
+# Debian's: passes this sway's WAYLAND_DISPLAY (and SWAYSOCK, ...) on to user services (portals)
+include /etc/sway/config.d/*
+
+# Last: Brave, on this sway's own socket (sway sets WAYLAND_DISPLAY for it)
+exec sh -c '/usr/bin/brave-browser --ozone-platform=wayland; swaymsg exit'
+EOF
 cat > "$HOMECFG/systemd/user/browser-session.service" <<'EOF'
 [Unit]
-Description=Brave on desktop0 (slot /mnt/slot), straight on its socket
+Description=Brave in a nested sway on desktop0 (slot /mnt/slot)
 
 [Service]
-ExecStart=/usr/bin/brave-browser --ozone-platform=wayland
+ExecStart=/usr/bin/sway -c /etc/sway/brave.conf
 # Waits for desktop0 at boot, reconnects when desktop0 restarts
 Restart=always
 RestartSec=2
@@ -55,10 +92,11 @@ echo 'net.ipv4.ping_group_range = 0 65535' > "$FILES/etc/sysctl.d/60-ping.conf"
 # sans and serif preferences name none of the other fonts); librsvg2-common: GTK's SVG icons (file
 # dialogs), only a Recommends, which mmdebstrap skips; emoji; Chinese, Japanese, Korean (Noto CJK); tzdata.
 # libpulse0: Brave plays through PulseAudio (PULSE_SERVER) only if it finds the library, otherwise ALSA,
-# which has no card here
+# which has no card here. sway (without its Recommends: foot, wmenu, swaybg), pulseaudio-utils: pactl
+# for the volume keys
 curl -fsS -o "$META/brave.gpg" $BRAVE/brave-browser-archive-keyring.gpg
 mmdebstrap --mode=unshare --variant=apt --arch=amd64 --skip=output/dev \
-	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,brave-browser,libpulse0,libegl1,librsvg2-common,intel-media-va-driver,mesa-va-drivers,fonts-dejavu-core,fonts-noto-color-emoji,fonts-noto-cjk,tzdata \
+	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,brave-browser,libpulse0,sway,pulseaudio-utils,libegl1,librsvg2-common,intel-media-va-driver,mesa-va-drivers,fonts-dejavu-core,fonts-noto-color-emoji,fonts-noto-cjk,tzdata \
 	--customize-hook="upload $META/brave.gpg $KEYRING" --customize-hook="sed -i 's#$META/brave.gpg#$KEYRING#' \"\$1/etc/apt/sources.list\"" \
 	--customize-hook='chroot "$1" useradd -m -u 1000 -U -s /bin/bash brave' \
 	--customize-hook="tar -C $FILES --owner=0 --group=0 -c . | tar -C \"\$1\" -x --no-overwrite-dir" \
