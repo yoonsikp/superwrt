@@ -26,13 +26,14 @@ MESA_LLVM=1 lxc/desktop0/build-rootfs.sh ./desktop0-out
 
 
 ## Secure Wayland/PulseAudio Sockets
-Runs Sway in a read-only (`/rom`) Alpine Container, with a security-tagged Wayland socket shared to each container.
-The windows are displayed only on their permitted `desktop[1-6]` workspaces, fullscreen by default (no borders).
-Press `Ctrl+Alt+<n>` to access the respective `desktop[n]` workspace. 
-Press `Ctrl+Alt+0` to access a login shell on the SYSTEM (trusted) workspace. Starts on `desktop1` by default.
-Disable insecure inputs (USB mouse, keyboard, etc.) by editing `/etc/config/desktop --> all_input 0`. Any changes to input require
-a restart of the desktop service (`/etc/init.d/desktop restart`). There is no hotplug support for inputs.
-Modify the sway configuration at `/etc/sway/config`. Audio is one-way (output only), which prevents mic/monitor access. 
+Runs Sway in a read-only (`/rom`) Alpine Container, with a tagged Wayland socket for each container.
+The container GUIs are displayed only on their permitted `desktop[1-6]` workspaces, fullscreen by default.
+Press `Ctrl+Alt+<n>` to access the respective `desktop[n]` workspace.  Hold `Ctrl+Alt` to see the current workspace.
+Press `Ctrl+Alt+0` to access a login shell on the SYSTEM (trusted) workspace.
+Insecure inputs (USB mouse, keyboard, etc.) can be disabled with `/etc/config/desktop ... all_input '0'`, then `/etc/init.d/desktop restart`.
+There is no hotplug support for inputs at this time, the desktop service must be restarted.
+The sway configuration can be changed at `/etc/sway/config`. Audio output only, (no mic/monitor access), unless `full_audio '1'` is specified.
+
 To build the trusted compositor:
 ```
 lxc/desktop0/build-rootfs.sh ~/desktop0-out # used by image.sh later
