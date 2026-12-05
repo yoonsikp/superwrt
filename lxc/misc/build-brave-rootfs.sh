@@ -1,29 +1,40 @@
 #!/bin/sh -eu
-# Debian amd64 container rootfs with Brave, nothing unique (machine-id, apt lists) -> OUTPUT.tar.gz, numeric IDs.
-# Run as a normal user (uidmap, /etc/subuid and /etc/subgid ranges); not x86_64: qemu-user-static. Env: RELEASE
-# Import as desktop N (rootfs dir owned N000000; OpenWrt's BusyBox tar keeps the IDs and setuid bits):
-#   lxc-usernsexec -m b:0:N000000:65536 -- tar -xzf OUTPUT.tar.gz -C /srv/lxc/desktopN/rootfs
-#   sed -i s/LXC_NAME/desktopN/ /srv/lxc/desktopN/rootfs/etc/hostname /srv/lxc/desktopN/rootfs/etc/hosts  (as lxc-create)
+# A Brave-only LXC image: Debian amd64 with Brave in cage, no init system, nothing unique. Built rootless with
+# mmdebstrap (uidmap, ranges in /etc/subuid, /etc/subgid; not x86_64: qemu-user-static). Writes NAME.rootfs.tar.xz
+# and NAME.meta.tar.xz (default NAME brave-trixie). On the box (lxc-create fills in the name, maps the IDs):
+#   lxc-create -n desktopN -t local -- --metadata NAME.meta.tar.xz --fstree NAME.rootfs.tar.xz
+# then the desktop's own lines in its config (idmap, slot at mnt/slot, render node): lxc/desktop/desktop1.lxc.template
 RELEASE=${RELEASE:-trixie}
-SERVER=https://images.linuxcontainers.org
-OUTPUT=$(realpath "${1:-brave-debian-$RELEASE-amd64.tar.gz}")
-[ -n "${IN_USERNS:-}" ] || IN_USERNS=1 exec unshare --map-root-user --map-auto -m -- "$0" "$OUTPUT"
-WORK=$(mktemp -d) ROOTFS=$WORK/rootfs   # the namespace's mounts are private: none reach the host
-trap 'umount -l "$ROOTFS/dev" "$ROOTFS/proc" 2>/dev/null || :; grep -q " $WORK/" /proc/self/mounts || rm -rf --one-file-system "$WORK"' EXIT
-trap 'exit 1' INT TERM   # dash runs the EXIT trap only on a normal exit
+NAME=${1:-brave-$RELEASE}
+BRAVE=https://brave-browser-apt-release.s3.brave.com
+KEYRING=/usr/share/keyrings/brave-browser-archive-keyring.gpg
+META=$(mktemp -d)
+trap 'rm -r "$META"' EXIT
 
-IMAGE_PATH=$(curl -fsS $SERVER/meta/1.0/index-system | grep "^debian;$RELEASE;amd64;default;" | tail -n1 | cut -d';' -f6)
-curl -fsS -o "$WORK/image.tar.xz" "$SERVER${IMAGE_PATH}rootfs.tar.xz"
-curl -fsS "$SERVER${IMAGE_PATH}SHA256SUMS" | sed -n "s|  rootfs.tar.xz$|  $WORK/image.tar.xz|p" | sha256sum -c --quiet
-mkdir "$ROOTFS"
-tar -xJpf "$WORK/image.tar.xz" --numeric-owner -C "$ROOTFS"
+# The rootfs: Brave from its repository, cage, tini; user brave (1000) with a private runtime folder
+curl -fsS -o "$META/brave.gpg" $BRAVE/brave-browser-archive-keyring.gpg
+mmdebstrap --mode=unshare --variant=apt --arch=amd64 --include=brave-browser,cage,tini,ca-certificates,passwd \
+	--setup-hook="mkdir -p \"\$1${KEYRING%/*}\"" --setup-hook="upload $META/brave.gpg $KEYRING" \
+	--customize-hook='chroot "$1" useradd -m -u 1000 -U brave' \
+	--customize-hook='chroot "$1" install -d -m 700 -o brave -g brave /home/brave/.run' \
+	--customize-hook='echo LXC_NAME > "$1/etc/hostname"' \
+	--customize-hook='printf "127.0.0.1\tlocalhost\n127.0.1.1\tLXC_NAME\n::1\tlocalhost ip6-localhost ip6-loopback\n" > "$1/etc/hosts"' \
+	"$RELEASE" "$NAME.rootfs.tar.xz" "deb http://deb.debian.org/debian $RELEASE main" "deb [signed-by=$KEYRING] $BRAVE/ stable main"
 
-install -D /etc/resolv.conf "$ROOTFS/run/systemd/resolve/stub-resolv.conf"   # where the image's resolv.conf points
-mount --rbind /proc "$ROOTFS/proc"
-mount --rbind /dev "$ROOTFS/dev"
-curl -fsS -o "$ROOTFS/tmp/brave-install.sh" https://dl.brave.com/install.sh
-chroot "$ROOTFS" env -i PATH=/usr/sbin:/usr/bin sh -eu /tmp/brave-install.sh
-# ping for users: systemd's 0-2147483647 is refused in a container (wider than its ID map)
-echo 'net.ipv4.ping_group_range = 0 65535' | install -Dm 644 /dev/stdin "$ROOTFS/etc/sysctl.d/60-ping.conf"
-tar -czf "$OUTPUT" --one-file-system --numeric-owner --anchored --exclude=./var/lib/dbus/machine-id \
-	--exclude='./var/lib/apt/lists/*' --exclude='./var/cache/apt/*' --exclude='./tmp/*' --exclude='./run/*' -C "$ROOTFS" .
+# The metadata: the files lxc-create fills in, and the container config (config-user: unprivileged)
+printf 'etc/hostname\netc/hosts\n' > "$META/templates"
+cat > "$META/config" <<'EOF'
+lxc.include = LXC_TEMPLATE_CONFIG/common.conf
+lxc.arch = x86_64
+lxc.init.cmd = /usr/bin/tini -- /usr/bin/setpriv --reuid=brave --regid=brave --init-groups cage -- brave-browser --ozone-platform=wayland
+lxc.environment = HOME=/home/brave
+lxc.environment = XDG_RUNTIME_DIR=/home/brave/.run
+lxc.environment = XDG_SESSION_TYPE=wayland
+lxc.environment = WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0
+lxc.environment = PULSE_SERVER=unix:/mnt/slot/pulse/native
+lxc.mount.entry = tmpfs dev/shm tmpfs rw,nosuid,nodev,mode=1777,create=dir 0 0
+# no systemd to apply sysctl.d; systemd's 0-2147483647 would be refused anyway (wider than the ID map)
+lxc.sysctl.net.ipv4.ping_group_range = 0 65535
+EOF
+{ cat "$META/config"; echo 'lxc.include = LXC_TEMPLATE_CONFIG/userns.conf'; } > "$META/config-user"
+tar -cJf "$NAME.meta.tar.xz" -C "$META" config config-user templates
