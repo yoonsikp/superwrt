@@ -22,6 +22,7 @@
  * A stale socket left at SOCKET_PATH (e.g. after a crash) is replaced.
  * Prints "ready" on stdout once SOCKET_PATH accepts connections.
  */
+#define _GNU_SOURCE   // pipe2(): glibc declares it only with this (musl always)
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
