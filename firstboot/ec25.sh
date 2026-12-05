@@ -87,6 +87,12 @@ uci set network.@device[-1].mtu='1420'
 # Use multiple CPUs for receiving packets
 uci set network.globals.packet_steering='1'
 
+# Keep br-lan when its own ports are gone (e.g. Wi-Fi restarted): netifd would delete and recreate it, and
+# the containers' veths (added by LXC, unknown to netifd) would be left outside the new bridge
+for s in $(uci show network | sed -n "s/^network\.\([^.]*\)\.name='br-lan'$/\1/p"); do
+    uci set network."${s}".bridge_empty='1'
+done
+
 # Commit Networking Settings
 uci commit network
 
