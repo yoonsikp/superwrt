@@ -1,7 +1,7 @@
 # superwrt
 
 The perfect couch web browser and mini-lab combo. Full GPU-acceleration for containers.
-Blazing fast system upgrades (~30 seconds). The comfort of OpenWrt management.
+Blazing fast system upgrades (~30 seconds). The ease-of-use and security of OpenWrt.
 
 Custom x86/64 build: Secure Boot, lockdown kernel, verified root with dm-verity, built-in
 Wayland compositor with security-tagged sockets and direct scanout, Intel/AMD GPU drivers for VAAPI,
