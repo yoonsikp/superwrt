@@ -26,8 +26,10 @@ printf '#!/bin/sh\nexit 101\n' | install -m 755 /dev/stdin "$ROOTFS/usr/sbin/pol
 curl -fsS -o "$ROOTFS/tmp/brave-install.sh" https://dl.brave.com/install.sh
 chroot "$ROOTFS" env -i PATH=/usr/sbin:/usr/bin sh -eu /tmp/brave-install.sh
 mv "$WORK/resolv.conf" "$ROOTFS/etc/"
-rm -rf "$ROOTFS/usr/sbin/policy-rc.d" "$ROOTFS/var/lib/dbus/machine-id" "$ROOTFS"/var/lib/apt/lists/* "$ROOTFS"/var/cache/apt/*.bin \
-       "$ROOTFS"/var/cache/apt/archives/*.deb "$ROOTFS"/var/cache/debconf/*-old "$ROOTFS"/tmp/* "$ROOTFS"/var/tmp/*
 # Enable Ping in Container
 echo 'net.ipv4.ping_group_range = 0 65535' | install -Dm 644 /dev/stdin "$ROOTFS/etc/sysctl.d/60-ping.conf"
-tar -czpf "$OUTPUT" --one-file-system --numeric-owner --xattrs --xattrs-include='*' -C "$ROOTFS" .   # not /dev, /proc
+# Packed without /dev, /proc (other filesystems) and the build's leftovers
+tar -czpf "$OUTPUT" --one-file-system --numeric-owner --xattrs --xattrs-include='*' --anchored \
+	--exclude=./usr/sbin/policy-rc.d --exclude=./var/lib/dbus/machine-id --exclude='./var/lib/apt/lists/*' \
+	--exclude='./var/cache/apt/*.bin' --exclude='./var/cache/apt/archives/*.deb' --exclude='./var/cache/debconf/*-old' \
+	--exclude='./tmp/*' --exclude='./var/tmp/*' -C "$ROOTFS" .
