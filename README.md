@@ -3,7 +3,7 @@
 The perfect couch web browser and mini-lab combo. Full GPU-acceleration and audio for containers.
 Blazing fast system upgrades (~30 seconds). The ease-of-use and security of OpenWrt.
 Built-in Wayland compositor with security-tagged sockets and direct scanout.
-Designed ground-up for harsh environments (ZFS hotplug, Secure Boot, lockdown kernel)
+Designed ground-up for harsh environments (ZFS hotplug, verified root, lockdown kernel)
 
 ```
 build.sh      - prepare an OpenWrt tree and build it
