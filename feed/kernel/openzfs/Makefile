@@ -95,7 +95,8 @@ TARGET_CFLAGS += -DZFS_NO_UDEV_WAIT
 # (-Winfinite-recursion, -Wno-format-zero-length, -fno-ipa-sra) with the
 # host's plain "gcc" and the target CFLAGS. On an ARM build host that check
 # fails, the matching #pragma in module/lua/ldo.c is left out, and gcc 14
-# then stops with -Werror=infinite-recursion.
+# then stops with -Werror=infinite-recursion. Without "ccache" (CONFIG_CCACHE
+# makes KERNEL_CC "ccache ...-gcc"; config/kernel.m4 passes it unquoted).
 CONFIGURE_ARGS += \
 	--with-config=all \
 	--with-linux="$(LINUX_DIR)" \
@@ -111,7 +112,7 @@ CONFIGURE_ARGS += \
 	--disable-nls \
 	--disable-static \
 	--without-libunwind \
-	KERNEL_CC="$(KERNEL_CC)" \
+	KERNEL_CC="$(filter-out ccache,$(KERNEL_CC))" \
 	KERNEL_CROSS_COMPILE="$(KERNEL_CROSS)" \
 	KERNEL_ARCH="$(LINUX_KARCH)"
 
