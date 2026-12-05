@@ -6,6 +6,7 @@ superwrt disk layout (README "Disk Layout").
 ```
 etc/inittab                    login on the serial console only (no VTs)
 etc/init.d/efivarfs            mounts efivarfs for efibootmgr (the boot entry)
+etc/init.d/zram                replaces zram-swap's: zram swap with error correction (dm-integrity + RAID1)
 lib/preinit/30_failsafe_wait   replaces OpenWrt's: failsafe is off, so no wait at boot
 lib/preinit/78_overlay_device  extroot mounts p3 of the boot disk (not a clone's)
 lib/preinit/79_move_config     restores sysupgrade's settings backup from p1

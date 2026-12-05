@@ -29,4 +29,10 @@
 ## Build
 
 - [ ] Test the OpenZFS packages in an image (`zfs` in `packages.txt`).
-
+- [ ] zram with error correction (`files-boot/etc/init.d/zram`) on the box:
+      `kmod-dm-integrity` builds and loads (signed); `/etc/init.d/zram
+      status` shows the RAID1 with both copies; swap under load (several
+      desktops); a corrupted page is repaired: with swap in use, `dd` a few
+      bytes into one copy's `/dev/zramN` at a swapped-out block, read it back
+      (`swapoff` reads everything), `errors` in `/sys/block/mdN/md/dev-*`
+      goes up; stop/start; `zram_fec=0` gives plain zram.

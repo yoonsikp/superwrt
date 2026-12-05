@@ -278,6 +278,14 @@ rsync
 # kmod-zram comes from this build (signed); zram_comp_algo, zram_size_mb in
 # /etc/config/system
 zram-swap
+# zram with error correction (files-boot/etc/init.d/zram replaces the
+# package's): two zram copies, each with dm-integrity checksums, in md
+# RAID1, so a page changed in RAM is read from the other copy and repaired;
+# swapped-out memory takes about twice the RAM. zram_fec=0 in
+# /etc/config/system: plain zram. dm-integrity from the local feed (signed);
+# dmsetup is in lvm2, mdadm above
+kmod-dm-integrity
+kmod-md-raid1
 
 # Boot: no GRUB. The firmware starts the UKI on the ESP
 # directly (mkdisk.sh); the x86 target's default grub2-bios-setup only

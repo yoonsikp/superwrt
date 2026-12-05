@@ -1,0 +1,389 @@
+#!/bin/sh /etc/rc.common
+# superwrt: replaces zram-swap's /etc/init.d/zram (packages.txt "Memory").
+# Same settings (system.@system[0]: zram_size_mb, zram_comp_algo,
+# zram_priority) and commands (status, compact), plus error correction
+# (zram_fec, default 1): every swapped-out page is kept twice, each copy with
+# a checksum, so a page that changed in RAM (a bit flip in the compressed
+# data, without ECC memory) is read from the other copy and repaired,
+# instead of handing the program wrong data or failing the swap-in:
+#
+#   /dev/zramA -- dm-integrity zramA-int --+
+#                                          +-- md RAID1 (no superblock) -- swap
+#   /dev/zramB -- dm-integrity zramB-int --+
+#
+# dm-integrity (kmod-dm-integrity, feed/kernel/dm-integrity): a crc32c tag per
+# 4 KiB block, no journal (D: RAM, nothing to replay); a block that doesn't
+# match its tag, or that zram can't decompress, reads as an I/O error. md
+# RAID1 then reads the other copy and writes it back over the bad one
+# (/sys/block/mdN/md/dev-*/errors counts these). Swapped-out memory costs
+# about twice as much RAM; zram_size_mb (uncompressed) is per copy.
+# With zram_fec=0, or when dmsetup (lvm2), mdadm or dm-integrity are
+# missing, a plain zram swap as before.
+
+START=15
+
+extra_command "compact" "Trigger compaction for all zram swap devices"
+extra_command "status" "Print out information & statistics about zram swap devices"
+
+FEC_MD=/dev/md/zram-fec
+
+ram_getsize()
+{
+	local line
+
+	while read line; do case "$line" in MemTotal:*) set $line; echo "$2"; break ;; esac; done </proc/meminfo
+}
+
+zram_getsize()	# in megabytes
+{
+	local zram_size="$( uci -q get system.@system[0].zram_size_mb )"
+	local ram_size="$( ram_getsize )"
+
+	if [ -z "$zram_size" ]; then
+		# e.g. 6mb for 16mb-routers or 61mb for 128mb-routers
+		echo $(( ram_size / 2048 ))
+	else
+		echo "$zram_size"
+	fi
+}
+
+zram_reset()
+{
+	local dev="$1"
+	local message="$2"
+	local proc_entry="/sys/block/$( basename "$dev" )/reset"
+
+	logger -s -t zram_reset -p daemon.debug "$message via $proc_entry"
+	echo "1" >"$proc_entry"
+}
+
+# an unused zram device (disksize 0): zram0, or a new one
+zram_getdev()
+{
+	local d
+
+	for d in /sys/block/zram*; do
+		[ -e "$d/disksize" ] || continue
+		[ "$( cat "$d/disksize" )" = 0 ] && [ -z "$( ls "$d/holders" )" ] &&
+			! grep -q "^/dev/${d##*/} " /proc/swaps && { echo "/dev/${d##*/}"; return 0; }
+	done
+	[ -e /sys/class/zram-control/hot_add ] || return 1
+	echo "/dev/zram$( cat /sys/class/zram-control/hot_add )"
+}
+
+# remove a zram device's memory; hot_remove all but zram0
+zram_free()
+{
+	local dev="$1" idx="${1##*zram}"
+
+	zram_reset "$dev" "claiming memory back"
+	if [ "$idx" -ne 0 ]; then
+		logger -s -t zram_stop -p daemon.debug "removing zram $dev"
+		echo "$idx" > /sys/class/zram-control/hot_remove
+	fi
+}
+
+zram_comp_algo()
+{
+	local dev="$1"
+	local zram_comp_algo="$( uci -q get system.@system[0].zram_comp_algo )"
+
+	if [ -z "$zram_comp_algo" ]; then
+		# default to lzo, which is always available
+		zram_comp_algo="lzo"
+	fi
+
+	if [ $(grep -c "$zram_comp_algo" /sys/block/$( basename $dev )/comp_algorithm) -ne 0 ]; then
+		logger -s -t zram_comp_algo -p daemon.debug "set compression algorithm '$zram_comp_algo' for zram '$dev'"
+		echo $zram_comp_algo > "/sys/block/$( basename $dev )/comp_algorithm"
+	else
+		logger -s -t zram_comp_algo -p daemon.debug "compression algorithm '$zram_comp_algo' is not supported for '$dev'"
+	fi
+}
+
+# a reset zram device with the algorithm and size set
+zram_setup()
+{
+	local dev="$1" size="$2"
+
+	zram_reset "$dev" "enforcing defaults"
+	zram_comp_algo "$dev"
+	echo $(( size * 1024 * 1024 )) >"/sys/block/$( basename "$dev" )/disksize"
+}
+
+# dm-integrity over a zram device (name: zramN-int). The kernel formats it on
+# the first load (the superblock is zeroes); that load (one sector) gives the
+# usable size (status: <mismatches> <provided sectors> <recalculating at>).
+# The layout options (block_size, internal_hash, fix_padding) must be the
+# same in both loads. recalculate: tags for the unwritten blocks are written
+# in the background, and blocks it hasn't reached yet are read unchecked, so
+# reading a block nothing has written yet (md, mkswap) isn't an error;
+# allow_discards: swapon's discards reach zram and free its memory (a block
+# freed this way reads as zeroes, unchecked).
+fec_int_create()
+{
+	local dev="$1" name="${1##*/}-int" layout="block_size:4096 internal_hash:crc32c fix_padding" sectors
+
+	dmsetup create "$name" --table "0 1 integrity $dev 0 4 D 3 $layout" || return 1
+	sectors="$( dmsetup status "$name" | awk '{ print $5 }' )"
+	dmsetup remove "$name" || return 1
+	[ "${sectors:-0}" -gt 0 ] || return 1
+	dmsetup create "$name" --table "0 $sectors integrity $dev 0 4 D 5 $layout allow_discards recalculate"
+}
+
+# kernel name (dm-N) of device-mapper device $1 (/dev/mapper/$1 is a
+# device node here, not a link: no udev)
+dm_kname()
+{
+	local d
+
+	for d in /sys/block/dm-*; do
+		[ "$( cat "$d/dm/name" 2>/dev/null )" = "$1" ] && { echo "${d##*/}"; return 0; }
+	done
+	return 1
+}
+
+# kernel name (mdN) of the FEC array that holds dm-integrity device $1 (name)
+fec_md_of()
+{
+	local h
+
+	for h in /sys/block/"$( dm_kname "$1" )"/holders/md*; do
+		[ -e "$h" ] && { echo "${h##*/}"; return 0; }
+	done
+	return 1
+}
+
+# for an FEC array (mdN): its legs, "dm-N:zramM" each
+fec_legs()
+{
+	local s z
+
+	for s in /sys/block/"$1"/slaves/dm-*; do
+		[ -e "$s" ] || continue
+		case "$( cat "$s/dm/name" 2>/dev/null )" in zram*-int) ;; *) continue ;; esac
+		for z in "$s"/slaves/zram*; do
+			[ -e "$z" ] && echo "${s##*/}:${z##*/}"
+		done
+	done
+}
+
+# FEC arrays (mdN) in /proc/swaps
+fec_swaps()
+{
+	local dev
+
+	for dev in $( awk 'NR > 1 { print $1 }' /proc/swaps ); do
+		dev="$( readlink -f "$dev" )"
+		case "${dev##*/}" in md*) [ -n "$( fec_legs "${dev##*/}" )" ] && echo "${dev##*/}" ;; esac
+	done
+}
+
+# zram devices under swap: plain ones, and both legs of each FEC array
+zram_swapdevs()
+{
+	local md leg
+
+	grep -o '^/dev/zram[0-9]*' /proc/swaps
+	for md in $( fec_swaps ); do
+		for leg in $( fec_legs "$md" ); do echo "/dev/${leg#*:}"; done
+	done
+}
+
+# take down an FEC array (not in swap), its dm-integrity devices and zram
+fec_teardown()
+{
+	local md="$1" legs="$( fec_legs "$1" )" leg
+
+	mdadm --stop "/dev/$md" >/dev/null 2>&1
+	for leg in $legs; do
+		dmsetup remove "${leg#*:}-int"
+		zram_free "/dev/${leg#*:}"
+	done
+}
+
+# undo a half-made FEC swap (zram devices $@, their -int devices, the array)
+fec_undo()
+{
+	local dev md
+
+	for dev; do
+		md="$( fec_md_of "${dev##*/}-int" )" && mdadm --stop "/dev/$md" >/dev/null 2>&1
+	done
+	for dev; do
+		dm_kname "${dev##*/}-int" >/dev/null && dmsetup remove "${dev##*/}-int"
+		zram_free "$dev"
+	done
+}
+
+fec_start()
+{
+	local size="$1" prio="$2" a b md
+
+	command -v dmsetup >/dev/null && command -v mdadm >/dev/null || {
+		logger -s -t zram_start -p daemon.err "no dmsetup or mdadm: zram swap without error correction"
+		return 1
+	}
+	a="$( zram_getdev )" && [ -e "$a" ] || return 1
+	zram_setup "$a" "$size"	# a's disksize is set: zram_getdev gives another device
+	b="$( zram_getdev )" && [ -e "$b" ] || { zram_free "$a"; return 1; }
+	zram_setup "$b" "$size"
+
+	logger -s -t zram_start -p daemon.debug "activating '$a' + '$b' (dm-integrity, RAID1) for swapping ($size MiB)"
+
+	if fec_int_create "$a" && fec_int_create "$b" &&
+	   mdadm --build "$FEC_MD" --run --level=1 --raid-devices=2 --assume-clean \
+		"/dev/mapper/${a##*/}-int" "/dev/mapper/${b##*/}-int" &&
+	   md="$( fec_md_of "${a##*/}-int" )" &&
+	   busybox mkswap "/dev/$md" &&
+	   busybox swapon -d -p "$prio" "/dev/$md"; then
+		return 0
+	fi
+	logger -s -t zram_start -p daemon.err "error correction setup failed (kmod-dm-integrity?): zram swap without it"
+	fec_undo "$a" "$b"
+	return 1
+}
+
+start()
+{
+	[ -e /proc/swaps ] || {
+		logger -s -t zram_start -p daemon.crit "kernel doesn't support swap"
+		return 1
+	}
+
+	if [ -n "$( zram_swapdevs )" ]; then
+		logger -s -t zram_start -p daemon.notice "zram swap is already mounted"
+		return 1
+	fi
+
+	local zram_size="$( zram_getsize )"
+	local zram_priority="$( uci -q get system.@system[0].zram_priority )"
+
+	if [ -z "$zram_priority" ]; then
+		zram_priority="100"
+	fi
+
+	if [ "$( uci -q get system.@system[0].zram_fec )" != 0 ]; then
+		fec_start "$zram_size" "$zram_priority" && return 0
+	fi
+
+	local zram_dev="$( zram_getdev )"
+
+	[ -e "$zram_dev" ] || {
+		logger -s -t zram_start -p daemon.crit "[ERROR] device '$zram_dev' not found"
+		return 1
+	}
+
+	logger -s -t zram_start -p daemon.debug "activating '$zram_dev' for swapping ($zram_size MiB)"
+
+	zram_setup "$zram_dev" "$zram_size"
+	busybox mkswap "$zram_dev"
+	busybox swapon -d -p $zram_priority "$zram_dev"
+}
+
+stop()
+{
+	local zram_dev md
+
+	for md in $( fec_swaps ); do
+		logger -s -t zram_stop -p daemon.debug "deactivate swap /dev/$md (zram with error correction)"
+		busybox swapoff "/dev/$md" && fec_teardown "$md"
+	done
+
+	for zram_dev in $( grep -o '^/dev/zram[0-9]*' /proc/swaps ); do {
+		logger -s -t zram_stop -p daemon.debug "deactivate swap $zram_dev"
+		busybox swapoff "$zram_dev" && zram_free "$zram_dev"
+	} done
+}
+
+#print various stats info about zram swap device
+zram_stats()
+{
+	local zdev="/sys/block/$( basename "$1" )"
+
+	printf "\nGathering stats info for zram device \"$( basename "$1" )\"\n\n"
+
+	printf "ZRAM\n----\n"
+	printf "%-25s - %s\n" "Block device" $zdev
+	awk '{ printf "%-25s - %d MiB\n", "Device size", $1/1024/1024 }' <$zdev/disksize
+	printf "%-25s - %s\n" "Compression algo" "$(cat $zdev/comp_algorithm)"
+
+	awk 'BEGIN { fmt = "%-25s - %.2f %s\n"
+		fmt2 = "%-25s - %d\n"
+		print "\nDATA\n----" }
+		{ printf fmt, "Original data size", $1/1024/1024, "MiB"
+		printf fmt, "Compressed data size", $2/1024/1024, "MiB"
+		printf fmt, "Compress ratio", ($2 ? $1/$2 : 0), ""
+		print "\nMEMORY\n------"
+		printf fmt, "Memory used, total", $3/1024/1024, "MiB"
+		printf fmt, "Allocator overhead", ($3-$2)/1024/1024, "MiB"
+		printf fmt, "Allocator efficiency", ($3 ? $2/$3*100 : 0), "%"
+		printf fmt, "Maximum memory ever used", $5/1024/1024, "MiB"
+		printf fmt, "Memory limit", $4/1024/1024, "MiB"
+		print "\nPAGES\n-----"
+		printf fmt2, "Same pages count", $6
+		printf fmt2, "Pages compacted", $7 }' <$zdev/mm_stat
+
+	awk '{ printf "%-25s - %d\n", "Free pages discarded", $4 }' <$zdev/io_stat
+	awk '{ printf "%-25s - %d\n", "Failed reads", $1 }' <$zdev/io_stat
+}
+
+# an FEC array: state, and per leg the checksum mismatches (dm-integrity)
+# and the read errors md corrected from the other copy
+fec_stats()
+{
+	local md="$1" leg name
+
+	printf "\nError correction: /dev/%s (RAID1 of two zram copies)\n\n" "$md"
+	printf "%-25s - %s\n" "Array state" "$( cat /sys/block/$md/md/array_state )"
+	printf "%-25s - %s of 2\n" "Copies in use" \
+		"$(( $( cat /sys/block/$md/md/raid_disks ) - $( cat /sys/block/$md/md/degraded ) ))"
+	for leg in $( fec_legs "$md" ); do
+		name="$( cat /sys/block/${leg%%:*}/dm/name )"
+		printf "%-25s - %s mismatches, %s corrected read errors%s\n" "${leg#*:} ($name)" \
+			"$( dmsetup status "$name" | awk '{ print $4 }' )" \
+			"$( cat /sys/block/$md/md/dev-${leg%%:*}/errors 2>/dev/null || echo '?' )" \
+			"$( grep -q faulty /sys/block/$md/md/dev-${leg%%:*}/state 2>/dev/null && echo ', FAILED' )"
+	done
+}
+
+zram_compact()
+{
+	# compact zram device (reduce memory allocation overhead)
+	local zdev="/sys/block/$( basename "$1" )"
+
+	local old_mem_used=$(awk '{print $3}' <$zdev/mm_stat)
+	local old_overhead=$(awk '{print $3-$2}' <$zdev/mm_stat)
+
+	echo 1 > $zdev/compact
+
+	# If not running interactively, than just return
+	[ -z "$PS1" ] && return 0
+
+	echo ""
+	echo "Compacting zram device $zdev"
+	awk -v old_mem="$old_mem_used" -v ovr="$old_overhead" 'BEGIN { fmt = "%-25s - %.1f %s\n" }
+		{ printf fmt, "Memory usage reduced by ", (old_mem-$3)/1024/1024, "MiB"
+		printf fmt, "Overhead reduced by", (ovr ? (ovr-($3-$2))/ovr*100 : 0), "%" }' <$zdev/mm_stat
+}
+
+# show memory stats for all zram swaps
+status()
+{
+	local md zram_dev
+
+	for md in $( fec_swaps ); do
+		fec_stats "$md"
+	done
+	for zram_dev in $( zram_swapdevs ); do {
+		zram_stats "$zram_dev"
+	} done
+}
+
+# trigger compaction for all zram swaps
+compact()
+{
+	for zram_dev in $( zram_swapdevs ); do {
+		zram_compact "$zram_dev"
+	} done
+}
