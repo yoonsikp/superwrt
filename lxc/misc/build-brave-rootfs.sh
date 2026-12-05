@@ -28,6 +28,8 @@ WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0
 XDG_SESSION_TYPE=wayland
 XDG_CURRENT_DESKTOP=sway
 PULSE_SERVER=unix:/mnt/slot/pulse/native
+# UTF-8 (built into glibc, no locales package): otherwise the C locale, ASCII only, e.g. for file names
+LANG=C.UTF-8
 EOF
 cat > "$HOMECFG/systemd/user/browser-session.service" <<'EOF'
 [Unit]
@@ -51,11 +53,12 @@ chmod -R a+rX "$FILES"
 # session (lingering: no login) runs browser-session.service. Video decoding (VA-API): intel-media-va-driver
 # (Intel, Broadwell on), mesa-va-drivers (AMD). libegl1 (with libegl-mesa0): Brave's ANGLE draws through
 # the system's libEGL.so.1; brave-browser only depends on libgbm1, so without it the GPU process finds no
-# GL and falls back to software (brave://gpu: "Software only, hardware acceleration unavailable"); emoji; tzdata. libpulse0: Brave plays through PulseAudio
+# GL and falls back to software (brave://gpu: "Software only, hardware acceleration unavailable").
+# librsvg2-common: GTK's SVG icons (file dialogs), only a Recommends, which mmdebstrap skips; emoji; tzdata. libpulse0: Brave plays through PulseAudio
 # (PULSE_SERVER) only if it finds the library, otherwise ALSA, which has no card here
 curl -fsS -o "$META/brave.gpg" $BRAVE/brave-browser-archive-keyring.gpg
 mmdebstrap --mode=unshare --variant=apt --arch=amd64 --skip=output/dev \
-	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,brave-browser,libpulse0,libegl1,intel-media-va-driver,mesa-va-drivers,fonts-noto-color-emoji,tzdata \
+	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,brave-browser,libpulse0,libegl1,librsvg2-common,intel-media-va-driver,mesa-va-drivers,fonts-noto-color-emoji,tzdata \
 	--customize-hook="upload $META/brave.gpg $KEYRING" --customize-hook="sed -i 's#$META/brave.gpg#$KEYRING#' \"\$1/etc/apt/sources.list\"" \
 	--customize-hook='chroot "$1" useradd -m -u 1000 -U brave' \
 	--customize-hook="sync-in $FILES /" \
