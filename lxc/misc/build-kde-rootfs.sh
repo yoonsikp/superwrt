@@ -42,7 +42,7 @@ echo 'net.ipv4.ping_group_range = 0 65535' > "$FILES/etc/sysctl.d/60-ping.conf"
 
 # The rootfs, without recommends (Plasma's pull in much more): systemd, ifupdown with dhcpcd; Plasma, Konsole,
 # Alacritty, System Settings, the sound applet (plasma-pa: the host's PulseAudio through PULSE_SERVER), battery
-# and power (upower, powerdevil), file dialogs for other apps (xdg-desktop-portal-kde; FUSE: desktop1.lxc.template),
+# and power (upower, powerdevil), file dialogs for other apps (xdg-desktop-portal-kde; FUSE: desktop.conf),
 # video decoding (VA-API: Intel, AMD). User user (1000), whose session (lingering: no login) runs Plasma
 mmdebstrap --mode=unshare --variant=apt --arch=amd64 --skip=output/dev --aptopt='APT::Install-Recommends "false"' \
 	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,plasma-desktop,plasma-workspace,kwin-wayland,konsole,alacritty,systemsettings,plasma-pa,upower,powerdevil,xdg-desktop-portal-kde,intel-media-va-driver,mesa-va-drivers \
