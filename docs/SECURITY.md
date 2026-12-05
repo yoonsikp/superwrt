@@ -167,25 +167,4 @@ boot menu or editable command line.
       kernel and kmod rebuild every time. Or: keep the key encrypted or
       offline between builds.
 
-## To check on a box
 
-None of this has run end to end yet (next full build: `build.sh`,
-`build-rootfs.sh`, `image.sh`, sysupgrade):
-
-- [ ] Layout: `/run/desktop/N/{wayland,pulse}` (root, display, audio),
-      entry points `/run/desktop-lxc/N/share` (0700, the container's root),
-      desktop0 from `/rom/usr/share/lxc-system` (`lxc-start -P`).
-- [ ] In desktop0: `/run/display` is `root:display` 0750 (user `audio`
-      can't reach the Wayland sockets or the login), `sec_pulse` runs as
-      `audio` on `/run/audio/N/native`.
-- [ ] In a desktop: `pactl info` works, `parecord` gets "Access denied",
-      pavucontrol opens without errors and lists no other desktop's
-      streams.
-- [ ] `/run/pulse-share` is `pulse:65001` 0750 (no host user but root gets
-      in); `/dev/snd/*` is `root:pulse` 0660.
-- [ ] No real-time anywhere: no container has `lxc.prlimit.rtprio`, so
-      none can take real-time priority (the kernel has no RT group
-      scheduling to cap it). desktop0's sway: `awk '{print $41}'
-      /proc/$(pidof sway)/stat` in desktop0 prints 0.
-- [ ] Shutdown: all desktops stop cleanly within procd's limit (22 s, then
-      desktop0 2 s).
