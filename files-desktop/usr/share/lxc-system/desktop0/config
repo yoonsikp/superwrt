@@ -107,6 +107,8 @@ lxc.mount.entry = /run/desktop-lxc/0/6-pulse run/audio/6 none bind,idmap=contain
 
 # Local sway settings, editable on the host, read-only here
 lxc.mount.entry = /etc/sway/config etc/sway/local.conf none bind,ro,optional 0 0
+# and the login terminal's (foot: font, size, colours)
+lxc.mount.entry = /etc/foot.ini etc/xdg/foot/local.ini none bind,ro,optional 0 0
 
 # The screen backlight: brightness writable for the display group,
 # max_brightness read-only (/etc/init.d/backlight picks the device and links

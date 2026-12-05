@@ -144,7 +144,7 @@ run 'getent group seat >/dev/null || addgroup -S seat
 cp -R "$HERE/rootfs/." "$ROOT/"
 cp "$HERE/udev-seat.sh" "$ROOT/usr/local/bin/"
 chmod 755 "$ROOT/usr/local/bin/"* "$ROOT/usr/local/sbin/"*
-chmod 644 "$ROOT/etc/sway/config" "$ROOT/etc/sway/local.conf"
+chmod 644 "$ROOT/etc/sway/config" "$ROOT/etc/sway/local.conf" "$ROOT/etc/xdg/foot/foot.ini" "$ROOT/etc/xdg/foot/local.ini"
 
 # 7. Build-only state out, a record of what's in
 if [ -n "$EXTRA_CA" ]; then
