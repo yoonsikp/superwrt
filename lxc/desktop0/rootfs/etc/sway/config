@@ -9,6 +9,10 @@
 # loads size x output scale (36 at 1.5) and passes it on to its clients
 seat * xcursor_theme capitaine-cursors-dark 24
 
+# Title bar (and label) font size; the host's config may set its own, e.g.
+#   set $title_font_size 11
+set $title_font_size 12
+
 include /etc/sway/local.conf
 
 # No X11 here: Xwayland's clients would carry no security-context tag
@@ -54,7 +58,8 @@ bindsym --inhibited --passthrough Ctrl+Alt_R [workspace=__focused__] title_overl
 bindsym --inhibited --passthrough Mod1+Control_L [workspace=__focused__] title_overlay 3
 bindsym --inhibited --passthrough Mod1+Control_R [workspace=__focused__] title_overlay 3
 
-# Title bars, the label's too: centred, white on black (90 % opaque).
+# Title bars, the label's too: centred, white on near-black (84 % opaque),
+# size $title_font_size (set above, before local.conf).
 # "pango:" turns on Pango markup in title_format (SYSTEM's red label below).
 # Safe with desktops' titles: sway escapes every window-supplied value
 # (%title, %app_id, %sandbox_app_id, a title without title_format) before
@@ -63,7 +68,7 @@ bindsym --inhibited --passthrough Mod1+Control_R [workspace=__focused__] title_o
 # desktop could fill with markup through its app id. desktop0 never uses
 # those layouts (desktops can't run sway commands); keep it that way, or
 # turn markup off, before adding a tabbed or stacked layout.
-font pango:DejaVu Sans Bold 12
+font pango:DejaVu Sans Bold $title_font_size
 title_align center
 client.focused #0f0f0fd6 #0f0f0fd6 #ffffffff #0f0f0fd6 #0f0f0fd6
 client.focused_inactive #0f0f0fd6 #0f0f0fd6 #ffffffff #0f0f0fd6 #0f0f0fd6
