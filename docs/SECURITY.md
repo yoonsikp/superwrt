@@ -136,19 +136,6 @@ boot menu or editable command line.
       host's root password. Move root login out of desktop0 (serial or SSH
       only), or log into an unprivileged admin account there that needs a
       second factor (e.g. a FIDO key, `fido` branch).
-- [ ] **desktop0 is privileged**: root in it is host root, kept in check by
-      dropped capabilities and seccomp only. Unprivileged desktop0: an
-      `lxc.idmap`, the rootfs as an idmapped mount (erofs supports it in
-      6.12: `FS_ALLOW_IDMAP`), device nodes (`card0`, `/dev/input/*`, also
-      hotplugged ones) owned by its mapped users, possibly no seatd
-      (`LIBSEAT_BACKEND=noop`), no `sys_nice` (done: sway runs at
-      normal priority). Check first: LXC's `idmap=container` for the
-      rootfs. Until then, root in desktop0 can also `chmod`/`chown` the
-      host's own device nodes it has bind-mounted (`/dev/input/*`,
-      `/dev/dri/*`, they're the host's devtmpfs) and the backlight's
-      `brightness`: e.g. make the host's input devices readable by every
-      host user. desktop0 keeps `chown`; it owns those nodes as root, so
-      `chmod` needs no capability.
 - [x] **Unfiltered PulseAudio only for chosen desktops**: the second,
       open socket (`/run/pulse-open`, every host user, the mic included) is
       gone. A desktop gets everything only with `full_audio=1` in
