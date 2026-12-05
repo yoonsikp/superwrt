@@ -49,8 +49,9 @@ chmod -R a+rX "$FILES"
 
 # The rootfs: Brave from its repository; systemd, ifupdown with dhcpcd; user brave (1000), whose
 # session (lingering: no login) runs browser-session.service. Video decoding (VA-API): intel-media-va-driver
-# (Intel, Broadwell on), mesa-va-drivers (AMD); emoji; Chinese, Japanese, Korean (Noto CJK); tzdata. libpulse0: Brave plays through PulseAudio
-# (PULSE_SERVER) only if it finds the library, otherwise ALSA, which has no card here
+# (Intel, Broadwell on), mesa-va-drivers (AMD); emoji; Chinese, Japanese, Korean (Noto CJK); tzdata.
+# libpulse0: Brave plays through PulseAudio (PULSE_SERVER) only if it finds the library, otherwise ALSA,
+# which has no card here
 curl -fsS -o "$META/brave.gpg" $BRAVE/brave-browser-archive-keyring.gpg
 mmdebstrap --mode=unshare --variant=apt --arch=amd64 --skip=output/dev \
 	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,brave-browser,libpulse0,intel-media-va-driver,mesa-va-drivers,fonts-noto-color-emoji,fonts-noto-cjk,tzdata \
