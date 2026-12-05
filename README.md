@@ -1,12 +1,9 @@
 # superwrt
 
-The perfect couch web browser and mini-lab combo. Full GPU-acceleration for containers.
+The perfect couch web browser and mini-lab combo. Full GPU-acceleration and audio for containers.
 Blazing fast system upgrades (~30 seconds). The ease-of-use and security of OpenWrt.
-
-Custom x86/64 build: Secure Boot, lockdown kernel, verified root with dm-verity, built-in
-Wayland compositor with security-tagged sockets and direct scanout, Intel/AMD GPU drivers for VAAPI,
-ZFS hotplug, PulseAudio (hotplug), PREEMPT
-
+Built-in Wayland compositor with security-tagged sockets and direct scanout.
+Designed ground-up for harsh environments (ZFS hotplug, Secure Boot, lockdown kernel)
 
 ```
 build.sh      - prepare an OpenWrt tree and build it
