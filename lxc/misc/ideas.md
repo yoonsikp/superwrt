@@ -1,8 +1,8 @@
 # Ideas: unprivileged containers
 
-Desktops can be unprivileged now (`README.md`, "Unprivileged
+Desktops can be unprivileged now (`compositor.md`, "Unprivileged
 desktop"; tested with desktop2); desktop0 and desktop1 are privileged:
-their root is host root, so everything in `README.md` holds against a compromised *app or
+their root is host root, so everything in `compositor.md` holds against a compromised *app or
 user* in a desktop, but not against root in it. Unprivileged containers
 (root mapped to an unprivileged host uid range) make the container the
 actual boundary.
@@ -142,9 +142,16 @@ mount --bind -o X-mount.idmap='b:1000:2001000:1' /mnt/data /srv/share/2/data   #
   desktop's root can't write there (no root setuid files on the share).
 - Hotplug: each desktop gets its folder once, with propagation
   (`lxc.mount.entry = /srv/share/N mnt/share none rbind,rslave,create=dir 0 0`,
-  `/srv/share/N` a shared mount, owned by N000000, 0700, under a root 0711
-  `/srv/share`); binds made there later arrive inside, still idmapped (the
-  kernel copies the mapping with the mount).
+  `/srv/share/N` a shared mount, owned by the desktop's root, 0711 (0700
+  keeps its users out), under a root 0711 `/srv/share`); binds made there
+  later arrive inside, still idmapped (the kernel copies the mapping with
+  the mount). Tested on the box with tmpfs and ZFS 2.4.5 (desktop1, root
+  at 300000: `b:1000:301000:1`).
+- Writes need a mapped owner: a desktop user can only write in folders
+  owned by 1000 on the disk (the kernel refuses writes to files and
+  folders whose owner the idmap doesn't map, whatever their mode), so
+  `chown 1000:1000` the disk's top folder once. Root in the desktop can't
+  create files at all (`EOVERFLOW`: it has no mapping).
 - FAT, exFAT, NTFS can't be idmapped (and a second mount reuses the
   first's `uid=`): `fmask=0111,dmask=0000,noexec` and plain binds;
   `nobody` inside, but writable. `/mnt` must be root 0700, so host users
@@ -155,11 +162,13 @@ mount --bind -o X-mount.idmap='b:1000:2001000:1' /mnt/data /srv/share/2/data   #
 ## To do
 
 - [x] One desktop unprivileged: idmap, rootfs from `lxc-create -t download`,
-      slot through `/run/lxc-slots` (`README.md`). Slot socket works.
+      slot through `/run/lxc-slots` (`compositor.md`). Slot socket works.
 - [ ] GPU rendering in an unprivileged desktop on the box (`renderD128`
       ownership, above, if it isn't 0666).
 - [x] desktop0 unprivileged (host 100000, idmapped `/rom` rootfs).
 - [ ] Idmapped desktops with slot-derived IDs (plan above): test idmapped
       `/srv/lxc` on ZFS, then the map rewrite, then desktop1's migration.
-- [ ] Shared disks (plan above): check an idmapped bind survives
-      propagation into a running desktop, and ZFS accepts it.
+- [x] Shared disks (plan above): an idmapped bind survives propagation
+      into a running desktop (tested: tmpfs, ZFS 2.4.5).
+- [ ] Shared disks: the script that makes the binds when a disk is
+      mounted (`list share` in `/etc/config/desktop`).

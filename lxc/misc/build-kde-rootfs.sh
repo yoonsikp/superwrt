@@ -1,17 +1,14 @@
 #!/bin/sh
-# A KDE Plasma LXC image: Debian sid amd64 (Plasma nested in desktop0 needs KWin 6.4+, lxc/misc/README.md) with
+# A KDE Plasma LXC image: Debian sid amd64 (Plasma nested in desktop0 needs KWin 6.4+, lxc/misc/compositor.md) with
 # systemd and Debian's defaults (ifupdown with DHCP, D-Bus user session); Plasma starts at boot as user user,
 # nested on desktop0 (no login screen). Nothing unique. Built rootless with mmdebstrap (uidmap,
 # ranges in /etc/subuid, /etc/subgid; not x86_64: qemu-user-static). Writes NAME.rootfs.tar.xz and
-# NAME.meta.tar.xz (default NAME kde-sid). On the box, the ID map given at create, e.g. desktop4.conf:
-#   lxc.idmap = u 0 4000000 65536
-#   lxc.idmap = g 0 4000000 65536
-#   lxc-create -n desktopN -f desktopN.conf -t local -- --metadata NAME.meta.tar.xz --fstree NAME.rootfs.tar.xz
-# then the network, slot mount, render node and FUSE in its config, as in lxc/desktop/desktop1.lxc.template.
+# NAME.meta.tar.xz (default NAME kde-sid). On the box: README.md (lxc-create, then the desktop's map and slot).
 # user has an empty password: the lock screen unlocks with none (root stays locked; set one: passwd user)
 set -eu   # also when run as sh SCRIPT (the #! line is ignored then)
 umask 022   # the files below: root's 644/755 in the image
 NAME=${1:-kde-sid}
+HERE=$(cd "$(dirname "$0")" && pwd)   # desktop.conf
 META=$(mktemp -d)
 chmod 755 "$META"   # the hooks run as mmdebstrap's root, not as this user
 trap 'rm -r "$META"' EXIT
@@ -59,9 +56,12 @@ mmdebstrap --mode=unshare --variant=apt --arch=amd64 --skip=output/dev --aptopt=
 	sid "$NAME.rootfs.tar.xz" "deb http://deb.debian.org/debian sid main"
 
 # The metadata: the files lxc-create fills in, what it leaves out (unprivileged: no device nodes, LXC
-# makes /dev at each start), and the container config (config-user: unprivileged)
+# makes /dev at each start), and the container config (desktop.conf, every desktop's). config:
+# lxc-create as root without a map (README.md): the files keep their owners (root 0, user 1000),
+# unprivileged once the map and the rest are added. config-user: lxc-create with a map (-f):
+# unpacked shifted, unprivileged from the start
 printf 'etc/hostname\netc/hosts\n' > "$META/templates"
 echo './dev/*' > "$META/excludes-user"
-printf 'lxc.include = LXC_TEMPLATE_CONFIG/common.conf\nlxc.arch = x86_64\n' > "$META/config"
-{ cat "$META/config"; echo 'lxc.include = LXC_TEMPLATE_CONFIG/userns.conf'; } > "$META/config-user"
+cp "$HERE/desktop.conf" "$META/config"
+{ cat "$HERE/desktop.conf"; echo 'lxc.include = LXC_TEMPLATE_CONFIG/userns.conf'; } > "$META/config-user"
 tar -cJf "$NAME.meta.tar.xz" -C "$META" config config-user templates excludes-user

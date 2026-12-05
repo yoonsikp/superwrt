@@ -41,7 +41,7 @@ Ctrl+Alt+0 in desktop0 (that one needs desktop0 running); debugging boot
 problems needs the serial console.
 
 The desktops (`/etc/init.d/desktop`, desktop0, Ctrl+Alt+0…6):
-[`lxc/README.md`](lxc/README.md).
+[`lxc/misc/compositor.md`](../lxc/misc/compositor.md).
 
 ### Boot hardening (`diffconfig`)
 

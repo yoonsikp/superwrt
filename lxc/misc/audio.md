@@ -76,7 +76,7 @@ sound card, no LXC.
   card, and can't see, record or change each other's sound.
 - A desktop only gets the microphone if allowed.
 - One hardware-backed output volume, sound cards plugged in later work.
-- Works for unprivileged desktops (see `README.md`).
+- Works for unprivileged desktops (see `compositor.md`).
 - Stock packages and their options only: no patches, no custom plugins.
 
 ## Why not one shared server
@@ -236,7 +236,7 @@ Pro Audio wouldn't merge the volumes: it leaves the hardware mixer alone.
 
 ## Unprivileged desktops
 
-Same scheme as the Wayland slots (`README.md`): host `/run/audio` is
+Same scheme as the Wayland slots (`compositor.md`): host `/run/audio` is
 root only (0700) with `desktop1` … `desktop6`. A privileged desktop mounts
 its folder at `/mnt/pulse`; an unprivileged one through its entry point,
 `/run/lxc-slots/desktopN/audio` (set up by `/etc/init.d/desktop`). The

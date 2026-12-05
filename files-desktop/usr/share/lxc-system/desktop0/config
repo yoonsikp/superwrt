@@ -1,4 +1,4 @@
-# desktop0: the trusted compositor (sway + seatd, see lxc/README.md).
+# desktop0: the trusted compositor (sway + seatd, see lxc/misc/compositor.md).
 # Its own LXC directory is /rom/usr/share/lxc-system (lxc-start -P, from
 # /etc/init.d/desktop), apart from the desktops'. Like the root filesystem
 # next to it, this file is part of the image and used straight from /rom

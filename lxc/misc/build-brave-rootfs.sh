@@ -2,18 +2,14 @@
 # A Brave LXC image: Debian amd64 with systemd and Debian's defaults (ifupdown with DHCP, D-Bus user session),
 # Brave as user brave, straight on desktop0 (no compositor of its own), nothing unique. Built rootless with mmdebstrap (uidmap, ranges in /etc/subuid,
 # /etc/subgid; not x86_64: qemu-user-static). Writes NAME.rootfs.tar.xz and NAME.meta.tar.xz (default NAME
-# brave-trixie). On the box, the ID map given at create (it decides how the files are unpacked; lxc-create
-# fills in the name), e.g. desktop3.conf:
-#   lxc.idmap = u 0 3000000 65536
-#   lxc.idmap = g 0 3000000 65536
-#   lxc-create -n desktopN -f desktopN.conf -t local -- --metadata NAME.meta.tar.xz --fstree NAME.rootfs.tar.xz
-# then the network, slot mount and render node in its config, as in lxc/desktop/desktop1.lxc.template
+# brave-trixie). On the box: README.md (lxc-create, then the desktop's map and slot)
 set -eu   # also when run as sh SCRIPT (the #! line is ignored then)
 umask 022   # the files below: root's 644/755 in the image
 RELEASE=${RELEASE:-trixie}
 NAME=${1:-brave-$RELEASE}
 BRAVE=https://brave-browser-apt-release.s3.brave.com
 KEYRING=/usr/share/keyrings/brave-browser-archive-keyring.gpg   # in the image; the build uses the downloaded copy
+HERE=$(cd "$(dirname "$0")" && pwd)   # desktop.conf
 META=$(mktemp -d)
 chmod 755 "$META"   # the hooks run as mmdebstrap's root, not as this user; apt checks the key as _apt
 trap 'rm -r "$META"' EXIT
@@ -68,9 +64,12 @@ mmdebstrap --mode=unshare --variant=apt --arch=amd64 --skip=output/dev \
 	"$RELEASE" "$NAME.rootfs.tar.xz" "deb http://deb.debian.org/debian $RELEASE main" "deb [signed-by=$META/brave.gpg] $BRAVE/ stable main"
 
 # The metadata: the files lxc-create fills in, what it leaves out (unprivileged: no device nodes, LXC
-# makes /dev at each start), and the container config (config-user: unprivileged)
+# makes /dev at each start), and the container config (desktop.conf, every desktop's). config:
+# lxc-create as root without a map (README.md): the files keep their owners (root 0, user 1000),
+# unprivileged once the map and the rest are added. config-user: lxc-create with a map (-f):
+# unpacked shifted, unprivileged from the start
 printf 'etc/hostname\netc/hosts\n' > "$META/templates"
 echo './dev/*' > "$META/excludes-user"
-printf 'lxc.include = LXC_TEMPLATE_CONFIG/common.conf\nlxc.arch = x86_64\n' > "$META/config"
-{ cat "$META/config"; echo 'lxc.include = LXC_TEMPLATE_CONFIG/userns.conf'; } > "$META/config-user"
+cp "$HERE/desktop.conf" "$META/config"
+{ cat "$HERE/desktop.conf"; echo 'lxc.include = LXC_TEMPLATE_CONFIG/userns.conf'; } > "$META/config-user"
 tar -cJf "$NAME.meta.tar.xz" -C "$META" config config-user templates excludes-user

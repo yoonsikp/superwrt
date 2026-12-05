@@ -213,7 +213,7 @@ lxc-execute
 lxc-ls
 lxc-start
 lxc-stop
-# Unprivileged desktops (lxc/README.md): lxc-usernsexec runs the
+# Unprivileged desktops (lxc/misc/compositor.md): lxc-usernsexec runs the
 # template in the container's user namespace (lxc-create), lxc-unprivileged
 # brings newuidmap/newgidmap (setuid) for the ID mapping (lxc-start)
 lxc-usernsexec
