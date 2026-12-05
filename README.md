@@ -6,23 +6,6 @@ Secure GPU-acceleration and audio for containers.
 Blazing fast system upgrades (<30 seconds).
 Designed ground-up for harsh environments (ZFS hotplug, verified root, lockdown kernel)
 
-```
-build.sh      - prepare an OpenWrt tree and build it
-diffconfig    - build selection, based on the official x86/64 release 
-kernel-config - extra kernel build flags (e.g. no VTs, lockdown mode)
-
-image.sh      - create bootable images with the ImageBuilder from build.sh
-packages.txt  - packages for image.sh (on top of the target defaults)
-
-docs/         - documents for upgrade, security, TODO
-feed/         - local package feed (backport hid-multitouch-custom, openzfs)
-files-boot/   - files added to every image (inittab, verified boot, sysupgrade)
-files-desktop/ - files for the optional compositor (desktop0, desktops, PulseAudio, backlight)
-firstboot/    - sample first-boot (uci-defaults) scripts
-patches/      - kernel patches (backport disable `kmod-fb`, kernel module signing, DRM: no EBUSY for a hidden cursor plane, PARTUUID in partition events)
-lxc/          - secure compositor, desktop patches, and container builder
-```
-
 ## Quick Build
 ```
 sudo apt install build-essential clang flex bison g++ gawk gcc-multilib g++-multilib gettext \
@@ -207,6 +190,23 @@ sudo apt install qemu-user-static binfmt-support
 Every line of code outside of `./lxc/` has been thoroughly reviewed, tested, and is to the best of my knowledge secure.
 The`./lxc/` folder is still under constant development, and does not have the same security guarantee.
 
+## Files
+```
+build.sh      - prepare an OpenWrt tree and build it
+diffconfig    - build selection, based on the official x86/64 release 
+kernel-config - extra kernel build flags (e.g. no VTs, lockdown mode)
+
+image.sh      - create bootable images with the ImageBuilder from build.sh
+packages.txt  - packages for image.sh (on top of the target defaults)
+
+docs/         - documents for upgrade, security, TODO
+feed/         - local package feed (backport hid-multitouch-custom, openzfs)
+files-boot/   - files added to every image (inittab, verified boot, sysupgrade)
+files-desktop/ - files for the optional compositor (desktop0, desktops, PulseAudio, backlight)
+firstboot/    - sample first-boot (uci-defaults) scripts
+patches/      - kernel patches (backport disable `kmod-fb`, kernel module signing, DRM: no EBUSY for a hidden cursor plane, PARTUUID in partition events)
+lxc/          - secure compositor, desktop patches, and container builder
+```
 
 ## Kernel vs stock OpenWrt
 Compared with the official v25.12.6 x86/64 kernel (Linux 6.12). Set in `kernel-config`
