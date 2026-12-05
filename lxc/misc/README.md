@@ -70,7 +70,7 @@ N * 1000000).
 ## Notes
 
 - The filesystem under `/srv/lxc` must support idmapped mounts: ext4,
-  btrfs, xfs, OpenZFS 2.2+. Tested with ZFS 2.4.5 (desktop3, Brave).
+  btrfs, xfs, OpenZFS 2.2+. 
 - Moving data from an older desktop whose files are shifted (e.g. owned by
   3001000): `rsync -a --chown=1000:1000 OLD/rootfs/home/USER/ /srv/lxc/desktopN/rootfs/home/USER/`.
 
