@@ -32,7 +32,7 @@ The container GUIs are displayed only on their permitted `desktop[1-6]` workspac
 Press `Ctrl+Alt+<n>` to access the respective `desktop[n]` workspace.  Hold `Ctrl+Alt` to see the current workspace.
 Press `Ctrl+Alt+0` to access a login shell on the SYSTEM (trusted) workspace.
 Insecure inputs (i.e. USB mouse, keyboard, etc.) can be disabled with `/etc/config/desktop ... desktop<n> ... all_input '0'`, then `/etc/init.d/desktop restart`.
-There is no hotplug support for inputs, so the desktop service must be restarted.
+There is no hotplug support for inputs, restart the desktop service for changes.
 The sway configuration can be changed at `/etc/sway/config`.
 Audio is output-only, use `full_audio '1'` for full mic/monitor access.
 
