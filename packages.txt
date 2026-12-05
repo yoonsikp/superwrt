@@ -228,6 +228,8 @@ mount-utils
 kmod-veth
 kmod-macvlan
 kmod-ikconfig
+# FUSE for desktops given /dev/fuse in their config (kio-fuse, the document portal, Flatpak)
+kmod-fuse
 
 # Yggdrasil mesh
 luci-proto-yggdrasil

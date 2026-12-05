@@ -120,6 +120,7 @@ fi
 #chmod 666 /dev/dri/card0
 chmod 666 /dev/dri/renderD128
 chmod 666 /dev/net/tun
+chmod 666 /dev/fuse
 
 # Unfiltered PulseAudio for every host user (and any desktop that mounts
 # /run/pulse-share), mic included; undone by a pulseaudio restart. Better:
