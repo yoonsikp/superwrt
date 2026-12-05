@@ -55,9 +55,11 @@ curl -fsS -o "$META/brave.gpg" $BRAVE/brave-browser-archive-keyring.gpg
 mmdebstrap --mode=unshare --variant=apt --arch=amd64 --skip=output/dev \
 	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,brave-browser,libpulse0,intel-media-va-driver,mesa-va-drivers,fonts-noto-color-emoji,tzdata \
 	--customize-hook="upload $META/brave.gpg $KEYRING" --customize-hook="sed -i 's#$META/brave.gpg#$KEYRING#' \"\$1/etc/apt/sources.list\"" \
-	--customize-hook='chroot "$1" useradd -m -u 1000 -U brave' \
+	--customize-hook='chroot "$1" useradd -m -u 1000 -U -s /bin/bash brave' \
 	--customize-hook="sync-in $FILES /" \
-	--customize-hook='cd "$1" && chown -R 0:0 etc/network/interfaces etc/sysctl.d/60-ping.conf && chown -hR 1000:1000 home/brave && chmod 700 home/brave && chmod -R go-w etc/network/interfaces etc/sysctl.d/60-ping.conf home/brave/.config' \
+	--customize-hook='cd "$1" && chown -hR 0:0 etc/network/interfaces etc/sysctl.d/60-ping.conf' \
+	--customize-hook='cd "$1" && chmod -R go-w etc/network/interfaces etc/sysctl.d/60-ping.conf home/brave/.config' \
+	--customize-hook='cd "$1" && chown -hR 1000:1000 home/brave && chmod 700 home/brave' \
 	--customize-hook='mkdir -p "$1/var/lib/systemd/linger" && touch "$1/var/lib/systemd/linger/brave"' \
 	--customize-hook='echo LXC_NAME > "$1/etc/hostname"' \
 	--customize-hook='printf "127.0.0.1\tlocalhost\n127.0.1.1\tLXC_NAME\n::1\tlocalhost ip6-localhost ip6-loopback\n" > "$1/etc/hosts"' \

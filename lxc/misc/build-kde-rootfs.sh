@@ -49,7 +49,9 @@ mmdebstrap --mode=unshare --variant=apt --arch=amd64 --skip=output/dev --aptopt=
 	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,plasma-desktop,plasma-workspace,kwin-wayland,konsole,alacritty,systemsettings,plasma-pa,upower,powerdevil,xdg-desktop-portal-kde,intel-media-va-driver,mesa-va-drivers \
 	--customize-hook='chroot "$1" useradd -m -u 1000 -U -s /bin/bash user' --customize-hook='chroot "$1" passwd -d user' \
 	--customize-hook="sync-in $FILES /" \
-	--customize-hook='cd "$1" && chown -R 0:0 etc/network/interfaces etc/sysctl.d/60-ping.conf && chown -hR 1000:1000 home/user && chmod 700 home/user && chmod -R go-w etc/network/interfaces etc/sysctl.d/60-ping.conf home/user/.config' \
+	--customize-hook='cd "$1" && chown -hR 0:0 etc/network/interfaces etc/sysctl.d/60-ping.conf' \
+	--customize-hook='cd "$1" && chmod -R go-w etc/network/interfaces etc/sysctl.d/60-ping.conf home/user/.config' \
+	--customize-hook='cd "$1" && chown -hR 1000:1000 home/user && chmod 700 home/user' \
 	--customize-hook='mkdir -p "$1/var/lib/systemd/linger" && touch "$1/var/lib/systemd/linger/user"' \
 	--customize-hook='rm -f "$1/etc/apt/apt.conf.d/99mmdebstrap"' \
 	--customize-hook='echo LXC_NAME > "$1/etc/hostname"' \
