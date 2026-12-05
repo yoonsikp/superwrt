@@ -5,7 +5,7 @@
 #   lxc-usernsexec -m b:0:N000000:65536 -- tar -xzf OUT.tar.gz -C /srv/lxc/desktopN/rootfs  (dir owned N000000)
 # Env: REL=trixie, EXTRA_CA=FILE (build only). ping_group_range: systemd's is wider than a container's map.
 set -eu
-REL=${REL:-trixie} S=https://images.linuxcontainers.org OUT=$(realpath "${1:-brave-debian-${REL:-trixie}-amd64.tar.gz}")
+REL=${REL:-trixie} S=https://images.linuxcontainers.org OUT=$(realpath "${1:-brave-debian-$REL-amd64.tar.gz}")
 [ -n "${IN_NS:-}" ] || IN_NS=1 EXTRA_CA=${EXTRA_CA:+$(realpath "$EXTRA_CA")} \
 	exec unshare --map-root-user --map-auto --mount --pid --fork --kill-child -- "$0" "$OUT"
 W=$(mktemp -d) && R=$W/r && trap 'umount -l "$R/dev" "$R/proc" 2>/dev/null || :; grep -q " $W/" /proc/self/mounts || rm -rf --one-file-system "$W"' EXIT
