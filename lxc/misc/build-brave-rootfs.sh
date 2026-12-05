@@ -1,5 +1,5 @@
 #!/bin/sh
-# Debian amd64 container rootfs with Brave and nothing unique (machine-id, keys, logs) -> OUT.tar.gz, IDs only.
+# Debian amd64 container rootfs with Brave and nothing unique (machine-id, logs, apt lists) -> OUT.tar.gz, IDs only.
 # Run as a normal user: a user namespace (uidmap, a range in /etc/subuid, /etc/subgid); not x86_64: qemu-user-static.
 # Import (desktop N at N000000; OpenWrt's BusyBox tar keeps IDs and setuid bits, drops capabilities, none here):
 #   lxc-usernsexec -m b:0:N000000:65536 -- tar -xzf OUT.tar.gz -C /srv/lxc/desktopN/rootfs  (dir owned N000000)
@@ -21,6 +21,6 @@ curl -fsS https://dl.brave.com/install.sh | chroot "$R" env -i PATH=/usr/sbin:/u
 chroot "$R" sh -c 'apt-get clean && rm -f /usr/local/share/ca-certificates/build.crt && update-ca-certificates --fresh'
 umount -l "$R/dev" "$R/proc" && rm -f "$R/usr/sbin/policy-rc.d" "$R/etc/resolv.conf" && mv "$W/resolv.conf" "$R/etc/"
 echo uninitialized > "$R/etc/machine-id" && mkdir -p "$R/etc/sysctl.d" && echo 'net.ipv4.ping_group_range = 0 65535' > "$R/etc/sysctl.d/60-ping.conf"
-rm -rf "$R/var/lib/dbus/machine-id" "$R/var/lib/systemd/random-seed" "$R"/etc/ssh/ssh_host_* "$R/root/.bash_history" \
+rm -rf "$R/var/lib/dbus/machine-id" \
 	"$R"/var/lib/apt/lists/* "$R"/var/cache/apt/*.bin "$R"/var/cache/debconf/*-old "$R"/tmp/* "$R"/var/tmp/*
 find "$R/var/log" -type f -exec truncate -s 0 {} + && tar -czpf "$OUT" --numeric-owner --xattrs --xattrs-include='*' -C "$R" . && echo "$OUT"
