@@ -1,4 +1,4 @@
-#!/bin/sh -eu
+#!/bin/sh
 # A KDE Plasma LXC image: Debian sid amd64 (Plasma nested in desktop0 needs KWin 6.4+, lxc/misc/README.md) with
 # systemd and Debian's defaults (ifupdown with DHCP, D-Bus user session); Plasma starts at boot as user user,
 # nested on desktop0 (no login screen). Nothing unique. Built rootless with mmdebstrap (uidmap,
@@ -9,11 +9,13 @@
 #   lxc-create -n desktopN -f desktopN.conf -t local -- --metadata NAME.meta.tar.xz --fstree NAME.rootfs.tar.xz
 # then the network, slot mount, render node and FUSE in its config, as in lxc/desktop/desktop1.lxc.template.
 # user has an empty password: the lock screen unlocks with none (root stays locked; set one: passwd user)
+set -eu   # also when run as sh SCRIPT (the #! line is ignored then)
+umask 022   # the files below: root's 644/755 in the image
 NAME=${1:-kde-sid}
 META=$(mktemp -d)
 trap 'rm -r "$META"' EXIT
 
-# Files for the rootfs (copied in as root)
+# Files for the rootfs (copied in owned by root; folders already in the image keep their owner and mode)
 FILES=$META/files
 HOMECFG=$FILES/home/user/.config   # user's own: Plasma's service
 mkdir -p "$FILES/etc/network" "$FILES/etc/sysctl.d" "$HOMECFG/systemd/user/default.target.wants"
@@ -39,7 +41,6 @@ EOF
 ln -s ../desktop-session.service "$HOMECFG/systemd/user/default.target.wants/desktop-session.service"   # enabled
 # ping for users: systemd's own 0-2147483647 is refused in a container (wider than its ID map)
 echo 'net.ipv4.ping_group_range = 0 65535' > "$FILES/etc/sysctl.d/60-ping.conf"
-chmod -R a+rX "$FILES"
 
 # The rootfs, without recommends (Plasma's pull in much more): systemd, ifupdown with dhcpcd; Plasma, Konsole,
 # Alacritty, System Settings, the sound applet (plasma-pa: the host's PulseAudio through PULSE_SERVER), battery
@@ -48,9 +49,7 @@ chmod -R a+rX "$FILES"
 mmdebstrap --mode=unshare --variant=apt --arch=amd64 --skip=output/dev --aptopt='APT::Install-Recommends "false"' \
 	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,plasma-desktop,plasma-workspace,kwin-wayland,konsole,alacritty,systemsettings,plasma-pa,upower,powerdevil,xdg-desktop-portal-kde,intel-media-va-driver,mesa-va-drivers \
 	--customize-hook='chroot "$1" useradd -m -u 1000 -U -s /bin/bash user' --customize-hook='chroot "$1" passwd -d user' \
-	--customize-hook="sync-in $FILES /" \
-	--customize-hook='cd "$1" && chown -hR 0:0 etc/network/interfaces etc/sysctl.d/60-ping.conf' \
-	--customize-hook='cd "$1" && chmod -R go-w etc/network/interfaces etc/sysctl.d/60-ping.conf home/user/.config' \
+	--customize-hook="tar -C $FILES --owner=0 --group=0 -c . | tar -C \"\$1\" -x --no-overwrite-dir" \
 	--customize-hook='cd "$1" && chown -hR 1000:1000 home/user && chmod 700 home/user' \
 	--customize-hook='mkdir -p "$1/var/lib/systemd/linger" && touch "$1/var/lib/systemd/linger/user"' \
 	--customize-hook='rm -f "$1/etc/apt/apt.conf.d/99mmdebstrap"' \

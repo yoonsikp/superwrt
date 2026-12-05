@@ -1,4 +1,4 @@
-#!/bin/sh -eu
+#!/bin/sh
 # A Brave LXC image: Debian amd64 with systemd and Debian's defaults (ifupdown with DHCP, D-Bus user session),
 # Brave as user brave, straight on desktop0 (no compositor of its own), nothing unique. Built rootless with mmdebstrap (uidmap, ranges in /etc/subuid,
 # /etc/subgid; not x86_64: qemu-user-static). Writes NAME.rootfs.tar.xz and NAME.meta.tar.xz (default NAME
@@ -8,6 +8,8 @@
 #   lxc.idmap = g 0 3000000 65536
 #   lxc-create -n desktopN -f desktopN.conf -t local -- --metadata NAME.meta.tar.xz --fstree NAME.rootfs.tar.xz
 # then the network, slot mount and render node in its config, as in lxc/desktop/desktop1.lxc.template
+set -eu   # also when run as sh SCRIPT (the #! line is ignored then)
+umask 022   # the files below: root's 644/755 in the image
 RELEASE=${RELEASE:-trixie}
 NAME=${1:-brave-$RELEASE}
 BRAVE=https://brave-browser-apt-release.s3.brave.com
@@ -16,7 +18,7 @@ META=$(mktemp -d)
 chmod 755 "$META"   # apt checks signatures as its _apt user
 trap 'rm -r "$META"' EXIT
 
-# Files for the rootfs (copied in as root)
+# Files for the rootfs (copied in owned by root; folders already in the image keep their owner and mode)
 FILES=$META/files
 HOMECFG=$FILES/home/brave/.config   # brave's own: its session's environment and Brave's service
 mkdir -p "$FILES/etc/network" "$FILES/etc/sysctl.d" "$HOMECFG/environment.d" "$HOMECFG/systemd/user/default.target.wants"
@@ -45,7 +47,6 @@ EOF
 ln -s ../browser-session.service "$HOMECFG/systemd/user/default.target.wants/browser-session.service"   # enabled
 # ping for users: systemd's own 0-2147483647 is refused in a container (wider than its ID map)
 echo 'net.ipv4.ping_group_range = 0 65535' > "$FILES/etc/sysctl.d/60-ping.conf"
-chmod -R a+rX "$FILES"
 
 # The rootfs: Brave from its repository; systemd, ifupdown with dhcpcd; user brave (1000), whose
 # session (lingering: no login) runs browser-session.service. Video decoding (VA-API): intel-media-va-driver
@@ -57,11 +58,10 @@ mmdebstrap --mode=unshare --variant=apt --arch=amd64 --skip=output/dev \
 	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,brave-browser,libpulse0,intel-media-va-driver,mesa-va-drivers,fonts-noto-color-emoji,fonts-noto-cjk,tzdata \
 	--customize-hook="upload $META/brave.gpg $KEYRING" --customize-hook="sed -i 's#$META/brave.gpg#$KEYRING#' \"\$1/etc/apt/sources.list\"" \
 	--customize-hook='chroot "$1" useradd -m -u 1000 -U -s /bin/bash brave' \
-	--customize-hook="sync-in $FILES /" \
-	--customize-hook='cd "$1" && chown -hR 0:0 etc/network/interfaces etc/sysctl.d/60-ping.conf' \
-	--customize-hook='cd "$1" && chmod -R go-w etc/network/interfaces etc/sysctl.d/60-ping.conf home/brave/.config' \
+	--customize-hook="tar -C $FILES --owner=0 --group=0 -c . | tar -C \"\$1\" -x --no-overwrite-dir" \
 	--customize-hook='cd "$1" && chown -hR 1000:1000 home/brave && chmod 700 home/brave' \
 	--customize-hook='mkdir -p "$1/var/lib/systemd/linger" && touch "$1/var/lib/systemd/linger/brave"' \
+	--customize-hook='rm -f "$1/etc/apt/apt.conf.d/99mmdebstrap"' \
 	--customize-hook='echo LXC_NAME > "$1/etc/hostname"' \
 	--customize-hook='printf "127.0.0.1\tlocalhost\n127.0.1.1\tLXC_NAME\n::1\tlocalhost ip6-localhost ip6-loopback\n" > "$1/etc/hosts"' \
 	"$RELEASE" "$NAME.rootfs.tar.xz" "deb http://deb.debian.org/debian $RELEASE main" "deb [signed-by=$META/brave.gpg] $BRAVE/ stable main"

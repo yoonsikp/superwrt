@@ -1,4 +1,4 @@
-#!/bin/sh -eu
+#!/bin/sh
 # A sway LXC image: Debian amd64 with systemd and Debian's defaults (ifupdown with DHCP, D-Bus user session),
 # a login screen (greetd, gtkgreet) and sway as the session, nested on desktop0, with Alacritty as its terminal.
 # Nothing unique. Built rootless with mmdebstrap (uidmap, ranges in /etc/subuid, /etc/subgid; not x86_64:
@@ -9,13 +9,15 @@
 #   lxc-create -n desktopN -f desktopN.conf -t local -- --metadata NAME.meta.tar.xz --fstree NAME.rootfs.tar.xz
 # then the network, slot mount and render node in its config, as in lxc/desktop/desktop1.lxc.template.
 # The login screen takes user without a password (root stays locked; set one: lxc-attach -n desktopN -- passwd user)
+set -eu   # also when run as sh SCRIPT (the #! line is ignored then)
+umask 022   # the files below: root's 644/755 in the image
 RELEASE=${RELEASE:-trixie}
 NAME=${1:-sway-$RELEASE}
 SLOT=/mnt/slot
 META=$(mktemp -d)
 trap 'rm -r "$META"' EXIT
 
-# Files for the rootfs (copied in as root)
+# Files for the rootfs (copied in owned by root; folders already in the image keep their owner and mode)
 FILES=$META/files
 mkdir -p "$FILES/etc/network" "$FILES/etc/sysctl.d" "$FILES/etc/greetd" "$FILES/etc/sway/config-vars.d" "$FILES/usr/local/bin"
 printf 'auto lo\niface lo inet loopback\n\nauto eth0\niface eth0 inet dhcp\niface eth0 inet6 auto\n' \
@@ -44,16 +46,13 @@ ln -s sway-session "$FILES/usr/local/bin/sway"   # the name the login screen sho
 echo 'set $term alacritty' > "$FILES/etc/sway/config-vars.d/50-term.conf"
 # ping for users: systemd's own 0-2147483647 is refused in a container (wider than its ID map)
 echo 'net.ipv4.ping_group_range = 0 65535' > "$FILES/etc/sysctl.d/60-ping.conf"
-chmod -R a+rX "$FILES"
 
 # The rootfs, without recommends (sway's: foot, wmenu, polkitd): systemd, ifupdown with dhcpcd; sway, Alacritty;
 # greetd, gtkgreet with the Breeze GTK theme. User user (1000) with an empty password: logs in with none (PAM's nullok)
 mmdebstrap --mode=unshare --variant=apt --arch=amd64 --skip=output/dev --aptopt='APT::Install-Recommends "false"' \
 	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,sway,alacritty,greetd,gtkgreet,breeze-gtk-theme \
 	--customize-hook='chroot "$1" useradd -m -u 1000 -U -s /bin/bash user' --customize-hook='chroot "$1" passwd -d user' \
-	--customize-hook="sync-in $FILES /" \
-	--customize-hook='cd "$1" && chown -hR 0:0 etc/network/interfaces etc/sysctl.d/60-ping.conf etc/greetd etc/sway/config-vars.d usr/local/bin' \
-	--customize-hook='cd "$1" && chmod -R go-w etc/network/interfaces etc/sysctl.d/60-ping.conf etc/greetd etc/sway/config-vars.d usr/local/bin/sway-session' \
+	--customize-hook="tar -C $FILES --owner=0 --group=0 -c . | tar -C \"\$1\" -x --no-overwrite-dir" \
 	--customize-hook='cd "$1" && chown -hR 1000:1000 home/user && chmod 700 home/user' \
 	--customize-hook='rm -f "$1/etc/apt/apt.conf.d/99mmdebstrap"' \
 	--customize-hook='echo LXC_NAME > "$1/etc/hostname"' \
