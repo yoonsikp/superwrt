@@ -46,7 +46,8 @@ chmod -R a+rX "$FILES"
 
 # The rootfs, without recommends (Plasma's pull in much more): systemd, ifupdown with dhcpcd; Plasma, Konsole,
 # Alacritty, System Settings, the sound applet (plasma-pa: the host's PulseAudio through PULSE_SERVER), battery
-# and power (upower, powerdevil), file dialogs for other apps (xdg-desktop-portal-kde; FUSE: desktop1.lxc.template), video decoding (VA-API: Intel, AMD); greetd, gtkgreet with the Breeze GTK theme.
+# and power (upower, powerdevil), file dialogs for other apps (xdg-desktop-portal-kde; FUSE: desktop1.lxc.template),
+# video decoding (VA-API: Intel, AMD); greetd, gtkgreet with the Breeze GTK theme.
 # User user (1000) with an empty password: logs in with none (PAM's nullok)
 mmdebstrap --mode=unshare --variant=apt --arch=amd64 --skip=output/dev --aptopt='APT::Install-Recommends "false"' \
 	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,plasma-desktop,plasma-workspace,kwin-wayland,konsole,alacritty,systemsettings,plasma-pa,upower,powerdevil,xdg-desktop-portal-kde,intel-media-va-driver,mesa-va-drivers,greetd,gtkgreet,breeze-gtk-theme \
