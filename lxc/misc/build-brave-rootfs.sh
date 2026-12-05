@@ -29,7 +29,7 @@ XDG_SESSION_TYPE=wayland
 XDG_CURRENT_DESKTOP=sway
 PULSE_SERVER=unix:/mnt/slot/pulse/native
 EOF
-cat > "$HOMECFG/systemd/user/brave-session.service" <<'EOF'
+cat > "$HOMECFG/systemd/user/browser-session.service" <<'EOF'
 [Unit]
 Description=Brave on desktop0 (slot /mnt/slot), straight on its socket
 
@@ -42,13 +42,13 @@ RestartSec=2
 [Install]
 WantedBy=default.target
 EOF
-ln -s ../brave-session.service "$HOMECFG/systemd/user/default.target.wants/brave-session.service"   # enabled
+ln -s ../browser-session.service "$HOMECFG/systemd/user/default.target.wants/browser-session.service"   # enabled
 # ping for users: systemd's own 0-2147483647 is refused in a container (wider than its ID map)
 echo 'net.ipv4.ping_group_range = 0 65535' > "$FILES/etc/sysctl.d/60-ping.conf"
 chmod -R a+rX "$FILES"
 
 # The rootfs: Brave from its repository; systemd, ifupdown with dhcpcd; user brave (1000), whose
-# session (lingering: no login) runs brave-session.service. Video decoding (VA-API): intel-media-va-driver
+# session (lingering: no login) runs browser-session.service. Video decoding (VA-API): intel-media-va-driver
 # (Intel, Broadwell on), mesa-va-drivers (AMD); emoji; tzdata. libpulse0: Brave plays through PulseAudio
 # (PULSE_SERVER) only if it finds the library, otherwise ALSA, which has no card here
 curl -fsS -o "$META/brave.gpg" $BRAVE/brave-browser-archive-keyring.gpg
