@@ -25,7 +25,7 @@ MESA_LLVM=1 lxc/desktop0/build-rootfs.sh ./desktop0-out
 ```
 
 
-## Secure Wayland/PulseAudio Sockets
+## Secure Compositor (desktop0)
 Runs Sway in a read-only Alpine Container, with a tagged Wayland socket and protected PulseAudio socket for each container.
 The container GUIs are displayed only on their permitted `desktop[1-6]` workspaces, fullscreen by default.
 Press `Ctrl+Alt+<n>` to access the respective `desktop[n]` workspace.  Hold `Ctrl+Alt` to see the current workspace.
