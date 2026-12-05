@@ -1,0 +1,72 @@
+#!/bin/sh -eu
+# A Brave LXC image: Debian amd64 with systemd and Debian's defaults (ifupdown with DHCP, D-Bus user session),
+# Brave as user brave, straight on desktop0 (no compositor of its own), nothing unique. Built rootless with mmdebstrap (uidmap, ranges in /etc/subuid,
+# /etc/subgid; not x86_64: qemu-user-static). Writes NAME.rootfs.tar.xz and NAME.meta.tar.xz (default NAME
+# brave-trixie). On the box, the ID map given at create (it decides how the files are unpacked; lxc-create
+# fills in the name), e.g. desktop3.conf:
+#   lxc.idmap = u 0 3000000 65536
+#   lxc.idmap = g 0 3000000 65536
+#   lxc-create -n desktopN -f desktopN.conf -t local -- --metadata NAME.meta.tar.xz --fstree NAME.rootfs.tar.xz
+# then the network, slot mount and render node in its config, as in lxc/desktop/desktop1.lxc.template
+RELEASE=${RELEASE:-trixie}
+NAME=${1:-brave-$RELEASE}
+BRAVE=https://brave-browser-apt-release.s3.brave.com
+KEYRING=/usr/share/keyrings/brave-browser-archive-keyring.gpg   # in the image; the build uses the downloaded copy
+META=$(mktemp -d)
+chmod 755 "$META"   # apt checks signatures as its _apt user
+trap 'rm -r "$META"' EXIT
+
+# Files for the rootfs (copied in as root)
+FILES=$META/files
+HOMECFG=$FILES/home/brave/.config   # brave's own: its session's environment and Brave's service
+mkdir -p "$FILES/etc/network" "$FILES/etc/sysctl.d" "$HOMECFG/environment.d" "$HOMECFG/systemd/user/default.target.wants"
+printf 'auto lo\niface lo inet loopback\n\nauto eth0\niface eth0 inet dhcp\niface eth0 inet6 auto\n' \
+	> "$FILES/etc/network/interfaces"
+# brave's session environment (Brave, and anything D-Bus starts for it): the slot's display and sound
+cat > "$HOMECFG/environment.d/50-slot.conf" <<'EOF'
+WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0
+XDG_SESSION_TYPE=wayland
+XDG_CURRENT_DESKTOP=sway
+PULSE_SERVER=unix:/mnt/slot/pulse/native
+EOF
+cat > "$HOMECFG/systemd/user/brave-session.service" <<'EOF'
+[Unit]
+Description=Brave on desktop0 (slot /mnt/slot), straight on its socket
+
+[Service]
+ExecStart=/usr/bin/brave-browser --ozone-platform=wayland
+# Waits for desktop0 at boot, reconnects when desktop0 restarts
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target
+EOF
+ln -s ../brave-session.service "$HOMECFG/systemd/user/default.target.wants/brave-session.service"   # enabled
+# ping for users: systemd's own 0-2147483647 is refused in a container (wider than its ID map)
+echo 'net.ipv4.ping_group_range = 0 65535' > "$FILES/etc/sysctl.d/60-ping.conf"
+chmod -R a+rX "$FILES"
+
+# The rootfs: Brave from its repository; systemd, ifupdown with dhcpcd; user brave (1000), whose
+# session (lingering: no login) runs brave-session.service. Video decoding (VA-API): intel-media-va-driver
+# (Intel, Broadwell on), mesa-va-drivers (AMD); emoji; tzdata. libpulse0: Brave plays through PulseAudio
+# (PULSE_SERVER) only if it finds the library, otherwise ALSA, which has no card here
+curl -fsS -o "$META/brave.gpg" $BRAVE/brave-browser-archive-keyring.gpg
+mmdebstrap --mode=unshare --variant=apt --arch=amd64 --skip=output/dev \
+	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,brave-browser,libpulse0,intel-media-va-driver,mesa-va-drivers,fonts-noto-color-emoji,tzdata \
+	--customize-hook="upload $META/brave.gpg $KEYRING" --customize-hook="sed -i 's#$META/brave.gpg#$KEYRING#' \"\$1/etc/apt/sources.list\"" \
+	--customize-hook='chroot "$1" useradd -m -u 1000 -U brave' \
+	--customize-hook="sync-in $FILES /" \
+	--customize-hook='cd "$1" && chown -R 0:0 etc/network/interfaces etc/sysctl.d/60-ping.conf && chown -hR 1000:1000 home/brave && chmod 700 home/brave && chmod -R go-w etc/network/interfaces etc/sysctl.d/60-ping.conf home/brave/.config' \
+	--customize-hook='mkdir -p "$1/var/lib/systemd/linger" && touch "$1/var/lib/systemd/linger/brave"' \
+	--customize-hook='echo LXC_NAME > "$1/etc/hostname"' \
+	--customize-hook='printf "127.0.0.1\tlocalhost\n127.0.1.1\tLXC_NAME\n::1\tlocalhost ip6-localhost ip6-loopback\n" > "$1/etc/hosts"' \
+	"$RELEASE" "$NAME.rootfs.tar.xz" "deb http://deb.debian.org/debian $RELEASE main" "deb [signed-by=$META/brave.gpg] $BRAVE/ stable main"
+
+# The metadata: the files lxc-create fills in, what it leaves out (unprivileged: no device nodes, LXC
+# makes /dev at each start), and the container config (config-user: unprivileged)
+printf 'etc/hostname\netc/hosts\n' > "$META/templates"
+echo './dev/*' > "$META/excludes-user"
+printf 'lxc.include = LXC_TEMPLATE_CONFIG/common.conf\nlxc.arch = x86_64\n' > "$META/config"
+{ cat "$META/config"; echo 'lxc.include = LXC_TEMPLATE_CONFIG/userns.conf'; } > "$META/config-user"
+tar -cJf "$NAME.meta.tar.xz" -C "$META" config config-user templates excludes-user
