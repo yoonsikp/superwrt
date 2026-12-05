@@ -9,7 +9,7 @@ set -eu
 
 ALPINE=${ALPINE:-3.23} MIRROR=${MIRROR:-https://dl-cdn.alpinelinux.org/alpine} ARCH=x86_64
 EXTRA_CA=${EXTRA_CA:-} MESA_LLVM=${MESA_LLVM:-} SWAY_SOURCE=${SWAY_SOURCE:-}
-# bash: udev-seat.sh; jetbrains font: the login terminal (the cursor theme: simp1e-dark.tar.xz, below)
+# bash: udev-seat.sh; jetbrains font: the login terminal (the cursor theme: simp1e-mix-dark.tar.xz, below)
 PACKAGES="sway seatd foot mesa-dri-gallium libinput font-dejavu font-jetbrains-mono-vf socat tini bash"
 BUILD_DEPS="build-base wayland-dev wayland-protocols pkgconf"
 # sway and Mesa: the same sources as Alpine's packages (aports, 3.23)
@@ -142,10 +142,10 @@ run 'getent group seat >/dev/null || addgroup -S seat
 	delgroup audio 2>/dev/null
 	addgroup -g 65001 audio && adduser -D -u 65001 -G audio -s /sbin/nologin audio'
 cp -R "$HERE/rootfs/." "$ROOT/"
-# Cursor theme: Simp1e Dark (GPL-3.0, gitlab.com/cursors/simp1e, release 20230817 as built on gnome-look;
+# Cursor theme: Simp1e Mix Dark (GPL-3.0, gitlab.com/cursors/simp1e, release 20230817 as built on gnome-look;
 # not packaged by Alpine), sharp at 24 px: solid strokes, little anti-aliasing
 mkdir -p "$ROOT/usr/share/icons"
-tar -xJf "$HERE/simp1e-dark.tar.xz" -C "$ROOT/usr/share/icons"
+tar -xJf "$HERE/simp1e-mix-dark.tar.xz" -C "$ROOT/usr/share/icons"
 cp "$HERE/udev-seat.sh" "$ROOT/usr/local/bin/"
 chmod 755 "$ROOT/usr/local/bin/"* "$ROOT/usr/local/sbin/"*
 chmod 644 "$ROOT/etc/sway/config" "$ROOT/etc/sway/local.conf"

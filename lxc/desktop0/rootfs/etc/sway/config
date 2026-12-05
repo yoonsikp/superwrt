@@ -5,9 +5,9 @@
 # It is included first; everything after it is policy and wins over it.
 # (Defaults it may change go before it.)
 
-# Cursor theme (Simp1e-Dark, build-rootfs.sh), 24 px at scale 1 (drawn at 24, 32,
+# Cursor theme (Simp1e-Mix-Dark, build-rootfs.sh), 24 px at scale 1 (drawn at 24, 32,
 # 48, 72): sway loads size x output scale and passes it on to its clients
-seat * xcursor_theme Simp1e-Dark 24
+seat * xcursor_theme Simp1e-Mix-Dark 24
 
 # Title bar (and label) font size; the host's config may set its own, e.g.
 #   set $title_font_size 11
