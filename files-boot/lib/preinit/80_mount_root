@@ -89,7 +89,7 @@ zfs_overlay() {
 # ask_key create|load DATASET: overlay-key on the serial console and, through desktop0's login
 # socket (as /etc/init.d/login_sock), on the screen; done when either has given the key
 ask_key() {
-	local d n pids
+	local d n pids SLOTS SYSPATH
 	/usr/libexec/overlay-key "$1" "$2" </dev/console >/dev/console 2>&1 & pids=$!
 	kmodloader   # then up to 10 s for a keyboard (desktop0 has no input hotplug)
 	for d in 1 2 3 4 5 6 7 8 9 10; do grep -qsx 120013 /sys/class/input/input*/capabilities/ev && break; sleep 1; done
@@ -98,17 +98,25 @@ ask_key() {
 			mkdir -p "/dev/${n%/*}" && mknod "/dev/$n" c $(tr : ' ' < "$d/dev")
 	done
 	mkdir -p /tmp/run   # /run is /var/run in the image (files-boot/run), /var is /tmp
-	mkdir -p /run/desktop/login /run/desktop/1/wayland /run/desktop/2/wayland \
-		/run/desktop/3/wayland /run/desktop/4/wayland /run/desktop/5/wayland /run/desktop/6/wayland
+	# as /etc/init.d/desktop and login_sock: the slots, the login folder, desktop0's entry point
+	SLOTS="1 2 3 4 5 6" SYSPATH=/rom/usr/share/lxc-system
+	for n in $SLOTS; do
+		mkdir -p "/run/desktop/$n/wayland" "/run/desktop/$n/pulse"
+		chown 65000:65000 "/run/desktop/$n/wayland"; chown 65001:65001 "/run/desktop/$n/pulse"
+	done
+	mkdir -p /run/desktop/login
 	chmod 700 /run/desktop; chmod 755 /run/desktop/login
 	mount --bind / /rom
+	. /lib/functions/desktop0.sh
+	desktop0_up
 	socat "UNIX-LISTEN:/run/desktop/login/login.sock,fork,max-children=1,unlink-early,mode=0600,user=65000" \
 		"EXEC:/usr/libexec/overlay-key $1 $2,pty,setsid,ctty,stderr,sane,ixon=0" & pids="$pids $!"
-	lxc-start -P /rom/usr/share/lxc-system -n desktop0 -s lxc.environment=UDEV_SEAT_ALL=1
+	lxc-start -P $SYSPATH -n desktop0 -s lxc.environment=UDEV_SEAT_ALL=1
 	echo "- overlay passphrase: serial console, or Ctrl+Alt+0 on the screen -" >/dev/console
 	until [ "$(zfs get -H -o value keystatus "$2" 2>/dev/null)" = available ]; do sleep 1; done
-	lxc-stop -P /rom/usr/share/lxc-system -n desktop0 -k
+	lxc-stop -P $SYSPATH -n desktop0 -k
 	kill $pids 2>/dev/null
+	desktop0_down
 	umount /rom
 }
 
