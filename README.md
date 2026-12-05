@@ -1,10 +1,11 @@
 # superwrt
 
-Custom OpenWrt x86/64 build: Secure Boot, lockdown kernel, verified root with dm-verity, built-in
+The perfect kiosk / couch web browser.
+
+Custom OpenWrt x86/64: Secure Boot, lockdown kernel, verified root with dm-verity, built-in
 Wayland compositor with security-tagged sockets and direct scanout, Intel/AMD GPU drivers for VAAPI,
 ZFS hotplug, PulseAudio (hotplug), PREEMPT
 
-Essentially this is your perfect kiosk / couch web browser.
 
 ```
 build.sh      - prepare an OpenWrt tree and build it
