@@ -15,9 +15,10 @@ META=$(mktemp -d)
 chmod 755 "$META"   # apt checks signatures as its _apt user
 trap 'rm -r "$META"' EXIT
 
-# The rootfs: Brave from its repository, cage, tini; user brave (1000) with a private runtime folder
+# The rootfs: Brave from its repository, cage, tini; user brave (1000) with a private runtime folder.
+# dbus-x11: Brave's session bus without systemd (the default, dbus-user-session, pulls it in)
 curl -fsS -o "$META/brave.gpg" $BRAVE/brave-browser-archive-keyring.gpg
-mmdebstrap --mode=unshare --variant=apt --arch=amd64 --include=brave-browser,cage,tini,ca-certificates,passwd \
+mmdebstrap --mode=unshare --variant=apt --arch=amd64 --include=brave-browser,cage,tini,ca-certificates,passwd,dbus-x11 \
 	--customize-hook="upload $META/brave.gpg $KEYRING" --customize-hook="sed -i 's#$META/brave.gpg#$KEYRING#' \"\$1/etc/apt/sources.list\"" \
 	--customize-hook='chroot "$1" useradd -m -u 1000 -U brave' \
 	--customize-hook='chroot "$1" install -d -m 700 -o brave -g brave /home/brave/.run' \
