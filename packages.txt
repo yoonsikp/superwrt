@@ -218,6 +218,9 @@ lxc-stop
 # brings newuidmap/newgidmap (setuid) for the ID mapping (lxc-start)
 lxc-usernsexec
 lxc-unprivileged
+# xz: lxc-create's local template (images built by lxc/misc/build-brave-rootfs.sh) refuses
+# to run without the xz program (lxc-create itself comes with luci-app-lxc)
+xz
 # util-linux mount (2.41, /usr/bin/mount: found before BusyBox's /bin/mount in
 # PATH): idmapped binds for shares between desktops
 # (mount --bind -o X-mount.idmap=..., 2.39+); BusyBox mount can't make them
