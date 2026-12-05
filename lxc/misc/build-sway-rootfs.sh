@@ -15,6 +15,7 @@ RELEASE=${RELEASE:-trixie}
 NAME=${1:-sway-$RELEASE}
 SLOT=/mnt/slot
 META=$(mktemp -d)
+chmod 755 "$META"   # the hooks run as mmdebstrap's root, not as this user
 trap 'rm -r "$META"' EXIT
 
 # Files for the rootfs (copied in owned by root; folders already in the image keep their owner and mode)

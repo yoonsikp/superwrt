@@ -15,7 +15,7 @@ NAME=${1:-brave-$RELEASE}
 BRAVE=https://brave-browser-apt-release.s3.brave.com
 KEYRING=/usr/share/keyrings/brave-browser-archive-keyring.gpg   # in the image; the build uses the downloaded copy
 META=$(mktemp -d)
-chmod 755 "$META"   # apt checks signatures as its _apt user
+chmod 755 "$META"   # the hooks run as mmdebstrap's root, not as this user; apt checks the key as _apt
 trap 'rm -r "$META"' EXIT
 
 # Files for the rootfs (copied in owned by root; folders already in the image keep their owner and mode)
