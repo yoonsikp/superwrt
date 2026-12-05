@@ -4,7 +4,7 @@ The perfect couch web browser and mini-lab combo based on OpenWrt and LXC.
 Built-in Wayland compositor with security-tagged sockets and direct scanout.
 Secure GPU-acceleration and audio for containers.
 Blazing fast system upgrades (<30 seconds).
-Designed ground-up for harsh environments (ZFS hotplug, verified root, lockdown kernel)
+Battle-tested in harsh environments (ZFS hotplug, verified root, lockdown kernel)
 
 ## Quick Build
 ```
