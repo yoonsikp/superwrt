@@ -130,3 +130,21 @@ CONFIG_TRANSPARENT_HUGEPAGE=y
 CONFIG_TRANSPARENT_HUGEPAGE_MADVISE=y
 # CONFIG_TRANSPARENT_HUGEPAGE_NEVER is not set
 # CONFIG_READ_ONLY_THP_FOR_FS is not set
+
+# zram error correction (patches/0005-*, the zram swap in packages.txt):
+# every stored page gets a CRC32 and Reed-Solomon parity, so bytes that
+# change in RAM (bit flips; the box has no ECC memory) are corrected when
+# the page is swapped back in, instead of the program getting wrong memory.
+# 8 parity bytes per codeword of up to 255 bytes: corrects 4 wrong bytes in
+# each, for about 4% more zram memory (huge, incompressible pages:
+# about 140 bytes each). On for every zram device from creation and after
+# each reset (the zram-swap init script resets before setting disksize);
+# change with /sys/block/zramX/fec_roots before disksize (0: off), or for
+# all devices with the module parameter zram.fec_roots. Counters:
+# /sys/block/zramX/fec_stat (roots, CRC and parity bytes stored, pages
+# corrected, bytes corrected, uncorrectable pages). Needs a kernel without
+# ZRAM_WRITEBACK and ZRAM_MULTI_COMP (both off in OpenWrt's kmod-zram).
+# zram.ko then needs reed_solomon.ko: kmod-zram depends on kmod-reed-solomon
+# (patches/0005-*).
+CONFIG_ZRAM_FEC=y
+CONFIG_ZRAM_FEC_DEF_ROOTS=8
