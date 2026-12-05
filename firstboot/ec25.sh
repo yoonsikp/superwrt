@@ -133,6 +133,11 @@ EOF
 # boot (S10), before zram starts (S15), so the first boot already uses it
 uci set system.@system[0].zram_comp_algo='lzo-rle'
 
+# LuCI (uhttpd): requests may run 120 s instead of 60 before uhttpd gives up
+# (long actions, e.g. creating a container)
+uci set uhttpd.main.script_timeout='120'
+uci commit uhttpd
+
 uci set system.@system[0].ec25_done=1
 uci commit system
 
