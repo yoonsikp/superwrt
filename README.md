@@ -1,6 +1,6 @@
 # superwrt
 
-The perfect kiosk / couch web browser.
+The perfect couch web browser and mini-lab combo.
 
 Custom OpenWrt x86/64: Secure Boot, lockdown kernel, verified root with dm-verity, built-in
 Wayland compositor with security-tagged sockets and direct scanout, Intel/AMD GPU drivers for VAAPI,
