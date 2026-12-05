@@ -101,6 +101,6 @@ Only the mapped IDs work there: folders written to must be owned by 1000 on
 the disk (`chown 1000:1000` the top once), and root inside can't create
 files (`EOVERFLOW`). To allow root too, as root on the disk (so only with
 `nosuid,nodev`): `X-mount.idmap='b:0:3000000:1 b:1000:3001000:1'`. Mount
-the disk itself `nosuid,nodev`, and unmount the
-binds before the disk when it goes. Tested on the box with tmpfs and ZFS
-2.4.5; groups and more users: `ideas.md`.
+the disk itself `nosuid,nodev`, and unmount the binds before the disk when
+it goes. Tested on the box with tmpfs and ZFS 2.4.5; groups and more users:
+`ideas.md`.
