@@ -14,7 +14,7 @@ etc/pulse/system.pa                     PulseAudio's socket: /run/pulse-share (d
 etc/pulse/client.conf                   pactl and friends on the host use /run/pulse-share
 etc/hotplug.d/sound/50-pulseaudio       adds and removes sound cards in PulseAudio
 etc/sway/config                         local sway settings for desktop0 (kept across sysupgrade)
-lib/upgrade/keep.d/desktop              kept across sysupgrade: sway config, machine-id, PulseAudio state
+lib/upgrade/keep.d/desktop              kept across sysupgrade: sway config, machine-id, PulseAudio state, subuid/subgid
 usr/share/lxc-system/desktop0/config    desktop0's LXC config (read-only, from /rom)
 usr/share/lxc-system/desktop0/rootfs/   desktop0's root filesystem (made by lxc/desktop0/build-rootfs.sh)
 ```

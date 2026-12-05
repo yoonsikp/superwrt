@@ -3,3 +3,6 @@
 # PulseAudio's state and its file names (/etc/init.d/pulseaudio)
 /etc/machine-id
 /etc/pulse-state/
+# Subordinate ID ranges: desktop0's (/etc/init.d/desktop adds it), the desktops'
+/etc/subuid
+/etc/subgid
