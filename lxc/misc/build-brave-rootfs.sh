@@ -17,8 +17,9 @@ trap 'rm -r "$META"' EXIT
 
 # The rootfs: Brave from its repository, cage, tini; user brave (1000) with a private runtime folder.
 # dbus-x11: Brave's session bus without systemd (the default, dbus-user-session, pulls it in)
+# Video decoding (VA-API): intel-media-va-driver (Intel, Broadwell on), mesa-va-drivers (AMD); emoji; tzdata
 curl -fsS -o "$META/brave.gpg" $BRAVE/brave-browser-archive-keyring.gpg
-mmdebstrap --mode=unshare --variant=apt --arch=amd64 --include=brave-browser,cage,tini,ca-certificates,passwd,dbus-x11 \
+mmdebstrap --mode=unshare --variant=apt --arch=amd64 --include=brave-browser,cage,tini,ca-certificates,passwd,dbus-x11,intel-media-va-driver,mesa-va-drivers,fonts-noto-color-emoji,tzdata \
 	--customize-hook="upload $META/brave.gpg $KEYRING" --customize-hook="sed -i 's#$META/brave.gpg#$KEYRING#' \"\$1/etc/apt/sources.list\"" \
 	--customize-hook='chroot "$1" useradd -m -u 1000 -U brave' \
 	--customize-hook='chroot "$1" install -d -m 700 -o brave -g brave /home/brave/.run' \
