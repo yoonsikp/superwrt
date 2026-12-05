@@ -10,9 +10,10 @@ USE_PROCD=1
 #   /run/pulse-share exists when desktop0 mounts it
 # - module loading allowed (no --disallow-module-loading): sound cards
 #   plugged in later are added with pactl (/etc/hotplug.d/sound/50-pulseaudio)
-# - /run/pulse-share (pulse, group 65001 = desktop0's "audio", 0750): the
-#   one socket's folder; desktop0's sec_pulse relays it to the desktops
-#   (no recording), host users other than root can't reach it
+# - /run/pulse-share (pulse, group = desktop0's "audio" on the host: its
+#   base + 65001, 165001, from desktop0's config; 0750): the one socket's
+#   folder; desktop0's sec_pulse relays it to the desktops (no recording),
+#   host users other than root can't reach it
 # - /etc/machine-id, made once (kept across sysupgrade, keep.d/desktop):
 #   PulseAudio names its state files after it, else after the hostname (a
 #   new hostname would start with default volumes)
@@ -32,9 +33,10 @@ start_service() {
 		chmod 0750 /var/run/pulse
 		chown pulse:pulse /var/run/pulse
 	}
+	D0_ID=$(sed -n 's/^lxc.idmap = u 0 \([0-9][0-9]*\) .*/\1/p' /rom/usr/share/lxc-system/desktop0/config)
 	mkdir -p /run/pulse-share
 	chmod 0750 /run/pulse-share
-	chown pulse:65001 /run/pulse-share
+	chown "pulse:$((${D0_ID:-0} + 65001))" /run/pulse-share
 	mkdir -p /etc/pulse-state
 	chmod 0700 /etc/pulse-state
 	chown -R pulse:pulse /etc/pulse-state   # also files restored by sysupgrade

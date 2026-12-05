@@ -87,6 +87,10 @@ uci set network.@device[-1].mtu='1420'
 # Use multiple CPUs for receiving packets
 uci set network.globals.packet_steering='1'
 
+# Keep br-lan when its own ports are gone (e.g. Wi-Fi restarted): netifd would delete and recreate it, and
+# the containers' veths (added by LXC, unknown to netifd) would be left outside the new bridge
+uci set network.@device[0].bridge_empty='1'   # @device[0]: br-lan, generated first (wwan0's section comes later)
+
 # Commit Networking Settings
 uci commit network
 
@@ -116,6 +120,7 @@ fi
 #chmod 666 /dev/dri/card0
 chmod 666 /dev/dri/renderD128
 chmod 666 /dev/net/tun
+chmod 666 /dev/fuse
 
 # Unfiltered PulseAudio for every host user (and any desktop that mounts
 # /run/pulse-share), mic included; undone by a pulseaudio restart. Better:
@@ -123,6 +128,16 @@ chmod 666 /dev/net/tun
 #chmod 0755 /run/pulse-share
 
 EOF
+
+# zram swap (zram-swap, packages.txt): lzo-rle, LZO's faster variant for
+# runs of zeros (the package's default is plain lzo). uci-defaults run in
+# boot (S10), before zram starts (S15), so the first boot already uses it
+uci set system.@system[0].zram_comp_algo='lzo-rle'
+
+# LuCI firmware upload: uhttpd kills a CGI request after script_timeout from its start, and the
+# upload (cgi-upload) is one request, so a large image on a slower link needs more than 60 s
+uci set uhttpd.main.script_timeout='120'
+uci commit uhttpd
 
 uci set system.@system[0].ec25_done=1
 uci commit system

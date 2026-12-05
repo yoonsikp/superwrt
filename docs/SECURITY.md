@@ -41,7 +41,7 @@ Ctrl+Alt+0 in desktop0 (that one needs desktop0 running); debugging boot
 problems needs the serial console.
 
 The desktops (`/etc/init.d/desktop`, desktop0, Ctrl+Alt+0…6):
-[`lxc/README.md`](lxc/README.md).
+[`lxc/misc/compositor.md`](../lxc/misc/compositor.md).
 
 ### Boot hardening (`diffconfig`)
 
@@ -154,19 +154,6 @@ boot menu or editable command line.
       host's root password. Move root login out of desktop0 (serial or SSH
       only), or log into an unprivileged admin account there that needs a
       second factor (e.g. a FIDO key, `fido` branch).
-- [ ] **desktop0 is privileged**: root in it is host root, kept in check by
-      dropped capabilities and seccomp only. Unprivileged desktop0: an
-      `lxc.idmap`, the rootfs as an idmapped mount (erofs supports it in
-      6.12: `FS_ALLOW_IDMAP`), device nodes (`card0`, `/dev/input/*`, also
-      hotplugged ones) owned by its mapped users, possibly no seatd
-      (`LIBSEAT_BACKEND=noop`), `lxc.prlimit.rtprio` instead of
-      `sys_nice` (done). Check first: LXC's `idmap=container` for the
-      rootfs. Until then, root in desktop0 can also `chmod`/`chown` the
-      host's own device nodes it has bind-mounted (`/dev/input/*`,
-      `/dev/dri/*`, they're the host's devtmpfs) and the backlight's
-      `brightness`: e.g. make the host's input devices readable by every
-      host user. desktop0 keeps `chown`; it owns those nodes as root, so
-      `chmod` needs no capability.
 - [x] **Unfiltered PulseAudio only for chosen desktops**: the second,
       open socket (`/run/pulse-open`, every host user, the mic included) is
       gone. A desktop gets everything only with `full_audio=1` in
@@ -198,24 +185,4 @@ boot menu or editable command line.
       kernel and kmod rebuild every time. Or: keep the key encrypted or
       offline between builds.
 
-## To check on a box
 
-None of this has run end to end yet (next full build: `build.sh`,
-`build-rootfs.sh`, `image.sh`, sysupgrade):
-
-- [ ] Layout: `/run/desktop/N/{wayland,pulse}` (root, display, audio),
-      entry points `/run/desktop-lxc/N/share` (0700, the container's root),
-      desktop0 from `/rom/usr/share/lxc-system` (`lxc-start -P`).
-- [ ] In desktop0: `/run/display` is `root:display` 0750 (user `audio`
-      can't reach the Wayland sockets or the login), `sec_pulse` runs as
-      `audio` on `/run/audio/N/native`.
-- [ ] In a desktop: `pactl info` works, `parecord` gets "Access denied",
-      pavucontrol opens without errors and lists no other desktop's
-      streams.
-- [ ] `/run/pulse-share` is `pulse:65001` 0750 (no host user but root gets
-      in); `/dev/snd/*` is `root:pulse` 0660.
-- [ ] Real-time sway (kernel without RT group scheduling,
-      `lxc.prlimit.rtprio`): `awk '{print $41}' /proc/$(pidof sway)/stat`
-      in desktop0 prints 2.
-- [ ] Shutdown: all desktops stop cleanly within procd's limit (22 s, then
-      desktop0 2 s).

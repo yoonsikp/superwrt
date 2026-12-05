@@ -1,0 +1,296 @@
+sway 1.11: title_overlay <seconds>
+
+Draws a window's title bar over its top for <seconds> when it has none of
+its own (fullscreen, or border none/pixel); the window keeps its size. In
+the same command list as "workspace" (criteria after a ;), the switch and
+the title bar come in one transaction, so in the same frame. For
+desktop0's desktop label. A shorter time never cuts a longer one short,
+0 hides it. The overlaid title bar takes no input: clicks and the
+pointer go to the window under it. Also: title_align center centres a
+title on the whole bar, moved left only to stay clear of the marks (sway
+centres it in what the marks leave, off centre). Applied after the other
+two patches. Base: sway 1.11.
+diff --git a/include/sway/commands.h b/include/sway/commands.h
+index 5210d3b..21f9939 100644
+--- a/include/sway/commands.h
++++ b/include/sway/commands.h
+@@ -189,6 +189,7 @@ sway_cmd cmd_tiling_drag;
+ sway_cmd cmd_tiling_drag_threshold;
+ sway_cmd cmd_title_align;
+ sway_cmd cmd_title_format;
++sway_cmd cmd_title_overlay;
+ sway_cmd cmd_titlebar_border_thickness;
+ sway_cmd cmd_titlebar_padding;
+ sway_cmd cmd_unbindcode;
+diff --git a/include/sway/tree/container.h b/include/sway/tree/container.h
+index 4fb2d72..b2d12b6 100644
+--- a/include/sway/tree/container.h
++++ b/include/sway/tree/container.h
+@@ -63,6 +63,8 @@ struct sway_container_state {
+ 	// These are in layout coordinates.
+ 	double content_x, content_y;
+ 	double content_width, content_height;
++
++	bool title_overlay; // title bar drawn over the window (title_overlay)
+ };
+ 
+ struct sway_container {
+@@ -103,6 +105,10 @@ struct sway_container {
+ 	char *title;           // The view's title (unformatted)
+ 	char *formatted_title; // The title displayed in the title bar
+ 	int title_width;
++
++	// title_overlay: the timer that hides the title bar again, and when
++	struct wl_event_source *title_overlay_timer;
++	int64_t title_overlay_until; // CLOCK_MONOTONIC, ms
+ 	
+ 	char *title_format;
+ 
+@@ -366,4 +372,11 @@ void container_update(struct sway_container *con);
+ 
+ void container_update_itself_and_parents(struct sway_container *con);
+ 
++/**
++ * Draw the container's title bar over its window (fullscreen, or without a
++ * title bar of its own) for ms milliseconds; never shortens a longer one.
++ * 0 hides it. Takes no space: the window keeps its size.
++ */
++void container_title_overlay(struct sway_container *con, int ms);
++
+ #endif
+diff --git a/sway/commands.c b/sway/commands.c
+index c2c12ee..83ae403 100644
+--- a/sway/commands.c
++++ b/sway/commands.c
+@@ -138,6 +138,7 @@ static const struct cmd_handler command_handlers[] = {
+ 	{ "sticky", cmd_sticky },
+ 	{ "swap", cmd_swap },
+ 	{ "title_format", cmd_title_format },
++	{ "title_overlay", cmd_title_overlay },
+ 	{ "unmark", cmd_unmark },
+ 	{ "urgent", cmd_urgent },
+ };
+diff --git a/sway/commands/title_overlay.c b/sway/commands/title_overlay.c
+new file mode 100644
+index 0000000..5070085
+--- /dev/null
++++ b/sway/commands/title_overlay.c
+@@ -0,0 +1,24 @@
++#include <stdlib.h>
++#include "sway/commands.h"
++#include "sway/config.h"
++#include "sway/tree/container.h"
++
++struct cmd_results *cmd_title_overlay(int argc, char **argv) {
++	struct cmd_results *error = NULL;
++	if ((error = checkarg(argc, "title_overlay", EXPECTED_EQUAL_TO, 1))) {
++		return error;
++	}
++	struct sway_container *con = config->handler_context.container;
++	if (!con || !con->view) {
++		return cmd_results_new(CMD_INVALID,
++			"Only windows can have a title overlay");
++	}
++	char *end;
++	double seconds = strtod(argv[0], &end);
++	if (end == argv[0] || *end || !(seconds >= 0 && seconds <= 3600)) {
++		return cmd_results_new(CMD_INVALID,
++			"Expected seconds (0 to 3600, 0 hides it)");
++	}
++	container_title_overlay(con, (int)(seconds * 1000));
++	return cmd_results_new(CMD_SUCCESS, NULL);
++}
+diff --git a/sway/desktop/transaction.c b/sway/desktop/transaction.c
+index 325a302..6dec14c 100644
+--- a/sway/desktop/transaction.c
++++ b/sway/desktop/transaction.c
+@@ -431,6 +431,13 @@ static void arrange_container(struct sway_container *con,
+ 			sway_assert(false, "unreachable");
+ 		}
+ 
++		// title_overlay: over the window's top, taking no space
++		if (title_bar && con->current.title_overlay &&
++				con->current.border != B_NORMAL) {
++			arrange_title_bar(con, 0, 0, width, container_titlebar_height());
++			wlr_scene_node_raise_to_top(&con->title_bar.tree->node);
++		}
++
+ 		int border_bottom = con->current.border_bottom ? border_width : 0;
+ 		int border_left = con->current.border_left ? border_width : 0;
+ 		int border_right = con->current.border_right ? border_width : 0;
+@@ -493,8 +500,19 @@ static void arrange_fullscreen(struct wlr_scene_tree *tree,
+ 	if (fs->view) {
+ 		fs_node = &fs->view->scene_tree->node;
+ 
+-		// if we only care about the view, disable any decorations
+-		wlr_scene_node_set_enabled(&fs->scene_tree->node, false);
++		if (fs->current.title_overlay) {
++			// title_overlay: the container's tree (borders off) holds only
++			// its title bar, above the view
++			wlr_scene_node_reparent(&fs->scene_tree->node, tree);
++			wlr_scene_node_set_enabled(&fs->scene_tree->node, true);
++			wlr_scene_node_set_enabled(&fs->border.tree->node, false);
++			wlr_scene_node_set_position(&fs->scene_tree->node, 0, 0);
++			arrange_title_bar(fs, 0, 0, width, container_titlebar_height());
++			wlr_scene_node_raise_to_top(&fs->title_bar.tree->node);
++		} else {
++			// if we only care about the view, disable any decorations
++			wlr_scene_node_set_enabled(&fs->scene_tree->node, false);
++		}
+ 	} else {
+ 		fs_node = &fs->scene_tree->node;
+ 		arrange_container(fs, width, height, true, container_get_gaps(fs));
+diff --git a/sway/input/cursor.c b/sway/input/cursor.c
+index 1fd57ec..b09cb81 100644
+--- a/sway/input/cursor.c
++++ b/sway/input/cursor.c
+@@ -38,6 +38,22 @@ static uint32_t get_current_time_msec(void) {
+ 	return now.tv_sec * 1000 + now.tv_nsec / 1000000;
+ }
+ 
++// title_overlay: the container whose title bar, drawn over its window,
++// holds this scene node (NULL for any other node, normal title bars too)
++static struct sway_container *title_overlay_at(struct wlr_scene_node *node) {
++	for (; node->parent; node = &node->parent->node) {
++		struct sway_container *con = scene_descriptor_try_get(
++			&node->parent->node, SWAY_SCENE_DESC_CONTAINER);
++		if (con && node == &con->title_bar.tree->node) {
++			bool over = con->current.title_overlay && con->view &&
++				(con->current.fullscreen_mode != FULLSCREEN_NONE ||
++				con->current.border != B_NORMAL);
++			return over ? con : NULL;
++		}
++	}
++	return NULL;
++}
++
+ /**
+  * Returns the node at the cursor's position. If there is a surface at that
+  * location, it is stored in **surface (it may not be a view).
+@@ -63,6 +79,17 @@ struct sway_node *node_at_coords(
+ 		}
+ 	}
+ 
++	// title_overlay: its title bar takes no input, the window under it does
++	struct sway_container *overlaid = scene_node ?
++		title_overlay_at(scene_node) : NULL;
++	if (overlaid) {
++		scene_node = wlr_scene_node_at(&overlaid->view->scene_tree->node,
++			lx, ly, sx, sy);
++		if (!scene_node) {
++			return &overlaid->node;
++		}
++	}
++
+ 	if (scene_node) {
+ 		// determine what wlr_surface we clicked on
+ 		if (scene_node->type == WLR_SCENE_NODE_BUFFER) {
+diff --git a/sway/meson.build b/sway/meson.build
+index 8042c89..9d15c2c 100644
+--- a/sway/meson.build
++++ b/sway/meson.build
+@@ -116,6 +116,7 @@ sway_sources = files(
+ 	'commands/tiling_drag_threshold.c',
+ 	'commands/title_align.c',
+ 	'commands/title_format.c',
++	'commands/title_overlay.c',
+ 	'commands/titlebar_border_thickness.c',
+ 	'commands/titlebar_padding.c',
+ 	'commands/unmark.c',
+diff --git a/sway/sway.5.scd b/sway/sway.5.scd
+index 11db135..02552c3 100644
+--- a/sway/sway.5.scd
++++ b/sway/sway.5.scd
+@@ -369,6 +369,14 @@ set|plus|minus|toggle <amount>
+ 	becomes fullscreen on the same workspace as the first container. In either
+ 	of those cases, the second container will gain focus.
+ 
++*title_overlay* <seconds>
++	Draws the window's title bar over the top of the window for <seconds>,
++	when it has none of its own (fullscreen, or *border* none or pixel). The
++	window keeps its size. A shorter time never cuts a longer one short; 0
++	hides it. With *workspace* in the same command list (_workspace x;
++	[criteria] title_overlay 5_: criteria need the ;) the switch and the
++	title bar show up in the same frame.
++
+ *title_format* <format>
+ 	Sets the format of window titles. The following placeholders may be used:
+ 
+diff --git a/sway/tree/container.c b/sway/tree/container.c
+index 0385d7c..d60b26d 100644
+--- a/sway/tree/container.c
++++ b/sway/tree/container.c
+@@ -2,6 +2,7 @@
+ #include <drm_fourcc.h>
+ #include <stdint.h>
+ #include <stdlib.h>
++#include <time.h>
+ #include <wayland-server-core.h>
+ #include <wlr/types/wlr_foreign_toplevel_management_v1.h>
+ #include <wlr/types/wlr_linux_dmabuf_v1.h>
+@@ -381,7 +382,11 @@ void container_arrange_title_bar(struct sway_container *con) {
+ 		if (title_align == ALIGN_RIGHT) {
+ 			h_padding = width - config->titlebar_h_padding - node->width;
+ 		} else if (title_align == ALIGN_CENTER) {
+-			h_padding = ((int)width - marks_buffer_width - node->width) >> 1;
++			// Centred on the whole bar, moved left only as far as it must
++			// to stay clear of the marks (was: centred in what they leave)
++			h_padding = MIN(((int)width - node->width) >> 1,
++				(int)width - node->width - marks_buffer_width -
++				(marks_buffer_width ? 2 : 1) * config->titlebar_h_padding);
+ 		} else {
+ 			h_padding = config->titlebar_h_padding;
+ 		}
+@@ -509,6 +514,9 @@ void container_destroy(struct sway_container *con) {
+ 				"which is still referenced by transactions")) {
+ 		return;
+ 	}
++	if (con->title_overlay_timer) {
++		wl_event_source_remove(con->title_overlay_timer);
++	}
+ 	free(con->title);
+ 	free(con->formatted_title);
+ 	free(con->title_format);
+@@ -1952,3 +1960,42 @@ void container_swap(struct sway_container *con1, struct sway_container *con2) {
+ 		container_set_fullscreen(con1, fs2);
+ 	}
+ }
++
++static int handle_title_overlay_timeout(void *data) {
++	struct sway_container *con = data;
++	if (con->node.destroying) {
++		return 0;
++	}
++	con->pending.title_overlay = false;
++	node_set_dirty(&con->node);
++	transaction_commit_dirty();
++	return 0;
++}
++
++void container_title_overlay(struct sway_container *con, int ms) {
++	if (ms <= 0) {
++		if (con->title_overlay_timer) {
++			wl_event_source_timer_update(con->title_overlay_timer, 0);
++		}
++		con->pending.title_overlay = false;
++		node_set_dirty(&con->node);
++		return;
++	}
++	struct timespec now;
++	clock_gettime(CLOCK_MONOTONIC, &now);
++	int64_t until = (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000 + ms;
++	if (con->pending.title_overlay && con->title_overlay_until >= until) {
++		return;
++	}
++	if (!con->title_overlay_timer) {
++		con->title_overlay_timer = wl_event_loop_add_timer(server.wl_event_loop,
++			handle_title_overlay_timeout, con);
++		if (!con->title_overlay_timer) {
++			return;
++		}
++	}
++	con->title_overlay_until = until;
++	wl_event_source_timer_update(con->title_overlay_timer, ms);
++	con->pending.title_overlay = true;
++	node_set_dirty(&con->node);
++}

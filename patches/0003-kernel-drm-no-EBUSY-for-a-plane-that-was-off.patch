@@ -1,0 +1,79 @@
+kernel: drm atomic helper, no EBUSY for a plane that was off (x86, 6.12)
+
+Adds target/linux/x86/patches-6.12/950-drm-atomic-helper-no-EBUSY-for-a-
+plane-that-was-off.patch (see its message). For desktop0's sway on i915:
+with the pointer hidden, the cursor plane is off but still in each
+commit, tracked by the commit's fake commit, which i915 completes after
+the CRTC's page-flip event. sway commits on that event, gets "[PLANE:..:
+cursor A] busy with a previous commit" (EBUSY), and wlroots drops the
+frame: the screen keeps its old picture (a desktop switch's old label,
+frozen fullscreen video) until something else changes. The commit that
+shows the pointer again can hit it too.
+
+The patch skips the "busy" check for a plane with no CRTC before the
+commit. A plane turned on brings its CRTC into the commit, whose own
+check (stall_checks) still refuses getting ahead of the previous commit;
+the commit still waits for the previous one before it touches the
+hardware (drm_atomic_helper_wait_for_dependencies).
+
+diff --git a/target/linux/x86/patches-6.12/950-drm-atomic-helper-no-EBUSY-for-a-plane-that-was-off.patch b/target/linux/x86/patches-6.12/950-drm-atomic-helper-no-EBUSY-for-a-plane-that-was-off.patch
+new file mode 100644
+index 0000000..1370832
+--- /dev/null
++++ b/target/linux/x86/patches-6.12/950-drm-atomic-helper-no-EBUSY-for-a-plane-that-was-off.patch
+@@ -0,0 +1,55 @@
++From: superwrt
++Subject: [PATCH] drm/atomic-helper: no -EBUSY for a plane that was off
++
++drm_atomic_helper_setup_commit() refuses a nonblocking commit with -EBUSY
++when any plane in it still has a previous commit whose flip_done hasn't
++completed. A plane that is off has no CRTC, so it is tracked by the
++commit's fake commit, whose flip_done is only completed by
++drm_atomic_helper_wait_for_flip_done() or commit_hw_done(), from the
++driver's commit work. i915 gets there after the CRTC's event has reached
++userspace (and calls hw_done last, see the FIXME in
++intel_atomic_commit_tail()). A compositor that commits as soon as the
++event arrives, with its cursor plane hidden but still in the commit (as
++wlroots does), then gets a spurious
++"[PLANE:..:cursor A] busy with a previous commit" -EBUSY, and wlroots
++drops that frame: the screen keeps its old picture until something else
++changes. The same happens on the commit that shows the cursor again.
++
++Skip the check for a plane with no CRTC in the old state. Nothing of it
++is being scanned out. If the commit turns it on, the plane's new CRTC is
++in the commit (drm_atomic_set_crtc_for_plane() adds it), and
++stall_checks() still refuses a nonblocking commit that gets ahead of that
++CRTC's previous commit, which has a real event. The commit work still
++waits for the plane's previous commit in
++drm_atomic_helper_wait_for_dependencies() before it touches the
++hardware. Planes that were on keep the check.
++
++Seen on i915 (Apollo Lake, HDMI at 120 Hz) under sway 1.11 / wlroots
++0.19, with the pointer hidden (fullscreen video, a desktop switch) and
++when it reappears.
++Base: Linux 6.12.112 (OpenWrt v25.12.6).
++
++--- a/drivers/gpu/drm/drm_atomic_helper.c
+++++ b/drivers/gpu/drm/drm_atomic_helper.c
++@@ -2386,8 +2386,20 @@
++ 		/*
++ 		 * Userspace is not allowed to get ahead of the previous
++ 		 * commit with nonblocking ones.
+++		 *
+++		 * Except for a plane that was off (no CRTC in the old state):
+++		 * nothing of it is being scanned out, and its previous commit
+++		 * may be the fake one, whose flip_done is only completed when
+++		 * the driver's commit work gets to wait_for_flip_done() or
+++		 * hw_done, after the CRTC's event has reached userspace. A
+++		 * compositor that commits on that event (with a hidden cursor
+++		 * plane, say) would otherwise get a spurious -EBUSY. If the
+++		 * plane is turned on now, its CRTC is in this commit and
+++		 * stall_checks() refuses getting ahead of that CRTC's previous
+++		 * commit; drm_atomic_helper_wait_for_dependencies() still
+++		 * orders this commit after the plane's previous one.
++ 		 */
++-		if (nonblock && old_plane_state->commit &&
+++		if (nonblock && old_plane_state->commit && old_plane_state->crtc &&
++ 		    !try_wait_for_completion(&old_plane_state->commit->flip_done)) {
++ 			drm_dbg_atomic(plane->dev,
++ 				       "[PLANE:%d:%s] busy with a previous commit\n",

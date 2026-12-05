@@ -1,16 +1,66 @@
-# A suspended pool (disk pulled, failmode=wait) carries on once its disk is
-# back, and a mirror member that was pulled (REMOVED, while the pool ran on the
-# other half) is taken back: runs after 20-by-partuuid, so the pool's link
-# already points at the disk's new name. The disk's own add event comes before
-# its partitions'; only a partition's add can bring a pool's disk back.
-[ "$ACTION" = add ] && [ "$DEVTYPE" = partition ] || exit 0
-for p in $(zpool list -H -o name,health 2>/dev/null | awk '$2 == "SUSPENDED" { print $1 }'); do
-	if zpool clear "$p" 2>/dev/null; then
-		logger -t zfs "pool $p resumed ($DEVNAME is back)"
-	fi
-done
-link=/dev/disk/by-partuuid/$(blkid -s PARTUUID -o value "/dev/$DEVNAME" 2>/dev/null)
-for p in $(zpool list -H -o name 2>/dev/null); do
-	zpool status -P "$p" | awk -v l="$link" '$1 == l && $2 != "ONLINE" { f = 1 } END { exit !f }' &&
-		zpool online "$p" "$link" 2>/dev/null && logger -t zfs "pool $p: $DEVNAME is back, resilvering"
-done
+# 90-zfs-resume: a pool's disk is back (pulled and plugged in again, or dropped out): resume or reopen the
+# pool; ZFS decides whether enough of its disks are back.
+case $ACTION in add|remove) ;; *) exit 0 ;; esac
+[ "$DEVTYPE" = partition ] || exit 0
+case $DEVNAME in ''|*[!A-Za-z0-9_-]*) exit 0 ;; esac
+DIR=${ZFS_RESUME_DIR:-/var/run/zfs-resume}
+[ "$ACTION" = remove ] && { rm -f "$DIR/dev.$DEVNAME"; exit 0; }   # cancel its pending timer
+
+# add: no disk reads or zpool here (hotplug runs one script at a time); (re)start a timer per partition
+KSTAT=${KSTAT:-/proc/spl/kstat/zfs}
+set -- "$KSTAT"/*/state; [ -e "$1" ] || exit 0                    # no pool imported
+uuid=$PARTUUID                                                      # from the event (patches/0004)
+case $uuid in ''|*[!0-9A-Za-z-]*) exit 0 ;; esac                    # no PARTUUID: no by-partuuid link either
+mkdir -p "$DIR"
+token=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || date +%s%N)
+echo "$token" > "$DIR/dev.$DEVNAME"
+export KSTAT DIR DEVNAME uuid token DEBOUNCE=${DEBOUNCE:-2} PARTUUIDS=${PARTUUIDS:-/dev/disk/by-partuuid} \
+	GONE=${BY_PARTUUID_DIR:-/var/run/by-partuuid} SYSBLOCK=${SYSBLOCK:-/sys/class/block}
+sh <<'EOF' >/dev/null 2>&1 &
+log() { logger -t zfs "pool $pool: $*"; }
+sleep "$DEBOUNCE"; read -r tok < "$DIR/dev.$DEVNAME"; [ "$tok" = "$token" ] || exit 0
+
+# Which pool: the partition's ZFS label; data from the disk, checked, never evaluated
+type= pool=
+while IFS='=' read -r k v; do case $k in TYPE) type=$v;; LABEL) pool=$v;; esac; done <<EOB
+$(blkid -o export "/dev/$DEVNAME")
+EOB
+case $pool in [A-Za-z]*) ;; *) exit 0 ;; esac
+case $pool in *[!A-Za-z0-9_.:-]*) exit 0 ;; esac
+[ "$type" = zfs_member ] && [ -d "$KSTAT/$pool" ] || exit 0
+# that label was this partition's: its name still has the event's PARTUUID (not another disk's by now)
+[ "$(sed -n 's/^PARTUUID=//p' "$SYSBLOCK/$DEVNAME/uevent" 2>/dev/null)" = "$uuid" ] || exit 0
+
+# A job killed after setting its marker aside (below) left it held: give it back
+[ -e "$GONE/held.$uuid" ] && mv -f "$GONE/held.$uuid" "$GONE/gone.$uuid"
+# Anything to do: a suspended pool, or an ONLINE one whose disk really went away (not boot's replayed adds)
+read -r state < "$KSTAT/$pool/state" || exit 0
+[ "$state" = SUSPENDED ] || [ -e "$GONE/gone.$uuid" ] || exit 0
+mv -f "$GONE/gone.$uuid" "$GONE/held.$uuid"
+[ -b "$PARTUUIDS/$uuid" ] || { mv -f "$GONE/held.$uuid" "$GONE/gone.$uuid"; exit 0; }
+
+# ZFS decides. Each partition back runs this; several at once are run one after another by ZFS
+ok=
+if [ "$state" = SUSPENDED ]; then
+	# clear resumes it, only once every mirror, raidz and single disk can write again (patches/102)
+	act=clear; zpool clear "$pool" && ok=1
+else
+	# reopen opens whatever is there (-n: a running scrub goes on)
+	act="reopen -n"; zpool reopen -n "$pool" && ok=1
+fi
+read -r state < "$KSTAT/$pool/state" || ok=
+case $state in ONLINE|DEGRADED) ;; *) ok= ;; esac
+
+what="$DEVNAME, PARTUUID $uuid,"
+if [ -z "$ok" ]; then
+	mv -f "$GONE/held.$uuid" "$GONE/gone.$uuid"                    # not in use yet
+	log "zpool $act: still $state ($what back); check zpool status $pool"
+elif [ ! -b "$PARTUUIDS/$uuid" ]; then
+	mv -f "$GONE/held.$uuid" "$GONE/gone.$uuid"                    # removed again
+	log "zpool $act done, but $DEVNAME left again"
+else
+	rm -f "$GONE/held.$uuid"                                       # in use again
+	log "zpool $act done ($what back); check zpool status -v $pool for errors"
+fi
+EOF
+exit 0

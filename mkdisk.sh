@@ -49,10 +49,11 @@ ROOTHASH=$(sed -n 's/^Root hash:[[:space:]]*//p' "$W/verity.txt") SALT=$(sed -n 
 # the verified root from p2, found by its GUID. ram: the erofs and its hash tree go
 # into the initramfs (/rootfs.img), and its /init sets up the same verified root
 # from RAM (initramfs/init). No root=: the initramfs is then tmpfs (loop direct I/O).
+# panic=30: after a kernel panic, wait 30 s (time to read it on the serial console), then reboot
 # The same UKI boots from any disk's ESP; a copy goes next to the image (OUT.efi)
 if [[ $LAYOUT = disk ]]; then
 	table="vroot,,,ro,0 $((data / 512)) verity 1 PARTUUID=$SW_ROOTFS_GUID PARTUUID=$SW_ROOTFS_GUID 4096 4096 $((data / 4096)) $((data / 4096)) sha256 $ROOTHASH $SALT"
-	CMDLINE="root=/dev/dm-0 rootwait noinitrd console=ttyS0,115200n8 dm-mod.waitfor=PARTUUID=$SW_ROOTFS_GUID dm-mod.create=\"$table\"${EXTRA:+ $EXTRA}"
+	CMDLINE="root=/dev/dm-0 rootwait noinitrd panic=30 console=ttyS0,115200n8 dm-mod.waitfor=PARTUUID=$SW_ROOTFS_GUID dm-mod.create=\"$table\"${EXTRA:+ $EXTRA}"
 	INITRD=()
 else
 	# the hash tree's size: 4 KiB blocks of 128 SHA-256 hashes, level by level up to one block
@@ -79,7 +80,7 @@ else
 	head -c $hashed "$W/p2.img" > "$R/rootfs.img"
 	(cd "$R" && find . | cpio -o -H newc -R 0:0 --quiet) > "$W/initrd.cpio"
 	rm -rf "$R"
-	CMDLINE="console=ttyS0,115200n8 panic=10 ramroot.verity=$((data / 4096)):$ROOTHASH:$SALT${EXTRA:+ $EXTRA}"
+	CMDLINE="console=ttyS0,115200n8 panic=30 ramroot.verity=$((data / 4096)):$ROOTHASH:$SALT${EXTRA:+ $EXTRA}"
 	INITRD=(--initrd "$W/initrd.cpio")
 fi
 ukify build --linux "$KERNEL" "${INITRD[@]}" --cmdline "$CMDLINE" --stub "$STUB" ${SPLASH:+--splash "$SPLASH"} \

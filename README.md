@@ -1,8 +1,8 @@
 # superwrt
 
 Custom OpenWrt x86/64 build: Secure Boot, UKI, lockdown kernel, verified root with dm-verity, built-in
-Wayland compositor with security-tagged sockets, multitouch trackpad support, Intel/AMD GPU drivers,
-ZFS, PulseAudio (hotplug), custom boot splash, VT console disabled, working sysupgrade
+Wayland compositor with security-tagged sockets and direct scanout, multitouch trackpad support, Intel/AMD GPU drivers,
+ZFS hotplug, PulseAudio (hotplug), PREEMPT, huge pages, custom boot splash, VT console disabled, sysupgrade
 
 ```
 build.sh      - prepare an OpenWrt tree and build it
@@ -18,7 +18,7 @@ files-boot/   - files added to every image (inittab, verified boot, sysupgrade)
 initramfs/    - the RAM layout's /init
 files-desktop/ - files for the optional compositor (desktop0, desktops, PulseAudio, backlight)
 firstboot/    - sample first-boot (uci-defaults) scripts
-patches/      - kernel patches (backport disable `kmod-fb`, kernel module signing)
+patches/      - kernel patches (backport disable `kmod-fb`, kernel module signing, DRM: no EBUSY for a hidden cursor plane, PARTUUID in partition events)
 lxc/          - secure compositor, desktop patches, and container builder
 ```
 
@@ -26,16 +26,17 @@ lxc/          - secure compositor, desktop patches, and container builder
 ```
 sudo apt install build-essential clang flex bison g++ gawk gcc-multilib g++-multilib gettext \
 git libncurses-dev libssl-dev python3-setuptools rsync swig unzip zlib1g-dev file wget zstd \
-gdisk dosfstools mtools f2fs-tools cryptsetup-bin systemd-ukify systemd-boot-efi erofs-utils cpio
+gdisk dosfstools mtools f2fs-tools cryptsetup-bin systemd-ukify systemd-boot-efi erofs-utils cpio uidmap
 
 git clone https://github.com/yoonsikp/superwrt/ && cd superwrt
 
 # Download OpenWrt and compile
 ./build.sh  ./openwrt/
 
-# Generate trusted compositor rootfs (desktop0); for a quick test build, skip the Mesa
-# rebuild (up to an hour) with: sudo MESA_LLVM=1 lxc/desktop0/build-rootfs.sh ./desktop0-out
-sudo lxc/desktop0/build-rootfs.sh ./desktop0-out
+# Generate trusted compositor rootfs (desktop0), as a normal user (uidmap: a user
+# namespace); for a quick test build, skip the Mesa rebuild (up to an hour) with:
+# MESA_LLVM=1 lxc/desktop0/build-rootfs.sh ./desktop0-out
+lxc/desktop0/build-rootfs.sh ./desktop0-out
 
 # Create the final images (both layouts, below) with specified packages
 ./image.sh -F ./files-boot -F ./files-desktop -F ./desktop0-out -f ./firstboot/ec25.sh ./openwrt
@@ -269,6 +270,7 @@ sudo apt install qemu-user-static binfmt-support
 - ZFS Encryption / PBKDF
 - ZFS Root?
 - FIDO2 Key support
+- tpm2-pkcs11 (SSH key for openwrt in TPM)
 
 ## Code Review
 Every line of code outside of `./lxc/` has been thoroughly reviewed, tested, and is to the best of my knowledge secure.
@@ -292,6 +294,18 @@ Added, built in:
 - **KASLR** (`RANDOMIZE_BASE`, `RANDOMIZE_MEMORY`), off in stock.
 - **simpledrm** (`SYSFB_SIMPLEFB`, `DRM_SIMPLEDRM`): a DRM device on the firmware
   framebuffer for GPUs without a driver.
+- **DRM: no EBUSY for a plane that was off** (`patches/0003-*`, a kernel patch): with
+  the pointer hidden or just shown again, i915 refused sway's next frame ("cursor A busy with a previous
+  commit") and the screen kept its old picture until something else changed.
+- **PARTUUID in partition events** (`patches/0004-*`, a backport from Linux 6.13): a
+  partition's hotplug event carries its PARTUUID, so the ZFS package makes
+  `/dev/disk/by-partuuid` links without reading the disk.
+
+Changed:
+- **Pre-emption**: full (`PREEMPT`, switchable at boot with `preempt=` through
+  `PREEMPT_DYNAMIC`); stock has `PREEMPT_NONE`, the server model.
+- **Transparent huge pages**, `madvise` by default (changeable in
+  `/sys/kernel/mm/transparent_hugepage/enabled`); off in stock.
 
 On in stock, now off:
 - **VT, fbdev (`FB`), fbcon, DRM fbdev emulation**: no console on the screen, no `/dev/fb0`

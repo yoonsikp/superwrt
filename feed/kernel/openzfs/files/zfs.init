@@ -53,7 +53,10 @@ mount_one() {
 	esac
 	[ -n "$dataset" ] || { logger -t zfs "mount $cfg: needs a dataset"; return 0; }
 
-	mp=$(zfs get -H -o value mountpoint "$dataset" 2>/dev/null) || {
+	# zfs get -j: JSON, {"datasets": {"<name>": {"properties": {"mountpoint":
+	# {"value": ...}}}}}; jq -e fails when the dataset isn't there
+	mp=$(zfs get -j mountpoint "$dataset" 2>/dev/null |
+		jq -er --arg d "$dataset" '.datasets[$d].properties.mountpoint.value') || {
 		logger -t zfs "$dataset: not found (pool not imported?), $target not mounted"
 		return 0
 	}
@@ -87,13 +90,15 @@ mount_one() {
 # Unmount one listed dataset, unless its pool is suspended (the unmount
 # would wait for the pulled disk forever and hang the shutdown)
 umount_one() {
-	local cfg=$1 dataset target out
+	local cfg=$1 dataset target out state
 
 	config_get dataset "$cfg" dataset
 	config_get target "$cfg" target
 	[ -n "$dataset" ] && [ -n "$target" ] || return 0
 	mounted "$dataset" "$target" || return 0
-	if [ "$(zpool list -H -o health "${dataset%%/*}" 2>/dev/null)" = SUSPENDED ]; then
+	# The pool's state from ZFS's kstat (not zpool: that can hang on it too)
+	read -r state < "/proc/spl/kstat/zfs/${dataset%%/*}/state" 2>/dev/null
+	if [ "$state" = SUSPENDED ]; then
 		logger -t zfs "$dataset: pool suspended, not unmounting $target"
 		return 0
 	fi
@@ -106,11 +111,12 @@ start() {
 		return 1
 	}
 	# /dev/disk/by-partuuid links for the partitions already there (the
-	# hotplug script makes them for later ones), then import through them:
-	# a pool then remembers the links as its disk paths and survives its
-	# disk coming back under another name (README "Pulled disks").
-	# A second import picks up pools on devices without a PARTUUID (device
-	# mapper, md, loop). -N: import only; mounting is below.
+	# hotplug script makes them as partitions appear; here in case boot's
+	# replayed events haven't all been handled yet; no disk reads), then
+	# import through them: a pool then remembers the links as its disk
+	# paths and survives its disk coming back under another name (README
+	# "Pulled disks"). A second import picks up pools on devices without a
+	# PARTUUID (device mapper, md, loop). -N: import only; mounting is below.
 	for d in /sys/class/block/*; do
 		[ -f "$d/partition" ] &&
 			ACTION=add DEVTYPE=partition DEVNAME=${d##*/} sh /etc/hotplug.d/block/20-by-partuuid

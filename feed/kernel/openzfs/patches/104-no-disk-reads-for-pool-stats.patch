@@ -1,0 +1,69 @@
+zpool commands don't read a pool's disks for its error count
+
+Every zpool command that names a pool (status, clear, reopen, ...) first
+gets the pool's stats, and spa_get_stats() counted the on-disk error log
+there (spa_approx_errlog_size(): zap_count()/zap_cursor, holding
+spa_errlog_lock). With a disk gone (failmode=wait, suspended; or still
+ONLINE on a pulled disk ZFS hasn't noticed) and those blocks not cached,
+the read gets ENXIO, which suspends the pool and waits for a resume
+(zio_done). It waited holding spa_errlog_lock, and every later zpool
+command, the zpool clear that would resume the pool included, waited for
+that lock: only a reboot got out.
+
+spa_approx_errlog_size() is now called only where reading is safe: when
+the pool is loaded and right after the error log is synced; the result
+is kept in spa_errlog_count. The stats report that plus the errors still
+in memory (spa_errlist_lock, never held across a read). Errors logged
+during a sync can be counted twice until the next one: the count is
+approximate anyway.
+
+zpool status also reads the pool's properties from the MOS, and can still
+wait on a suspended pool; that holds nothing zpool clear needs.
+
+--- a/include/sys/spa_impl.h
++++ b/include/sys/spa_impl.h
+@@ -381,6 +381,7 @@
+ 	kmutex_t	spa_errlog_lock;	/* error log lock */
+ 	uint64_t	spa_errlog_last;	/* last error log object */
+ 	uint64_t	spa_errlog_scrub;	/* scrub error log object */
++	uint64_t	spa_errlog_count;	/* error log size, as last synced */
+ 	kmutex_t	spa_errlist_lock;	/* error list/ereport lock */
+ 	avl_tree_t	spa_errlist_last;	/* last error list */
+ 	avl_tree_t	spa_errlist_scrub;	/* scrub error list */
+--- a/module/zfs/spa_errlog.c
++++ b/module/zfs/spa_errlog.c
+@@ -1336,6 +1336,7 @@
+ 
+ 	mutex_exit(&spa->spa_errlog_lock);
+ 	dsl_pool_config_exit(spa->spa_dsl_pool, FTAG);
++	spa->spa_errlog_count = spa_approx_errlog_size(spa);
+ }
+ 
+ static void
+--- a/module/zfs/spa.c
++++ b/module/zfs/spa.c
+@@ -5441,6 +5441,7 @@
+ 	    &spa->spa_errlog_scrub, B_FALSE);
+ 	if (error != 0 && error != ENOENT)
+ 		return (spa_vdev_err(rvd, VDEV_AUX_CORRUPT_DATA, EIO));
++	spa->spa_errlog_count = spa_approx_errlog_size(spa);
+ 
+ 	/* Load the last scrubbed txg. */
+ 	error = spa_dir_prop(spa, DMU_POOL_LAST_SCRUBBED_TXG,
+@@ -6908,9 +6909,14 @@
+ 			fnvlist_add_uint64_array(*config,
+ 			    ZPOOL_CONFIG_LOADED_TIME, loadtimes, 2);
+ 
++			/* no disk reads: with a disk gone they would wait */
++			mutex_enter(&spa->spa_errlist_lock);
++			uint64_t errcount = spa->spa_errlog_count +
++			    avl_numnodes(&spa->spa_errlist_last) +
++			    avl_numnodes(&spa->spa_errlist_scrub);
++			mutex_exit(&spa->spa_errlist_lock);
+ 			fnvlist_add_uint64(*config,
+-			    ZPOOL_CONFIG_ERRCOUNT,
+-			    spa_approx_errlog_size(spa));
++			    ZPOOL_CONFIG_ERRCOUNT, errcount);
+ 
+ 			if (spa_suspended(spa)) {
+ 				fnvlist_add_uint64(*config,

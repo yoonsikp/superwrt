@@ -199,6 +199,12 @@ libinput
 kmod-drm-amdgpu
 amdgpu-firmware
 
+# Hardware watchdog (Intel / AMD chipsets; only the matching one loads):
+# procd pings it, so a hung box resets after about 30 s, and a new slot that
+# hangs before it is marked good comes back as the previous one
+kmod-itco-wdt
+kmod-sp5100-tco
+
 # Containers (LXC)
 luci-app-lxc
 lxc-attach
@@ -207,14 +213,23 @@ lxc-execute
 lxc-ls
 lxc-start
 lxc-stop
-# Unprivileged desktops (lxc/README.md): lxc-usernsexec runs the
+# Unprivileged desktops (lxc/misc/compositor.md): lxc-usernsexec runs the
 # template in the container's user namespace (lxc-create), lxc-unprivileged
 # brings newuidmap/newgidmap (setuid) for the ID mapping (lxc-start)
 lxc-usernsexec
 lxc-unprivileged
+# xz: lxc-create's local template (images built by lxc/misc/build-brave-rootfs.sh) refuses
+# to run without the xz program (lxc-create itself comes with luci-app-lxc)
+xz
+# util-linux mount (2.41, /usr/bin/mount: found before BusyBox's /bin/mount in
+# PATH): idmapped binds for shares between desktops
+# (mount --bind -o X-mount.idmap=..., 2.39+); BusyBox mount can't make them
+mount-utils
 kmod-veth
 kmod-macvlan
 kmod-ikconfig
+# FUSE for desktops given /dev/fuse in their config (kio-fuse, the document portal, Flatpak)
+kmod-fuse
 
 # Yggdrasil mesh
 luci-proto-yggdrasil
@@ -255,6 +270,14 @@ blkid
 lsblk
 parted
 rsync
+
+# Memory: compressed swap in RAM (zram: half of RAM, LZO; /etc/init.d/zram
+# status). There's no disk swap: with several desktops and browsers the box
+# ran out of memory (OOM kills, stalls while the kernel dropped program code
+# from the page cache); with zram, idle memory compresses about 2x.
+# kmod-zram comes from this build (signed); zram_comp_algo, zram_size_mb in
+# /etc/config/system
+zram-swap
 
 # Boot: no GRUB. The firmware starts the UKI on the ESP
 # directly (mkdisk.sh); the x86 target's default grub2-bios-setup only

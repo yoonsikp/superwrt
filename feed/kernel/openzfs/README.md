@@ -1,6 +1,6 @@
 # OpenZFS on this OpenWrt build
 
-Package: `feed/kernel/openzfs/` (OpenZFS 2.4.4, supports Linux 4.18 – 7.2).
+Package: `feed/kernel/openzfs/` (OpenZFS 2.4.5, supports Linux 4.18 – 7.3).
 
 ## Architecture: kernel vs userspace
 
@@ -100,18 +100,23 @@ mounted inside an `fstab` mount, but not the other way around. Keep
 The root filesystem and overlay stay on squashfs/ext4. Booting from ZFS
 (root on ZFS, extroot on ZFS) is not supported by this setup.
 
-## Pulled disks (USB)
+## Pulled disks (USB, SD cards)
 
-A pool on a USB disk can survive the disk being pulled and plugged back in:
-with `failmode=wait`, every read and write waits while the disk is gone
+A pool on removable storage survives its disk being pulled and plugged back
+in: with `failmode=wait`, reads and writes wait while the disk is gone
 (programs freeze instead of failing), and the pool carries on once it's
-back. The package does the rest:
+back. **Every case (one disk, mirrors, raidz, a disk that visited another
+machine), what you notice and what to do: [SCENARIOS.md](SCENARIOS.md).**
 
-| Script | When | What |
+| Part | When | What |
 |---|---|---|
-| `/etc/hotplug.d/block/20-by-partuuid` | a partition appears / goes | keeps `/dev/disk/by-partuuid/<PARTUUID>` pointing at it (OpenWrt has no udev to make these) |
-| `/etc/init.d/zfs` (S45) | boot | makes the links for the partitions already there, imports through them (`-d /dev/disk/by-partuuid`): the pool remembers the links as its disk paths |
-| `/etc/hotplug.d/block/90-zfs-resume` | a partition appears | `zpool clear` for every suspended pool: it reopens its disk through the link, whatever `sdX` name the disk came back with |
+| `/etc/hotplug.d/block/20-by-partuuid` | a partition appears / goes | keeps `/dev/disk/by-partuuid/<PARTUUID>` pointing at it (OpenWrt has no udev to make these); records which ones went away. The PARTUUID comes with the kernel's event (superwrt's `patches/0004`, upstream since Linux 6.13): no disk read, so it runs right away. A second partition with the same PARTUUID (a `dd` copy) doesn't take over the link. |
+| `/etc/init.d/zfs` (S45) | boot | makes the links for the partitions already there, imports through them: the pool remembers the links as its disk paths |
+| `/etc/hotplug.d/block/90-zfs-resume` | a partition appears / goes | 2 s after a pool's disk is back (debounced per partition): `zpool clear` if the pool is suspended, `zpool reopen -n` if it's `ONLINE` and that disk really went away. ZFS decides whether enough disks are back (every mirror one, raidzN all but N); if not, the next disk back tries again, and ZFS resilvers the rest as they return. Its one disk read (`blkid`, for the pool's name) and `zpool` run in the background. |
+| `patches/101-*` | `zpool clear` | reopens the disks of a suspended pool |
+| `patches/102-*` | `zpool clear` | fails at once while a mirror, raidz or single disk of the pool can't write, instead of hanging |
+| `patches/103-*` | reopening a disk | refuses a disk that was written by another system meanwhile |
+| `patches/104-*` | any `zpool` command | doesn't read the pool's disks for its stats (error count): with a disk gone that read would wait, holding a lock every `zpool` command needs, `zpool clear` included |
 
 `block` (`10-mount`) leaves ZFS alone: it can't mount a `zfs_member`
 partition and doesn't detach ZFS mounts. Setting up a disk (erases it;
@@ -123,43 +128,76 @@ zpool create -f -o ashift=12 -o failmode=wait -O compression=lz4 -O atime=off \
 zfs create tank/lxc
 uci add zfs mount && uci set zfs.@mount[-1].dataset=tank/lxc \
     && uci set zfs.@mount[-1].target=/srv/lxc && uci commit zfs
-zpool export tank && zpool import -d /dev/disk/by-partuuid tank
+zpool export tank && zpool import tank
 ```
 
 ZFS partitions the whole disk itself (part 1 the pool, part 9 reserved;
 `patches/100-label-wait-without-udevd.patch` makes that work without
 udevd). The export and import switch the pool to its `by-partuuid` path
-right away; the init script imports that way at every boot.
+right away: `zpool import` prefers `/dev/disk/by-partuuid` over `/dev`
+when the links are there, and the init script imports that way at every
+boot.
 
-While the disk is out, everything touching the pool hangs (`ls /srv/lxc`
-too); if it never comes back, only a reboot ends that. `zpool status tank`
-shows `SUSPENDED` meanwhile; `logread | grep zfs` shows the resume.
+**Disks added later** (`zpool attach`, `add`, `replace` with `/dev/sdX`):
+ZFS records them as `/dev/sdX1`, which can be another device after a
+re-plug, so such a disk isn't found again under a new name. Point it at
+its link once, while the pool runs (the PARTUUID is the link's name):
+
+```sh
+ls -l /dev/disk/by-partuuid | grep sdX1
+zpool set path=/dev/disk/by-partuuid/<PARTUUID> tank sdX1
+```
+
+or export and import the pool again, or reboot.
+
+**A pool's disks plugged in after boot** aren't imported automatically
+(only at boot): `zpool import tank`, or `/etc/init.d/zfs restart`, which
+also mounts what `/etc/config/zfs` lists.
+
 `zpool version` fails with "zfs_version_kernel() failed": OpenWrt's kernel
 strips module versions (`CONFIG_MODULE_STRIPPED`), ZFS itself works.
 
 ## Memory (ARC)
 
-By default (OpenZFS 2.3+) the ARC may grow to all RAM minus 1 GiB, or 5/8
-of RAM if that is larger. It gives memory back under pressure, but on a
-router that's slow to react. Cap it on small machines by adding the
-parameter to the module's line in `/etc/modules.d/40-zfs` (512 MiB here):
+The ARC is capped at **512 MiB** here: the package's
+`/etc/modules.d/40-zfs` loads the module as
 
 ```
 spl
 zfs zfs_arc_max=536870912
 ```
 
-or set it at runtime:
+(`MODPARAMS.zfs` in the Makefile). OpenZFS's own default (2.3+) lets the
+ARC grow to all RAM minus 1 GiB, or 5/8 of RAM if that is larger: about
+2.7 GB on a 3.7 GB box, most of the machine. It gives memory back under
+pressure, but slowly, so programs get pushed into swap (zram) first while
+the ARC stays large; and the ARC itself is kernel memory, never swapped
+(it's already compressed: blocks are cached as stored, e.g. lz4).
+
+Another limit: change the number in `/etc/modules.d/40-zfs` (takes effect
+when the module loads, i.e. at boot), or at runtime:
 
 ```sh
-echo 536870912 > /sys/module/zfs/parameters/zfs_arc_max
+echo 1073741824 > /sys/module/zfs/parameters/zfs_arc_max   # 1 GiB
+grep -E "^(size|c_max) " /proc/spl/kstat/zfs/arcstats        # now, limit
 ```
 
 ## Upgrades
 
 - `sysupgrade` keeps `/etc/hostid` (`/lib/upgrade/keep.d/zfs`), so pools
-  still recognise the machine after a flash. A new hostid makes
-  `zpool import` refuse pools "in use by another system" (`-f` overrides).
+  still recognise the machine after a flash.
+- **A new hostid** comes with a factory reset (`firstboot`, or the reset
+  button), `sysupgrade -n` (settings not kept) or `zgenhostid -f`. Pools
+  aren't exported at shutdown, so at the next boot every pool is refused,
+  "previously in use from another system", and nothing listed in
+  `/etc/config/zfs` is mounted. Import each once with `zpool import -f
+  <pool>` (this box's labels are rewritten with the new hostid), then
+  `/etc/init.d/zfs restart`. Or keep the old one: save `/etc/hostid`
+  first and put it back after the reset.
+- **Don't change the hostid while pools are imported** (`zgenhostid -f`):
+  patch 103 then refuses every disk that comes back (its labels carry the
+  old hostid: "written by another system"), until the pool is imported
+  again.
 - Pools live on their own disks or partitions; a flash doesn't touch them.
 - After an upgrade the new image's `kmod-zfs` must come from the same build
   as its kernel, which `build.sh` + `image.sh` already ensure.

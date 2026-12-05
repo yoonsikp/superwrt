@@ -19,7 +19,9 @@ slot's `pulse/` (`/run/desktop/N/pulse`, 65001, 0755); desktop0 mounts it at `/r
 where `sec_pulse` works, and closes `/run/display` to `audio`
 (`root:display` 0750), so `audio` can't reach the Wayland sockets or the
 login. The host's `/run/pulse-share` is
-`pulse:65001` 0750: desktop0's `audio`, and root, only.
+`pulse:165001` 0750 (165001: desktop0's `audio` on the host, its base
+100000 + 65001; mounted into desktop0 without an idmap): desktop0's
+`audio`, and root, only.
 
 | File | What |
 |---|---|
@@ -74,7 +76,7 @@ sound card, no LXC.
   card, and can't see, record or change each other's sound.
 - A desktop only gets the microphone if allowed.
 - One hardware-backed output volume, sound cards plugged in later work.
-- Works for unprivileged desktops (see `README.md`).
+- Works for unprivileged desktops (see `compositor.md`).
 - Stock packages and their options only: no patches, no custom plugins.
 
 ## Why not one shared server
@@ -164,7 +166,7 @@ Started with `-n --disallow-module-loading --disallow-exit
 | desktop1 records the mic (allowed) | 1 kHz test tone at full level |
 | Latency, app to master output (20 ms requested) | 19–23 ms; app straight into the master: 20 ms |
 | Master restart, app playing | app keeps running, back on `out` within seconds |
-| Unprivileged desktop root (host uid 200000, no groups) | connects to its own desktop's socket; refused at the master socket and behind a root-only folder |
+| Unprivileged desktop root (e.g. host uid 1000000, no groups) | connects to its own desktop's socket; refused at the master socket and behind a root-only folder |
 | Memory (OpenWrt build) | master 3.7 MB, per-desktop daemon about 3.1 MB RSS |
 
 ## Where the master runs: two options
@@ -234,7 +236,7 @@ Pro Audio wouldn't merge the volumes: it leaves the hardware mixer alone.
 
 ## Unprivileged desktops
 
-Same scheme as the Wayland slots (`README.md`): host `/run/audio` is
+Same scheme as the Wayland slots (`compositor.md`): host `/run/audio` is
 root only (0700) with `desktop1` … `desktop6`. A privileged desktop mounts
 its folder at `/mnt/pulse`; an unprivileged one through its entry point,
 `/run/lxc-slots/desktopN/audio` (set up by `/etc/init.d/desktop`). The

@@ -1,0 +1,85 @@
+sway 1.11: bindsym/bindcode --passthrough
+
+A press binding with --passthrough runs and still sends its key to the
+focused window. For desktop0's Ctrl+Alt label bindings: without it the
+desktops lose the second key (nested KWin gets Ctrl+Alt+T as Ctrl+T).
+Applied after sway-sandboxed-placement.patch. Base: sway 1.11.
+diff --git a/include/sway/config.h b/include/sway/config.h
+index f835e4f..e5197de 100644
+--- a/include/sway/config.h
++++ b/include/sway/config.h
+@@ -51,6 +51,7 @@ enum binding_flags {
+ 	BINDING_INHIBITED = 1 << 7, // keyboard only: ignore shortcut inhibitor
+ 	BINDING_NOREPEAT = 1 << 8, // keyboard only; do not trigger when repeating a held key
+ 	BINDING_EXACT = 1 << 9, // gesture only; only trigger on exact match
++	BINDING_PASSTHROUGH = 1 << 10, // keyboard only; also send the key on
+ };
+ 
+ /**
+diff --git a/sway/commands/bind.c b/sway/commands/bind.c
+index 15373d5..eca13d2 100644
+--- a/sway/commands/bind.c
++++ b/sway/commands/bind.c
+@@ -375,6 +375,8 @@ static struct cmd_results *cmd_bindsym_or_bindcode(int argc, char **argv,
+ 			warn = false;
+ 		} else if (strcmp("--no-repeat", argv[0]) == 0) {
+ 			binding->flags |= BINDING_NOREPEAT;
++		} else if (strcmp("--passthrough", argv[0]) == 0) {
++			binding->flags |= BINDING_PASSTHROUGH;
+ 		} else {
+ 			break;
+ 		}
+diff --git a/sway/input/keyboard.c b/sway/input/keyboard.c
+index 651c44c..df799d7 100644
+--- a/sway/input/keyboard.c
++++ b/sway/input/keyboard.c
+@@ -518,8 +518,11 @@ static void handle_key_event(struct sway_keyboard *keyboard,
+ 	}
+ 
+ 	if (binding) {
++		// Read the flag first: the command may reload the config, which
++		// frees the binding
++		bool passthrough = binding->flags & BINDING_PASSTHROUGH;
+ 		seat_execute_command(seat, binding);
+-		handled = true;
++		handled = !passthrough;
+ 	}
+ 
+ 	if (!handled && keyboard->wlr->group) {
+diff --git a/sway/sway.5.scd b/sway/sway.5.scd
+index 9bc03c9..11db135 100644
+--- a/sway/sway.5.scd
++++ b/sway/sway.5.scd
+@@ -424,7 +424,7 @@ runtime.
+ 
+ *bindsym* [--whole-window] [--border] [--exclude-titlebar] [--release] [--locked] \
+ [--to-code] [--input-device=<device>] [--no-warn] [--no-repeat] [--inhibited] \
+-[Group<1-4>+]<key combo> <command>
++[--passthrough] [Group<1-4>+]<key combo> <command>
+ 	Binds _key combo_ to execute the sway command _command_ when pressed. You
+ 	may use XKB key names here (*wev*(1) is a good tool for discovering these).
+ 	With the flag _--release_, the command is executed when the key combo is
+@@ -459,6 +459,14 @@ runtime.
+ 	repeatedly when the key is held, according to the repeat
+ 	settings specified in the input configuration.
+ 
++	A key that runs a binding is normally kept from the focused window: it
++	gets neither that key's press nor its release. With the flag
++	_--passthrough_, the key is still sent on, as if no binding had matched,
++	and the command runs too. This is for bindings on keys that are also
++	part of other shortcuts, such as a binding on _Ctrl+Alt\_L_ while windows
++	use _Ctrl+Alt+T_. It has no effect with _--release_, which never keeps
++	keys.
++
+ 	Bindings to keysyms are layout-dependent. This can be changed with the
+ 	_--to-code_ flag. In this case, the keysyms will be translated into the
+ 	corresponding keycodes in the first configured layout.
+@@ -495,7 +503,7 @@ runtime.
+ 
+ 	*bindcode* [--whole-window] [--border] [--exclude-titlebar] [--release] \
+ [--locked] [--input-device=<device>] [--no-warn] [--no-repeat] [--inhibited] \
+-[Group<1-4>+]<code> <command>
++[--passthrough] [Group<1-4>+]<code> <command>
+ 	is also available for binding with key/button codes instead of key/button names.
+ 
+ *bindswitch* [--locked] [--no-warn] [--reload] <switch>:<state> <command>
