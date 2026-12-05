@@ -97,6 +97,8 @@ ask_key() {
 		n=$(sed -n 's/^DEVNAME=//p' "$d/uevent" 2>/dev/null) && [ -n "$n" ] && [ ! -e "/dev/$n" ] &&
 			mkdir -p "/dev/${n%/*}" && mknod "/dev/$n" c $(tr : ' ' < "$d/dev")
 	done
+	# as procd's hotplug at boot: desktop0's root is unprivileged (LXC passes these nodes in)
+	chmod 666 /dev/null /dev/zero /dev/full /dev/random /dev/urandom /dev/tty /dev/ptmx 2>/dev/null
 	mkdir -p /tmp/run   # /run is /var/run in the image (files-boot/run), /var is /tmp
 	# as /etc/init.d/desktop and login_sock: the slots, the login folder, desktop0's entry point
 	SLOTS="1 2 3 4 5 6" SYSPATH=/rom/usr/share/lxc-system
