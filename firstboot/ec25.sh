@@ -133,8 +133,8 @@ EOF
 # boot (S10), before zram starts (S15), so the first boot already uses it
 uci set system.@system[0].zram_comp_algo='lzo-rle'
 
-# LuCI (uhttpd): requests may run 120 s instead of 60 before uhttpd gives up
-# (long actions, e.g. creating a container)
+# LuCI firmware upload: uhttpd kills a CGI request after script_timeout from its start, and the
+# upload (cgi-upload) is one request, so a large image on a slower link needs more than 60 s
 uci set uhttpd.main.script_timeout='120'
 uci commit uhttpd
 
