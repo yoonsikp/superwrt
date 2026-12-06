@@ -11,7 +11,7 @@ include $(INCLUDE_DIR)/kernel.mk
 
 PKG_NAME:=openzfs
 PKG_VERSION:=2.4.5
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 
 PKG_SOURCE:=zfs-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://github.com/openzfs/zfs/releases/download/zfs-$(PKG_VERSION)
@@ -38,15 +38,17 @@ define KernelPackage/zfs
 	$(PKG_BUILD_DIR)/module/spl.ko \
 	$(PKG_BUILD_DIR)/module/zfs.ko
   AUTOLOAD:=$(call AutoLoad,40,spl zfs)
-  # ARC at most 512 MiB (README "Memory (ARC)"): /etc/modules.d/40-zfs
-  # gets "zfs zfs_arc_max=536870912"
-  MODPARAMS.zfs:=zfs_arc_max=536870912
+  # ARC at most 512 MiB (README "Memory (ARC)"), and no writes to a card swapped under an open pool (patch 105,
+  # off upstream; README "Pulled disks"): /etc/modules.d/40-zfs gets both
+  MODPARAMS.zfs:=zfs_arc_max=536870912 zfs_vdev_verify_uberblock=1
 endef
 
 define KernelPackage/zfs/description
  OpenZFS kernel modules. Built against this exact kernel; reinstall from the
  same build after every kernel change (vermagic).
- The ARC is capped at 512 MiB (zfs_arc_max in /etc/modules.d/40-zfs).
+ The ARC is capped at 512 MiB (zfs_arc_max in /etc/modules.d/40-zfs), and
+ a disk whose medium changed under an open pool isn't written to
+ (zfs_vdev_verify_uberblock, patch 105).
 endef
 
 define Package/zfs/Default
@@ -139,7 +141,9 @@ define Package/zfs/install
 		$(PKG_INSTALL_DIR)/usr/lib/libzfs_core.so* \
 		$(PKG_INSTALL_DIR)/usr/lib/libzfsbootenv.so* \
 		$(1)/usr/lib/
-	$(INSTALL_DIR) $(1)/etc/init.d $(1)/etc/uci-defaults $(1)/lib/upgrade/keep.d $(1)/etc/config
+	# /etc/zfs: zpool create writes zpool.cache there; a failed write leaves a config update queued,
+	# which blocks every zpool command (spa_namespace_lock) once the pool is suspended
+	$(INSTALL_DIR) $(1)/etc/init.d $(1)/etc/uci-defaults $(1)/lib/upgrade/keep.d $(1)/etc/config $(1)/etc/zfs
 	$(INSTALL_BIN) ./files/zfs.init $(1)/etc/init.d/zfs
 	$(INSTALL_CONF) ./files/zfs.config $(1)/etc/config/zfs
 	$(INSTALL_BIN) ./files/zfs.defaults $(1)/etc/uci-defaults/90-zfs-hostid
