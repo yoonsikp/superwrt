@@ -189,17 +189,6 @@ SW_EFI_STUB=$(find ~/x86-stub -name linuxx64.efi.stub) ./image.sh -k ~/sb-keys -
 sudo apt install qemu-user-static binfmt-support
 ```
 
-## TODO
-- Ephemeral ZFS LXC starts
-- ZFS LXC cloning
-- ZFS Encryption / PBKDF
-- ZFS Root?
-- FIDO2 Key support
-- tpm2-pkcs11 (SSH key for openwrt in TPM)
-
-## Code Review
-Every line of code outside of `./lxc/` has been thoroughly reviewed, tested, and is to the best of my knowledge secure.
-The`./lxc/` folder is still under constant development, and does not have the same security guarantee.
 
 ## Files
 ```
@@ -218,5 +207,17 @@ firstboot/    - sample first-boot (uci-defaults) scripts
 patches/      - kernel patches (backport disable `kmod-fb`, kernel module signing, DRM: no EBUSY for a hidden cursor plane, PARTUUID in partition events)
 lxc/          - secure compositor, desktop patches, and container builder
 ```
+
+## TODO
+- Ephemeral ZFS LXC starts
+- ZFS LXC cloning
+- ZFS Encryption / PBKDF
+- ZFS Root?
+- FIDO2 Key support
+- tpm2-pkcs11 (SSH key for openwrt in TPM)
+
+## Code Review
+Every line of code outside of `./lxc/` has been thoroughly reviewed, tested, and is to the best of my knowledge secure.
+The`./lxc/` folder is still under constant development, and does not have the same security guarantee.
 
 
