@@ -2,7 +2,7 @@
 
 Minimal Wayland compositor with security-tagged sockets for unprivileged containers.
 GPU-acceleration and shared audio. Blazing fast system upgrades (<30 seconds).
-Built for unforgiving environments (ZFS hotplug, verified root, lockdown kernel)
+Built for unforgiving environments (ZFS hotplug, verified root, lockdown kernel).
 Easily rollback containers with ZFS snapshots.
 
 The perfect living room / media PC for guests based on OpenWrt and LXC. Download the .img in Releases.
