@@ -285,9 +285,8 @@ zram-swap
 # comment out kmod-zram above and uncomment:
 # kmod-zram-ecc
 
-# Boot: no GRUB. The firmware starts the UKI on the ESP
-# directly (mkdisk.sh); the x86 target's default grub2-bios-setup only
-# served GRUB
+# Boot: mkdisk.sh makes the ESP; the x86 target's default
+# grub2-bios-setup only served OpenWrt's BIOS GRUB
 -grub2-bios-setup
 # Upgrade (README "Disk layout", files-boot/lib/upgrade/platform.sh): sfdisk sets
 # the new build's partition GUIDs; efibootmgr keeps the boot entry through

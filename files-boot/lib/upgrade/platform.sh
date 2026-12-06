@@ -1,5 +1,5 @@
 # superwrt sysupgrade (README "Disk layout"): same layout writes p1-p3 (p4+ kept), else the whole disk (asks first)
-# No GRUB (the firmware starts the UKI on p1), no fallback
+# No fallback
 
 RAMFS_COPY_BIN='sfdisk efibootmgr'
 
