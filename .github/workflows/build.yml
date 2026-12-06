@@ -83,14 +83,44 @@ jobs:
             openwrt-dl-${{ inputs.openwrt_tag }}-
             openwrt-dl-
 
+      # ccache: OpenWrt's CONFIG_CCACHE, kept outside the tree. A new cache is saved after every
+      # run (even a failed or timed-out one, so the next run picks up where it stopped)
+      - name: Restore ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: ccache-${{ inputs.openwrt_tag }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-${{ inputs.openwrt_tag }}-
+            ccache-
+
       - name: Build OpenWrt
+        timeout-minutes: 320   # under the job's 360, so the ccache still gets saved
+        env:
+          CCACHE_COMPILERCHECK: content   # the toolchain is rebuilt every run: compare compilers by content, not mtime
+          CCACHE_MAXSIZE: 4G
         run: |
           # the dl cache creates openwrt/ before the clone; build.sh needs a git tree there
           if [ -d "$TREE" ] && [ ! -d "$TREE/.git" ]; then mv "$TREE/dl" "$RUNNER_TEMP/dl"; rm -rf "$TREE"; fi
           git clone https://git.openwrt.org/openwrt/openwrt.git "$TREE"
           [ ! -d "$RUNNER_TEMP/dl" ] || mv "$RUNNER_TEMP/dl" "$TREE/dl"
+          # this checkout only (not committed): build.sh copies diffconfig to .config
+          printf 'CONFIG_CCACHE=y\nCONFIG_CCACHE_DIR="%s"\n' "$GITHUB_WORKSPACE/.ccache" >> diffconfig
           ./build.sh "$TREE"
           df -h /
+
+      - name: ccache stats
+        if: always()
+        run: |
+          c=$(ls "$TREE"/staging_dir/host/bin/ccache 2>/dev/null) || exit 0
+          CCACHE_DIR=$GITHUB_WORKSPACE/.ccache "$c" -s
+
+      - name: Save ccache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .ccache
+          key: ccache-${{ inputs.openwrt_tag }}-${{ github.run_id }}
 
       - name: Build desktop0 rootfs
         run: |
