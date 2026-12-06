@@ -1,7 +1,7 @@
 # superwrt
 
 Minimal Wayland compositor with security-tagged sockets for untrusted containers.
-Secure GPU-acceleration and audio. Blazing fast system upgrades (<30 seconds).
+GPU-acceleration and shared audio. Blazing fast system upgrades (<30 seconds).
 Battle-tested in harsh environments (ZFS hotplug, verified root, lockdown kernel)
 
 The perfect living room browser and mini-lab combo based on OpenWrt and LXC. Download the .img in Releases
