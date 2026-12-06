@@ -1,11 +1,12 @@
 # superwrt
 
 Minimal Wayland compositor with security-tagged sockets for unprivileged containers.
-GPU-acceleration (Jellyfin supported) and shared audio. Blazing fast system upgrades (<30 seconds).
+GPU-accelerated (Jellyfin supported) and shared audio. Blazing fast system upgrades (<30 seconds).
 Built for unforgiving environments (ZFS hotplug, verified root, lockdown kernel).
 Easily rollback containers with ZFS snapshots.
 
 Perfect for reusing an old laptop or machine as your living room web browser.
+For GPU support, Intel HD Graphics 500 or better, AMD GCN 1.0 or better, otherwise it falls back to EFI mode.
 
 Based on OpenWrt and LXC. Fork it, and rebuild using Github Actions! Prebuilt .img in Releases.
 
