@@ -32,7 +32,7 @@ The container GUIs are displayed only on their permitted `desktop[1-6]` workspac
 Press `Ctrl+Alt+<n>` to access the respective `[n]` workspace.  Hold `Ctrl+Alt` to see the current workspace.
 Press `Ctrl+Alt+0` to access a login shell on the SYSTEM workspace.
 
-Inside the LXC configuration, mount:
+Inside the LXC configuration for i.e. desktop1, mount:
 ```
 # LXC Mount, replace <n> with the desired slot (e.g. 1 to 6)
 lxc.mount.entry = /run/desktop-lxc/<*n*>/share mnt/slot none bind,create=dir 0 0
