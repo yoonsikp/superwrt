@@ -1,10 +1,10 @@
 # superwrt
 
-The perfect couch web browser and mini-lab combo based on OpenWrt and LXC.
-Built-in Wayland compositor with security-tagged sockets and direct scanout.
-Secure GPU-acceleration and audio for containers.
-Blazing fast system upgrades (<30 seconds).
+Trusted minimal Wayland compositor with security-tagged sockets for untrusted containers.
+Secure GPU-acceleration and audio. Blazing fast system upgrades (<30 seconds).
 Battle-tested in harsh environments (ZFS hotplug, verified root, lockdown kernel)
+
+The perfect couch web browser and mini-lab combo based on OpenWrt and LXC.
 
 ## Quick Build
 ```
@@ -217,38 +217,4 @@ patches/      - kernel patches (backport disable `kmod-fb`, kernel module signin
 lxc/          - secure compositor, desktop patches, and container builder
 ```
 
-## Kernel vs stock OpenWrt
-Compared with the official v25.12.6 x86/64 kernel (Linux 6.12). Set in `kernel-config`
-unless marked `diffconfig`.
-
-Added, built in:
-- **Verified root**: device-mapper (a module in stock, `kmod-dm`), dm-verity and dm-init
-  (not in OpenWrt at all), with DAX and SHA-256 built in so that device-mapper can be too.
-  dm-crypt, dm-mirror and md RAID stay modules.
-- **EROFS** (the rootfs, `diffconfig`: `TARGET_ROOTFS_EROFS`); stock uses squashfs/ext4.
-- **Lockdown LSM**, confidentiality mode from early boot (stock has `CONFIG_SECURITY` off;
-  `diffconfig`: `KERNEL_SECURITY`). No other LSMs (SELinux, IPE, network hooks).
-- **Module signing**, forced (`MODULE_SIG_FORCE`), SHA-512 with the build's own RSA key;
-  brings in the system keyring and the X.509/PKCS#7 parsers. Modules are signed when
-  packaged (`patches/0002-*`).
-- **KASLR** (`RANDOMIZE_BASE`, `RANDOMIZE_MEMORY`), off in stock.
-- **simpledrm** (`SYSFB_SIMPLEFB`, `DRM_SIMPLEDRM`): a DRM device on the firmware
-  framebuffer for GPUs without a driver.
-- **DRM: no EBUSY for a plane that was off** (`patches/0003-*`, a kernel patch): with
-  the pointer hidden or just shown again, i915 refused sway's next frame ("cursor A busy with a previous
-  commit") and the screen kept its old picture until something else changed.
-- **PARTUUID in partition events** (`patches/0004-*`, a backport from Linux 6.13): a
-  partition's hotplug event carries its PARTUUID, so the ZFS package makes
-  `/dev/disk/by-partuuid` links without reading the disk.
-
-Changed:
-- **Pre-emption**: full (`PREEMPT`, switchable at boot with `preempt=` through
-  `PREEMPT_DYNAMIC`); stock has `PREEMPT_NONE`, the server model.
-- **Transparent huge pages**, `madvise` by default (changeable in
-  `/sys/kernel/mm/transparent_hugepage/enabled`); off in stock.
-
-On in stock, now off:
-- **VT, fbdev (`FB`), fbcon, DRM fbdev emulation**: no console on the screen, no `/dev/fb0`
-  (needs `patches/0001-*`, as `kmod-fb` would force them back on).
-- **SysRq, kexec, crash dump, RT group scheduling, kallsyms** (`diffconfig`).
 
