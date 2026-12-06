@@ -29,6 +29,14 @@
 CONFIG_SYSFB_SIMPLEFB=y
 CONFIG_DRM_SIMPLEDRM=y
 
+# No radeon (pre-GCN AMD GPUs; no superwrt image installs it). With radeon
+# enabled, amdgpu leaves SI and CIK GPUs (GCN 1.0 and 1.1, e.g. the
+# GX-424CC's Radeon R5E) to it by default (si_support, cik_support), so
+# nothing drives them: no render node, no acceleration. Off, amdgpu takes
+# them. Also deselected in diffconfig: with ALL_KMODS, kmod-drm-radeon's
+# KCONFIG would turn it on again after this file.
+# CONFIG_DRM_RADEON is not set
+
 # Kernel lockdown, confidentiality mode, from early boot: root (including
 # root in a privileged desktop container) can't change the running kernel:
 # no /dev/mem, /dev/kmem, /dev/port, iopl/ioperm, MSR writes, unsigned kexec,

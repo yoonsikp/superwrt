@@ -35,6 +35,10 @@ On in stock, now off:
 - **VT, fbdev (`FB`), fbcon, DRM fbdev emulation**: no console on the screen, no `/dev/fb0`
   (needs `patches/0001-*`, as `kmod-fb` would force them back on).
 - **SysRq, kexec, crash dump, RT group scheduling, kallsyms** (`diffconfig`).
+- **radeon** (`kernel-config`, and `kmod-drm-radeon` off in `diffconfig`): with it
+  enabled, amdgpu leaves GCN 1.0/1.1 GPUs (SI, CIK) to radeon, which superwrt doesn't
+  install, so they got no driver. Off, amdgpu takes them; pre-GCN AMD GPUs keep only the
+  firmware framebuffer (simpledrm), as before.
 
 
 ## Console and boot (`files-boot/`, `diffconfig`)
