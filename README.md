@@ -7,7 +7,7 @@ Easily rollback containers with ZFS snapshots.
 
 Perfect for reusing an old laptop or machine as your living room web browser.
 
-Based on OpenWrt and LXC. Download the .img in Releases.
+Based on OpenWrt and LXC. Fork it, and rebuild using Github Actions! Prebuilt .img in Releases.
 
 ## Quick Build
 ```
