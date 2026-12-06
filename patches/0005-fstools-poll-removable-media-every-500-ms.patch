@@ -1,0 +1,36 @@
+fstools: poll removable media every 500 ms
+
+fstools' 00-media-change hotplug script asks the kernel to poll every disk
+with removable media (card readers, USB floppy and optical drives) for a
+medium change every 2 s. At 500 ms, a card that is out for that long is
+always seen as gone: the openzfs package's 90-zfs-resume then reopens the
+pool on the empty reader, and ZFS writes nothing to the next card until it
+has checked that card's label (feed/kernel/openzfs/SCENARIOS.md "Card
+readers"). Disks without removable media don't poll, whatever the value; a
+poll is one TEST UNIT READY command.
+
+diff --git a/package/system/fstools/Makefile b/package/system/fstools/Makefile
+index bbdf226c2f..fadcc0880d 100644
+--- a/package/system/fstools/Makefile
++++ b/package/system/fstools/Makefile
+@@ -8,7 +8,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=fstools
+-PKG_RELEASE:=1
++PKG_RELEASE:=2
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/fstools.git
+diff --git a/package/system/fstools/files/media-change.hotplug b/package/system/fstools/files/media-change.hotplug
+index 30fc3d5c4f..c1464f7314 100644
+--- a/package/system/fstools/files/media-change.hotplug
++++ b/package/system/fstools/files/media-change.hotplug
+@@ -3,6 +3,6 @@
+ if [ "$ACTION" = "add" -a "$DEVTYPE" = "disk" ]; then
+ 	case "$DEVNAME" in
+ 		mtd*) : ;;
+-		*) echo 2000 > /sys/block/$DEVNAME/events_poll_msecs ;;
++		*) echo 500 > /sys/block/$DEVNAME/events_poll_msecs ;;
+ 	esac
+ fi
