@@ -44,10 +44,13 @@ lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,crea
 Inside the container 
 ```
 # Wayland Environment (mouse, keyboard, display)
-WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0
+export WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0
 
 # PulseAudio Environment (defaults to output-only)
-PULSE_SERVER=unix:/mnt/slot/pulse/native
+export PULSE_SERVER=unix:/mnt/slot/pulse/native
+
+brave-browser
+
 ```
 
 Insecure inputs (i.e. USB mouse, keyboard, etc.) can be disabled with `/etc/config/desktop ... desktop<n> ... all_input '0'`, then `/etc/init.d/desktop restart` (no hotplug support for inputs).
