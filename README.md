@@ -3,10 +3,9 @@
 Minimal Wayland compositor with security-tagged sockets for unprivileged containers.
 GPU-acceleration and shared audio. Blazing fast system upgrades (<30 seconds).
 Built for unforgiving environments (ZFS hotplug, verified root, lockdown kernel)
-
-The perfect living room browser and mini-lab combo based on OpenWrt and LXC.
 Easily rollback containers with ZFS snapshots.
-Download the .img in Releases
+
+The perfect living room / media PC for guests based on OpenWrt and LXC. Download the .img in Releases.
 
 ## Quick Build
 ```
