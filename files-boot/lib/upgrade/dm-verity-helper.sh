@@ -10,6 +10,7 @@ export_verity_bootdevice() {
 
 # efibootmgr: "Boot0006* openwrt-uki<TAB>HD(...)"; the tab ends the name (which may have spaces)
 EFI_TAB=$(printf '\t')
+EFI_LOADER='\EFI\BOOT\superwrt.efi'
 efi_bootnum() { efibootmgr 2>/dev/null | sed -n "s/^Boot\([0-9A-F]\{4\}\)\*\{0,1\} openwrt-uki$EFI_TAB.*/\1/p" | sed -n 1p; }
 
 efi_ensure_bootentry() {
@@ -17,16 +18,17 @@ efi_ensure_bootentry() {
 	guid=$(sfdisk --part-uuid "/dev/$BOOTDEV" "$1" 2>/dev/null); [ -n "$guid" ] || return 1
 	bootslot=$(efi_bootnum)
 	if [ -z "$bootslot" ]; then   # entry missing: add it (first in BootOrder)
-		efibootmgr -q -c -d "/dev/$BOOTDEV" -p "$1" -L openwrt-uki -l '\EFI\BOOT\BOOTX64.EFI' || return 1
+		efibootmgr -q -c -d "/dev/$BOOTDEV" -p "$1" -L openwrt-uki -l "$EFI_LOADER" || return 1
 		return 0
 	fi
 	
 	# entry is current, return
-	efibootmgr 2>/dev/null | grep -qi "^Boot$bootslot\*\{0,1\} openwrt-uki${EFI_TAB}HD($1,GPT,$guid," && return 0 
+	efibootmgr 2>/dev/null | grep -i "^Boot$bootslot\*\{0,1\} openwrt-uki${EFI_TAB}HD($1,GPT,$guid," |
+		grep -qiF 'superwrt.efi' && return 0
 
 	# stale entry (a new build, a new GUID), restore BootOrder at the end
 	order=$(efibootmgr 2>/dev/null | sed -n 's/^BootOrder: //p')
 	efibootmgr -q -b "$bootslot" -B || return 1          
-	efibootmgr -q -C -b "$bootslot" -d "/dev/$BOOTDEV" -p "$1" -L openwrt-uki -l '\EFI\BOOT\BOOTX64.EFI' || return 1
+	efibootmgr -q -C -b "$bootslot" -d "/dev/$BOOTDEV" -p "$1" -L openwrt-uki -l "$EFI_LOADER" || return 1
 	[ -z "$order" ] || efibootmgr -q -o "$order"
 }

@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # superwrt disk image (README "Disk Layout") from the ImageBuilder's kernel and erofs; called by image.sh
 # Usage: ./mkdisk.sh -K kernel.bin -R erofs-rootfs.img[.gz] -i ids.sh -o OUT.img.gz [-s keydir] [-l splash.bmp] [-d p3 MB] [-c cmdline]
-# Host tools: sgdisk, mkfs.fat + mtools, mkfs.f2fs, veritysetup, ukify + linuxx64.efi.stub (or SW_EFI_STUB), gzip
+# Host tools: sgdisk, mkfs.fat + mtools, mkfs.f2fs, veritysetup, ukify + linuxx64.efi.stub (or SW_EFI_STUB),
+#             grub-mkimage (grub-efi-amd64-bin, or SW_GRUB_DIR), gzip
 set -euo pipefail
 PATH=$PATH:/usr/sbin:/sbin   # sgdisk, mkfs.* and veritysetup on Debian; none needs root for image files
 KERNEL= ROOTFS= IDS= OUT= KEYDIR= SPLASH= P3_MB=128 EXTRA=
 STUB=${SW_EFI_STUB:-/usr/lib/systemd/boot/efi/linuxx64.efi.stub}
+GRUB_DIR=${SW_GRUB_DIR:-/usr/lib/grub/x86_64-efi}
 FEC_ROOTS=${SW_FEC_ROOTS:-2}   # dm-verity FEC: Reed-Solomon parity bytes per 255 (2-24)
 
 die() { echo "mkdisk: error: $*" >&2; exit 1; }
@@ -18,6 +20,8 @@ while getopts "K:R:i:o:s:l:d:c:h" opt; do
 done
 [[ -f $KERNEL && -f $ROOTFS && -f $IDS && -n $OUT ]] || die "need -K, -R, -i and -o (-h)"
 [[ -f $STUB ]] || die "systemd EFI stub not found: $STUB (systemd-boot-efi, or set SW_EFI_STUB)"
+[[ -f $GRUB_DIR/chain.mod ]] || die "GRUB x86_64-efi modules not found: $GRUB_DIR (grub-efi-amd64-bin, or set SW_GRUB_DIR)"
+! grep -qa 'Welcome to GRUB' "$GRUB_DIR/kernel.img" || echo "mkdisk: warning: this GRUB prints a banner (screen flash)" >&2
 . "$IDS"   # SW_KERNEL_GUID SW_ROOTFS_GUID SW_DATA_GUID (partitions), SW_DATA_FSUUID (the overlay's f2fs)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 MiB=$((1024 * 1024)) P1=$((64 * 1024 * 1024)) P3=$((P3_MB * 1024 * 1024))
@@ -54,11 +58,16 @@ table+=" 8 use_fec_from_device PARTUUID=$SW_ROOTFS_GUID fec_roots $FEC_ROOTS fec
 # panic=30: after a kernel panic, wait 30 s (time to read it on the serial console), then reboot
 CMDLINE="root=/dev/dm-0 rootwait noinitrd panic=30 console=ttyS0,115200n8 dm-mod.waitfor=PARTUUID=$SW_ROOTFS_GUID dm-mod.create=\"$table\"${EXTRA:+ $EXTRA}"
 ukify build --linux "$KERNEL" --cmdline "$CMDLINE" --stub "$STUB" ${SPLASH:+--splash "$SPLASH"} \
-	${KEYDIR:+--secureboot-private-key "$KEYDIR/db.key" --secureboot-certificate "$KEYDIR/db.crt"} --output "$W/BOOTX64.EFI" >/dev/null
+	${KEYDIR:+--secureboot-private-key "$KEYDIR/db.key" --secureboot-certificate "$KEYDIR/db.crt"} --output "$W/superwrt.efi" >/dev/null
+# BOOTX64.EFI: GRUB chainloads the UKI with no options (firmware that passes its own), no menu
+printf '%s\n' 'chainloader $cmdpath/superwrt.efi' 'boot' > "$W/grub.cfg"
+grub-mkimage -O x86_64-efi -d "$GRUB_DIR" -p /EFI/BOOT -c "$W/grub.cfg" -o "$W/BOOTX64.EFI" part_gpt fat chain
+[[ -z $KEYDIR ]] || sbsign --key "$KEYDIR/db.key" --cert "$KEYDIR/db.crt" --output "$W/BOOTX64.EFI" "$W/BOOTX64.EFI" >/dev/null 2>&1
 truncate -s $P1 "$W/p1.img"
 mkfs.fat -F 32 -n kernel "$W/p1.img" >/dev/null 2>&1 || die "mkfs.fat failed"   # lowercase like the GPT names (it warns: DOS only)
 mmd -i "$W/p1.img" ::/EFI ::/EFI/BOOT
 mcopy -i "$W/p1.img" "$W/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
+mcopy -i "$W/p1.img" "$W/superwrt.efi" ::/EFI/BOOT/superwrt.efi
 
 # p3: the overlay, an empty f2fs
 truncate -s $P3 "$W/p3.img"

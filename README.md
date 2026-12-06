@@ -11,7 +11,7 @@ The perfect living room browser / PC. Based on OpenWrt and LXC. Download the .im
 ```
 sudo apt install build-essential clang flex bison g++ gawk gcc-multilib g++-multilib gettext \
 git libncurses-dev libssl-dev python3-setuptools rsync swig unzip zlib1g-dev file wget zstd \
-gdisk dosfstools mtools f2fs-tools cryptsetup-bin systemd-ukify systemd-boot-efi uidmap
+gdisk dosfstools mtools f2fs-tools cryptsetup-bin systemd-ukify systemd-boot-efi uidmap grub-efi-amd64-bin
 
 git clone https://github.com/yoonsikp/superwrt/ && cd superwrt
 
@@ -119,7 +119,7 @@ SW_EFI_STUB=$(find ~/x86-stub -name linuxx64.efi.stub) ./image.sh -n test7  \
 
 ```
 disk (GPT)
-├── p1  kernel   /boot/ (64 MiB): ESP (FAT32), \EFI\BOOT\BOOTX64.EFI = UKI:
+├── p1  kernel   /boot/ (64 MiB): ESP (FAT32), \EFI\BOOT\superwrt.efi = UKI (BOOTX64.EFI: GRUB chainloads it):
 │                kernel + command line (verity root hash), temporary upgrade files
 ├── p2  rootfs   /rom/ (192 MiB): EROFS (lz4hc), verified by dm-verity,
 |                the hash tree and FEC data are appended after the EROFS
