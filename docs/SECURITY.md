@@ -92,7 +92,7 @@ The desktops (`/etc/init.d/desktop`, desktop0, Ctrl+Alt+0…6):
   failsafe off; `files-boot/lib/preinit/30_failsafe_wait` replaces it with no
   wait (remove the file if failsafe is turned back on).
 - No editable command line: the UKI on the ESP (started by the boot
-  entry, or by GRUB with no menu or editor), whose command line is part of the (signed) file. With Secure Boot (your
+  entry, or by GRUB with no menu, editor or prompt: it reboots if the UKI fails), whose command line is part of the (signed) file. With Secure Boot (your
   own keys, `image.sh -k`) only your signed UKI boots, and the verified root
   can't be swapped. Still needed on the box: a firmware password and boot
   order lock, or anyone at the keyboard can switch Secure Boot off or boot
