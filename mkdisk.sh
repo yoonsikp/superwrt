@@ -63,8 +63,9 @@ CMDLINE="root=/dev/dm-0 rootwait noinitrd panic=30 console=ttyS0,115200n8 video=
 ukify build --linux "$KERNEL" --cmdline "$CMDLINE" --stub "$STUB" ${SPLASH:+--splash "$SPLASH"} \
 	${KEYDIR:+--secureboot-private-key "$KEYDIR/db.key" --secureboot-certificate "$KEYDIR/db.crt"} --output "$W/superwrt.efi" >/dev/null
 # BOOTX64.EFI: GRUB chainloads the UKI with no options (firmware that passes its own), no menu; reboots if it fails (no prompt)
-printf '%s\n' 'chainloader $cmdpath/superwrt.efi' 'boot' 'reboot' > "$W/grub.cfg"
-grub-mkimage -O x86_64-efi -d "$GRUB_DIR" -p /EFI/BOOT -c "$W/grub.cfg" -o "$W/BOOTX64.EFI" part_gpt fat chain reboot
+printf '%s\n' 'set gfxmode=1920x1080' 'terminal_output gfxterm' 'chainloader $prefix/superwrt.efi' 'boot' 'reboot' > "$W/grub.cfg"
+grub-mkimage -O x86_64-efi -d "$GRUB_DIR" -p /EFI/BOOT -c "$W/grub.cfg" -o "$W/BOOTX64.EFI" part_gpt fat chain reboot \
+	efi_gop gfxterm terminal
 [[ -z $KEYDIR ]] || sbsign --key "$KEYDIR/db.key" --cert "$KEYDIR/db.crt" --output "$W/BOOTX64.EFI" "$W/BOOTX64.EFI" >/dev/null 2>&1
 truncate -s $P1 "$W/p1.img"
 mkfs.fat -F 32 -n kernel "$W/p1.img" >/dev/null 2>&1 || die "mkfs.fat failed"   # lowercase like the GPT names (it warns: DOS only)
