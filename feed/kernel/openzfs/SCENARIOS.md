@@ -225,6 +225,16 @@ pulled: only the medium changes. The kernel keeps the card's partitions as
 long as ZFS holds one open, so no partition event comes, and the pool's
 writes would go, at the same offsets, to whatever card is in the reader.
 
+Two things stop that before patch 105 is even needed. ZFS's own reads and
+writes fail while the card is out or right after another goes in (the
+reader reports the change), and ZFS stops using the disk. And readers are
+asked every 500 ms whether their card changed (`90-zfs-resume`; fstools'
+default is 2 s): a card out for at least that long is seen as gone, the
+pool is reopened on the empty reader, and ZFS writes nothing to the next
+card until its label has been checked. In QEMU, with patch 105 off and a
+program writing with `fsync` 5 times a second, a foreign card put in after
+0.5 to 1.5 s stayed untouched.
+
 | What happened | What the box does |
 |---|---|
 | Card out and back in (the same card) | the reader reports the change; `90-zfs-resume` runs `zpool reopen -n` on the pools using that reader at once, and `zpool clear` if one is suspended. Log: `medium changed in sdb, zpool reopen -n: ONLINE` |
@@ -331,6 +341,7 @@ elsewhere (needs the pool healthy), or import read-only there.
 | pool state, never hangs | `cat /proc/spl/kstat/zfs/<pool>/state` |
 | what the box did | `logread \| grep zfs` |
 | errors and damaged files | `zpool status -v <pool>` |
+| synchronous writes (ZIL) so far | `grep zil_commit_count /proc/spl/kstat/zfs/zil` (per dataset: `/proc/spl/kstat/zfs/<pool>/objset-*`) |
 | check every block | `zpool scrub <pool>` |
 | reset the error counters (after looking) | `zpool clear <pool>` |
 | before taking a disk out | `zpool export <pool>` |
@@ -403,15 +414,21 @@ comment line each.
 - **A failed resume isn't retried** until the next disk's return; it's
   logged (`zpool clear: still SUSPENDED`). The pool stays suspended: `zpool clear
   <pool>` by hand once its disk is back, or `reboot -f`.
-- **Synchronous writes reach a swapped-in card before the check:** `fsync`,
-  `O_SYNC` and zvol flushes (ext4 or a VM disk on a zvol) write ZIL blocks
-  between transaction groups, and patch 105 only checks before each group.
-  In QEMU, `fsync`ed writes to a zvol put 8 KiB on another card; at most it's
-  what the card can write in `zfs_txg_timeout` (5 s). The rest of a group
-  whose check passed just before the swap goes to the new card too. The
-  pool itself isn't damaged; the swapped-in card is. With a reader that
-  reports changes, those writes fail instead until the kernel's next poll
-  (2 s).
+- **A card swapped faster than the 500 ms poll, while the pool is idle:**
+  with no I/O until the next poll, that poll clears the reader's change
+  report and only then starts `90-zfs-resume`. Until its `zpool reopen`
+  reaches ZFS (the hotplug scripts' delay, not yet measured; likely tenths
+  of a second), writes go to the new card. Transaction groups are checked by
+  patch 105 first; writes between them aren't: the ZIL (`fsync`, `O_SYNC`,
+  zvol flushes such as ext4 or a VM disk on a zvol). How many there are:
+  `zil_commit_count` in `/proc/spl/kstat/zfs/zil`. The pool itself isn't
+  damaged; the swapped-in card is.
+- **A reader that doesn't report changes:** no failed I/O and no event, so
+  those writes reach a swapped-in card until the next transaction group
+  (`zfs_txg_timeout`, 5 s), which patch 105 then refuses. In QEMU, `fsync`ed
+  writes to a zvol put 8 KiB on another card; at most it's what the card
+  can write in 5 s. The rest of a group whose check passed just before a
+  swap goes to the new card too.
 - **`multihost=on` heartbeats** (off by default, not used here) are another
   write between transaction groups: one uberblock slot about every second,
   so one may land on a swapped-in card before the check. Once the card is
@@ -440,5 +457,6 @@ scripts:
 | plain reboot | no `zpool clear` / `zpool reopen` line |
 | card imported with `-f` on another machine, written, exported, back in | kernel log: `was written by another system`; pool unchanged |
 | `cat /sys/module/zfs/parameters/zfs_vdev_verify_uberblock` | `1` (patch 105 on) |
+| `cat /sys/block/sdX/events_poll_msecs` (a card reader) | `500` |
 | card reader: the pool's card out and in again | `logread`: `medium changed in sdX, zpool reopen -n`; state `ONLINE` |
 | card reader: another card in, then write to the pool | kernel log: `taken out before writing`; the other card unchanged |
