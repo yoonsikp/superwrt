@@ -5,7 +5,7 @@ GPU-acceleration (Jellyfin supported) and shared audio. Blazing fast system upgr
 Built for unforgiving environments (ZFS hotplug, verified root, lockdown kernel).
 Easily rollback containers with ZFS snapshots.
 
-The perfect living room browser / PC for strangers. Based on OpenWrt and LXC. Download the .img in Releases.
+The perfect living room browser / PC. Based on OpenWrt and LXC. Download the .img in Releases.
 
 ## Quick Build
 ```
