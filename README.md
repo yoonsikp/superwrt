@@ -28,7 +28,7 @@ MESA_LLVM=1 lxc/desktop0/build-rootfs.sh ./desktop0-out
 
 
 ## Trusted Compositor (desktop0)
-The `desktop` service will autostart containers (from `/srv/lxc`) named `desktop[1-6]`, and provide each of them a tagged Wayland and PulseAudio at `/run/desktop-lxc/<n>/share`. 
+The `desktop` service will autostart containers (from `/srv/lxc`) named `desktop[1-6]`, and provide each of them a tagged Wayland and PulseAudio (mount as shown below). 
 Their GUIs are always displayed on their respective `desktop[1-6]` workspaces, (fullscreen by default).
 Press `Ctrl+Alt+<n>` to access the `[n]` workspace. `Ctrl+Alt` will briefly overlay the desktop number. `Ctrl+Alt+0` for a login shell.
 
