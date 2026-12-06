@@ -98,7 +98,7 @@ does the reverse.
 | `files-desktop/etc/sway/config` | **local sway settings** (outputs, keyboard layout), edited on the host |
 | `files-desktop/etc/init.d/desktop` | starts/stops desktop0 and the desktops |
 | `files-desktop/etc/init.d/login_sock` | Ctrl+Alt+0 host side: `socat` runs `/bin/login` per connection |
-| `files-desktop/etc/profile.d/resize.sh` | that login's terminal size: its pty (made by socat) starts at 0×0, so BusyBox `resize` asks the terminal, 1 s after login (the window sized by then); run `resize` again after the window changes size |
+| `files-desktop/etc/profile.d/resize.sh` | that login's terminal size: its pty (made by socat) starts at 0×0, so BusyBox `resize` asks the terminal; run `resize` again after the window changes size |
 | `files-desktop/etc/init.d/backlight` | the screen backlight for desktop0 (brightness keys): picks the device, links it at `/run/backlight` |
 
 desktop0's LXC config: rootfs read-only from `/rom`, `tini` as init, no
