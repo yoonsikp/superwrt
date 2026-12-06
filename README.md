@@ -26,9 +26,8 @@ MESA_LLVM=1 lxc/desktop0/build-rootfs.sh ./desktop0-out
 
 
 ## Secure Compositor (desktop0)
-The `desktop` service starts Sway from a read-only Alpine rootfs, and creates a tagged Wayland and PulseAudio socket for each desktop container.
-It will autostart containers named `desktop[1-6]` (usually from `/srv/lxc`).
-The container GUIs are displayed only on their permitted `desktop[1-6]` workspaces, fullscreen by default.
+The `desktop` service will autostart containers named `desktop[1-6]`, and provide them a tagged Wayland and PulseAudio socket for each container.
+The containers are read from `/srv/lxc`. The GUIs are displayed only on their permitted `desktop[1-6]` workspaces, fullscreen by default.
 Press `Ctrl+Alt+<n>` to access the respective `[n]` workspace.  Hold `Ctrl+Alt` to see the current workspace.
 Press `Ctrl+Alt+0` to access a login shell on the SYSTEM workspace.
 
