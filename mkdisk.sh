@@ -7,7 +7,7 @@ set -euo pipefail
 PATH=$PATH:/usr/sbin:/sbin   # sgdisk, mkfs.* and veritysetup on Debian; none needs root for image files
 KERNEL= ROOTFS= IDS= OUT= KEYDIR= SPLASH= P3_MB=128 EXTRA=
 STUB=${SW_EFI_STUB:-/usr/lib/systemd/boot/efi/linuxx64.efi.stub}
-GRUB_DIR=${SW_GRUB_DIR:-/usr/lib/grub/x86_64-efi}
+GRUB_DIR=${SW_GRUB_DIR:-/usr/lib/grub/x86_64-efi}   # ARM host: amd64 grub-efi-amd64-bin .deb extracted (README "Build host on an ARM machine")
 FEC_ROOTS=${SW_FEC_ROOTS:-2}   # dm-verity FEC: Reed-Solomon parity bytes per 255 (2-24)
 
 die() { echo "mkdisk: error: $*" >&2; exit 1; }
