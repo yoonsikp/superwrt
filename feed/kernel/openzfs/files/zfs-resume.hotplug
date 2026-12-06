@@ -3,10 +3,6 @@
 case $DEVNAME in ''|*[!A-Za-z0-9_-]*) exit 0 ;; esac
 DIR=${ZFS_RESUME_DIR:-/var/run/zfs-resume}
 
-# Drives with removable media polled every 500 ms (fstools' 00-media-change sets 2 s): a card out for that
-# long is seen as gone, so the reopen below stops ZFS using the disk before another card can be written
-[ "$ACTION" = add ] && [ "$DEVTYPE" = disk ] && { echo 500 > "/sys/block/$DEVNAME/events_poll_msecs"; } 2>/dev/null
-
 # A card reader (or USB floppy): a card pulled or put in only changes the disk; its partitions stay while ZFS
 # holds one open, so no partition event comes (SCENARIOS.md "Card readers")
 if [ "$ACTION" = change ] && [ "$DEVTYPE" = disk ] && [ "$DISK_MEDIA_CHANGE" = 1 ]; then

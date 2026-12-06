@@ -228,10 +228,11 @@ writes would go, at the same offsets, to whatever card is in the reader.
 Two things stop that before patch 105 is even needed. ZFS's own reads and
 writes fail while the card is out or right after another goes in (the
 reader reports the change), and ZFS stops using the disk. And readers are
-asked every 500 ms whether their card changed (`90-zfs-resume`; fstools'
-default is 2 s): a card out for at least that long is seen as gone, the
-pool is reopened on the empty reader, and ZFS writes nothing to the next
-card until its label has been checked. In QEMU, with patch 105 off and a
+asked every 500 ms whether their card changed (`files-boot`'s
+`01-media-poll`, in every image; fstools' default is 2 s): a card out for
+at least that long is seen as gone, the pool is reopened on the empty
+reader, and ZFS writes nothing to the next card until its label has been
+checked. In QEMU, with patch 105 off and a
 program writing with `fsync` 5 times a second, a foreign card put in after
 0.5 to 1.5 s stayed untouched.
 
