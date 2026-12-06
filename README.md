@@ -2,7 +2,7 @@
 
 Minimal Wayland compositor with security-tagged sockets for untrusted containers.
 GPU-acceleration and shared audio. Blazing fast system upgrades (<30 seconds).
-Tested in unforgiving environments (ZFS hotplug, hard shutdowns, lockdown kernel)
+Built for unforgiving environments (ZFS hotplug, verified root, lockdown kernel)
 
 The perfect living room browser and mini-lab combo based on OpenWrt and LXC. Download the .img in Releases
 
