@@ -6,7 +6,7 @@ Built for unforgiving environments (ZFS hotplug, verified root, lockdown kernel)
 Easily rollback containers with ZFS snapshots.
 
 Perfect for reusing an old laptop or machine as your living room web browser.
-For GPU support, Intel HD Graphics 500 or better, AMD GCN 1.0 or better, otherwise it falls back to EFI mode.
+For GPU support, Intel HD Graphics 500 or better, AMD GCN 1.0 or better, otherwise it falls back to software rendering.
 
 Based on OpenWrt and LXC. Fork it, and rebuild using Github Actions! Prebuilt .img in Releases.
 
