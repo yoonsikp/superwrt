@@ -1,6 +1,6 @@
 # superwrt
 
-Trusted minimal Wayland compositor with security-tagged sockets for untrusted containers.
+Minimal Wayland compositor with security-tagged sockets for untrusted containers.
 Secure GPU-acceleration and audio. Blazing fast system upgrades (<30 seconds).
 Battle-tested in harsh environments (ZFS hotplug, verified root, lockdown kernel)
 
