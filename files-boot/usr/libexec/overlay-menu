@@ -77,7 +77,8 @@ while :; do
 		disk=$(readlink -f "/sys/class/block/$espdev/.."); disk=${disk##*/}
 		for p in /sys/class/block/$disk/*/partition; do [ "$(cat "$p")" = 2 ] && { p=${p%/partition}; p2=${p##*/}; }; done ;;
 	esac
-	echo "p2: ${p2:-none}${p2:+ $(f "$p2" 2)}" >&2
+	t=$(f "$p2" 2); [ "$t" != - ] || t="(empty)"
+	echo "p2: ${p2:-none}${p2:+ $t}" >&2
 	# the pin, the fresh-install mark on the booted ESP, this build
 	pin=$(efivar "$PIN")
 	echo "Pinned pool: ${pin:-not set}" >&2
@@ -117,7 +118,7 @@ EOP
 	[ -n "$OVERLAY_NEW" ] && echo "  n. New pool on $OVERLAY_NEW (erases it)..." >&2
 	[ -n "$OVERLAY_EXPECT" ] && echo "  a. Expected course of action" >&2
 	[ -n "$OVERLAY_EXPECT" ] && { echo >&2; echo "Expected course of action: $OVERLAY_EXPECT" >&2; }
-	printf 'Pool [1-%d, p%s%s, Enter: list again]: ' $# "${OVERLAY_NEW:+, n}" "${OVERLAY_EXPECT:+, a}" >&2
+	printf 'Pool [%sp%s%s, Enter: list again]: ' "$([ $# -gt 0 ] && echo "1-$#, ")" "${OVERLAY_NEW:+, n}" "${OVERLAY_EXPECT:+, a}" >&2
 	read -r c || exit 1
 	[ "$c" = a ] && [ -n "$OVERLAY_EXPECT" ] && { echo auto; exit 0; }
 	[ "$c" = n ] && [ -n "$OVERLAY_NEW" ] && confirm "New pool on $OVERLAY_NEW?" && { echo new; exit 0; }
@@ -128,7 +129,8 @@ EOP
 				printf "%.0f%s", s, u[n] }' "/sys/class/block/$d/size")
 			l=$(f "$d" 4); [ "$(f "$d" 6)" = - ] || l=   # ZFS names only in the pool list
 			[ "$l" = - ] && l=
-			printf '  %-10s %6s  %-10s %s\n' "$d" "$size" "$(f "$d" 2)" "$l" >&2
+			t=$(f "$d" 2); [ "$t" != - ] || t=
+			printf '  %-10s %6s  %-10s %s\n' "$d" "$size" "$t" "$l" >&2
 		done
 		printf 'Back [Enter]: ' >&2; read -r c || exit 1; continue
 	fi
