@@ -109,12 +109,16 @@ while :; do
 		: > "/tmp/menu-ds.$g"
 		if [ "$dup" != 1 ]; then
 			set -f; o=; for d in $devs; do o="$o -p /dev/$d"; done; set +f
+			# (?corrupt): zdb can't read it (no "Dataset mos"); (empty): no datasets
 			zdb -e $o -d "$g" 2>/dev/null | awk '
 				function c(x,  p, n, i, r) { n = split(x, p, "/")   # each part of the name, joined by /
 					for (i = 1; i <= n; i++) { gsub(/[^A-Za-z0-9._:-]/, "", p[i]); r = r (i > 1 ? "/" : "") p[i] }
 					return substr(r, 1, 60) }
+				$1 == "Dataset" && $2 == "mos" { ok = 1 }
 				$1 == "Dataset" && $2 ~ /\// && $2 !~ /[@$%]/ { t = $0; sub(/.*cr_txg /, "", t); n = $2
-					sub(/^[^\/]*/, "", n); print t + 0, c(n) }' | sort -rn | cut -d' ' -f2- > "/tmp/menu-ds.$g"
+					sub(/^[^\/]*/, "", n); print t + 0, c(n); ds = 1 }
+				END { if (!ok) print 0, "(?corrupt)"; else if (!ds) print 0, "(empty)" }' |
+				sort -rn | cut -d' ' -f2- > "/tmp/menu-ds.$g"
 		fi
 		# here only overlay pools (named openwrt-overlay, or with an /overlay dataset); all: v
 		[ "$name" = openwrt-overlay ] || grep -q '^/overlay\(/\|$\)' "/tmp/menu-ds.$g" || continue
