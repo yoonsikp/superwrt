@@ -16,6 +16,8 @@ efivar() { [ -f "$1" ] && tail -c +5 "$1" | tr -d '\0' | tr -cd 'A-Za-z0-9-' | c
 f() { echo "$info" | awk -v d="$1" -v n="$2" '$1 == d { print $n; exit }'; }   # f DEV FIELD (fields: see info)
 . /lib/functions/overlay-pool.sh
 op_lock || exit 1
+# cls: a clear screen before each page (ESC [2J, cursor home); not on a dumb terminal (TERM=dumb)
+cls() { [ "$TERM" = dumb ] || printf '\033[2J\033[H' >&2; }
 confirm() { printf '%s Type yes: ' "$1" >&2; read -r c && [ "$c" = yes ]; }
 
 # pool_page GUID: the chosen pool's builds and what can be done with them; 0: use it, 1: back.
@@ -29,6 +31,7 @@ pool_page() {
 	name=$(echo "$pools" | awk -v g="$g" '$2 == g { print $1; exit }')
 	has() { echo "$builds" | awk -v b="$1" '$2 == b { f = 1 } END { exit !f }'; }   # has BUILD
 	while :; do
+		cls
 		# "createtxg build carried-from" oldest first: build-<hex> datasets, and the @carry-<build>
 		# snapshots op_carry left (on the source; on the carried build itself once promoted)
 		o=; for d in $(op_devs "$g" 2>/dev/null); do o="$o -p /dev/$d"; done
@@ -76,6 +79,7 @@ pool_page() {
 	done
 }
 while :; do
+	cls
 	# info: one line per partition: dev type partuuid label poolname poolguid memberguid ("-": none)
 	parts=; for p in /sys/class/block/*/partition; do [ -e "$p" ] && { p=${p%/partition}; parts="$parts ${p##*/}"; }; done
 	info=$(blkid -c /dev/null -o export 2>/dev/null | awk -F= -v parts="$parts" '
@@ -178,7 +182,7 @@ EOP
 	[ "$c" = a ] && [ -n "$OVERLAY_EXPECT" ] && { echo auto; exit 0; }
 	[ "$c" = n ] && [ -n "$OVERLAY_NEW" ] && confirm "New pool on $OVERLAY_NEW?" && { echo new; exit 0; }
 	if [ "$c" = v ]; then   # every pool and all its datasets, on their own page
-		echo "All datasets:" >&2
+		cls; echo "All datasets:" >&2
 		echo "$pools" | while read -r name g dup miss tot devs; do
 			[ -n "$g" ] || continue
 			printf '  %-20s %-20s %s\n' "$name" "$g" "$devs" >&2
@@ -189,7 +193,7 @@ EOP
 		printf 'Back [Enter]: ' >&2; read -r c || exit 1; continue
 	fi
 	if [ "$c" = p ]; then   # the partitions, on their own page
-		echo "Partitions:" >&2
+		cls; echo "Partitions:" >&2
 		for d in $parts; do
 			size=$(awk '{ s = $1 * 512; split("B K M G T", u); for (n = 1; s >= 1024 && n < 5; n++) s /= 1024
 				printf "%.0f%s", s, u[n] }' "/sys/class/block/$d/size")
