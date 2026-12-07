@@ -71,5 +71,10 @@ while :; do
 	printf 'Choice [1-%d, Enter: list again]: ' $# >&2
 	read -r c || exit 1
 	case $c in ''|*[!0-9]*) continue ;; esac
-	[ "$c" -ge 1 ] && [ "$c" -le $# ] && { eval "echo \"\${$c}\""; exit 0; }
+	[ "$c" -ge 1 ] && [ "$c" -le $# ] || continue
+	eval "d=\"\${$c}\""
+	# a member on two partitions: neither can be picked (which is the copy can't be told)
+	m=$(f "$d" 7); [ "$m" != - ] && [ "$(echo "$info" | awk -v m="$m" '$7 == m' | wc -l)" -gt 1 ] &&
+		{ echo "$d: same member as another partition: unplug one" >&2; continue; }
+	echo "$d"; exit 0
 done
