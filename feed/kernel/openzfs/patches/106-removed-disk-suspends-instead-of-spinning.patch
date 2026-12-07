@@ -1,0 +1,34 @@
+A pool whose only disk was removed suspends instead of spinning
+
+When a disk is unplugged, the first failed I/O (EIO, gendisk dead) sets
+vdev_remove_wanted and requests SPA_ASYNC_REMOVE. That request is only
+dispatched at the end of spa_sync(), and the sync can't end: the disk
+still passes vdev_allocatable(), so each failed write is allocated
+again, refused with ENXIO (vdev_accessible()) and re-executed at once.
+With failmode=wait the pool stayed ONLINE with z_wr_iss using a whole
+CPU and the write error count running into the 100,000s; it only
+suspended if something happened to read from the disk. Seen in QEMU.
+
+Mark the disk as a failed probe does (vdev_cant_read/write): the next
+allocation fails with ENOSPC and the pool suspends at once, the same way
+every time. vdev_open() clears both on reopen (zpool clear, patch 101).
+
+--- a/module/os/linux/zfs/vdev_disk.c
++++ b/module/os/linux/zfs/vdev_disk.c
+@@ -1325,6 +1325,16 @@
+ 			invalidate_bdev(BDH_BDEV(vd->vd_bdh));
+ 			v->vdev_remove_wanted = B_TRUE;
+ 			spa_async_request(zio->io_spa, SPA_ASYNC_REMOVE);
++			/*
++			 * As a failed probe marks a disk: no allocation on it
++			 * (vdev_allocatable()). The REMOVE above only runs
++			 * when this sync ends; until then the disk looked
++			 * healthy, and a pool without another copy re-executed
++			 * its writes forever (z_wr_iss at 100%) instead of
++			 * suspending. A reopen clears both.
++			 */
++			v->vdev_cant_read = B_TRUE;
++			v->vdev_cant_write = B_TRUE;
+ 		}
+ 	}
+ }
