@@ -50,7 +50,7 @@ while :; do
 	b=$(grep -ao 'ramroot\.verity=[0-9]*:[0-9a-f]\{12\}' /proc/cmdline | head -n1 | cut -d: -f2)
 	echo "Build: $DISTRIB_RELEASE $DISTRIB_REVISION, dataset build-${b:-? (not the RAM layout)}" >&2
 	# ZFS pools, the choice: the partitions grouped by pool GUID. A member GUID on two partitions
-	# is a copy: that pool can't be picked (which one is the copy can't be told)
+	# is a copy: that pool is listed but refused (which one is the copy can't be told)
 	pools=$(echo "$info" | awk '$6 != "-" { name[$6] = $5; dev[$6] = dev[$6] " " $1 ($8 == "*" ? "*" : ""); n[$7]++; pg[$7] = $6 }
 		END { for (m in n) if (n[m] > 1) dup[pg[m]] = 1
 			for (g in name) print name[g], g, (g in dup) ? 1 : 0, dev[g] }' | sort)
@@ -59,11 +59,8 @@ while :; do
 	while read -r name g dup devs; do
 		[ -n "$g" ] || continue
 		mark=; [ "$g" = "$pin" ] && mark="   <- pinned"
-		if [ "$dup" = 1 ]; then
-			printf '  --. %-20s %-20s %s%s\n      duplicate detected: unplug one\n' "$name" "$g" "$devs" "$mark" >&2
-		else
-			set -- "$@" "$g"; printf ' %2d. %-20s %-20s %s%s\n' $# "$name" "$g" "$devs" "$mark" >&2
-		fi
+		set -- "$@" "$g:$dup"; printf ' %2d. %-20s %-20s %s%s\n' $# "$name" "$g" "$devs" "$mark" >&2
+		[ "$dup" = 1 ] && echo "     duplicate detected: unplug one" >&2
 	done <<EOP
 $pools
 EOP
@@ -81,5 +78,7 @@ EOP
 	read -r c || exit 1
 	case $c in ''|*[!0-9]*) continue ;; esac
 	[ "$c" -ge 1 ] && [ "$c" -le $# ] || continue
-	eval "echo \"\${$c}\""; exit 0
+	eval "g=\"\${$c}\""
+	[ "${g#*:}" = 1 ] && { echo "duplicate detected: unplug one" >&2; continue; }
+	echo "${g%:*}"; exit 0
 done
