@@ -36,7 +36,7 @@ while :; do
 	case $espdev in
 	'') echo "Booted from: ? (ESP ${esp:-unknown} not found)" >&2 ;;
 	*' '*) echo "Booted from: ? (ESP $esp on $espdev: a copy of the boot disk?)" >&2 ;;
-	*) echo "Booted from: $espdev" >&2
+	*) echo "Booted from: $espdev (PARTUUID: $esp)" >&2
 		disk=$(readlink -f "/sys/class/block/$espdev/.."); disk=${disk##*/}
 		for p in /sys/class/block/$disk/*/partition; do [ "$(cat "$p")" = 2 ] && { p=${p%/partition}; p2=${p##*/}; }; done ;;
 	esac
