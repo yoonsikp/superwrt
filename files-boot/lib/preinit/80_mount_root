@@ -73,7 +73,11 @@ zfs_overlay() {
 
 	if [ -n "$chosen" ]; then
 		pool=$(zpool list -H -o name,guid | awk -v g="$g" '$2 == g { print $1 }')
-	elif [ -z "$new" ] && [ -n "$g" ] && zpool import -N -f -o cachefile=none -d /dev/disk/by-partuuid "$g"; then
+	elif [ -z "$new" ] && [ -n "$g" ]; then
+		# a pool on p2 is never cleared here, even on a fresh install: one that won't import stops the
+		# boot (tried again at the next; "n" in the menu replaces it, e.g. one a power cut left half-made)
+		zpool import -N -f -o cachefile=none -d /dev/disk/by-partuuid "$g" ||
+			{ echo "- the pool $g on /dev/$p2 doesn't import -"; return 1; }
 		pool=$(zpool list -H -o name,guid | awk -v g="$g" '$2 == g { print $1 }')   # older pools: their own name
 	elif [ -n "$fresh" ]; then
 		g=$c; [ -z "$new" ] || g=
