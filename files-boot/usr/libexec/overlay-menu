@@ -26,7 +26,7 @@ pool_page() {
 		echo >&2; echo "Pool $p ($g), $(op_free "$p" | awk '{ printf "%.0f MiB", $1 / 1048576 }') free:" >&2
 		set -- $(op_builds "$p"); i=0
 		for d in "$@"; do
-			i=$((i + 1)); d=${d##*/}; o=$(op_is_clone "$p" "$d") && o="   (carried from ${o##*/})"
+			i=$((i + 1)); d=${d##*/}; o=$(op_is_clone "$p" "$d") && o=${o##*/}; o="   (carried from ${o%%@*})"
 			printf '  %d. %s%s%s\n' $i "$d" "$([ "$d" = "$this" ] && echo '   <- this build')" "$o" >&2
 		done
 		[ $# -gt 0 ] || echo "  (no builds)" >&2
