@@ -86,7 +86,7 @@ while :; do
 			print d, c(v[d, "TYPE"]), tolower(c(v[d, "PARTUUID"])), c(v[d, "LABEL"]) } }' | while read -r d t u l; do
 		# the newest of the label copies with a good checksum
 		z=$(op_label "$d")   # the newest good copy of its ZFS label (overlay-pool.sh)
-		echo "$d $t $u $l ${z:-- - - - - -}"
+		echo "$d $t $u $l ${z:-- - - - - - -}"
 	done)
 	# the booted ESP (systemd-stub), and that disk's p2
 	esp=$(efivar "$LOADER" | tr A-F a-f) p2=
@@ -116,13 +116,15 @@ while :; do
 	echo "Build: $DISTRIB_RELEASE $DISTRIB_REVISION, dataset build-${b:-? (not the RAM layout)}" >&2
 	# ZFS pools, the choice: the partitions grouped by pool GUID. A member GUID on two partitions
 	# is a copy: that pool is listed but refused (which one is the copy can't be told)
-	# missing: members its labels list (the halves of each top-level vdev seen, plus whole top-level
-	# vdevs none of the partitions belong to) that no partition holds
+	# missing: the members the pool's latest config lists that no partition holds. As ZFS, from the
+	# label with the highest txg: per top-level vdev its members, and the count of top-level vdevs
+	# (one none of the partitions belongs to counts as one)
 	pools=$(echo "$info" | awk '$6 != "-" { name[$6] = $5; dev[$6] = dev[$6] " " $1; n[$7]++; pg[$7] = $6; have[$6, $7] = 1
-			k = split($8, l, ","); for (x = 1; x <= k; x++) if (l[x] != "-") want[$6, l[x]] = 1
-			if (!(($6, $9) in tops)) { tops[$6, $9] = 1; ntop[$6]++ } nch[$6] = $10 }
+			t = $11 + 0; if (!(($6, $9) in bt) || t > bt[$6, $9]) { bt[$6, $9] = t; lv[$6, $9] = $8 }
+			if (!($6 in nt) || t > nt[$6]) { nt[$6] = t; nch[$6] = $10 } }
 		END { for (m in n) if (n[m] > 1) dup[pg[m]] = 1
-			for (w in want) { split(w, p, SUBSEP); tot[p[1]]++; if (!((p[1], p[2]) in have)) miss[p[1]]++ }
+			for (k in lv) { split(k, p, SUBSEP); ntop[p[1]]++; c = split(lv[k], l, ",")
+				for (x = 1; x <= c; x++) if (l[x] != "-") { tot[p[1]]++; if (!((p[1], l[x]) in have)) miss[p[1]]++ } }
 			for (g in name) { x = nch[g] - ntop[g]; if (x > 0) { miss[g] += x; tot[g] += x }
 				print name[g], g, (g in dup) ? 1 : 0, miss[g] + 0, tot[g] + 0, dev[g] } }' | sort)
 	echo >&2; echo "Select Data Partition:" >&2

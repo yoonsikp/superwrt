@@ -4,10 +4,11 @@
 # Pools are named by GUID and opened only from the partitions given (never a copy elsewhere);
 # nothing is written until op_import_rw. Datasets: POOL/overlay/build-<12 hex> (build_dataset).
 
-# op_label DEV: "name poolguid memberguid leaves top children" from DEV's newest ZFS label copy with
+# op_label DEV: "name poolguid memberguid leaves top children txg" from DEV's newest ZFS label copy with
 # a good checksum (zdb -l reads all 4, userspace); nothing if none. leaves: the member GUIDs of its
 # top-level vdev (e.g. both halves of its mirror, comma-separated), top: that vdev's number,
-# children: how many top-level vdevs the pool has. Only [A-Za-z0-9._:-] of what the disk says
+# children: how many top-level vdevs the pool has, txg: when that label was written (between members,
+# ZFS trusts the highest). Only [A-Za-z0-9._:-] of what the disk says
 op_label() {
 	zdb -l "/dev/$1" 2>&1 | awk '
 		function c(x) { gsub(/[^A-Za-z0-9._:,-]/, "", x); x = substr(x, 1, 400); return x == "" ? "-" : x }
@@ -20,7 +21,7 @@ op_label() {
 			if (k == 8 && $1 == "id:") top[i] = $2
 			if ($1 == "guid:" && ty[k] ~ /disk|file/) lv[i] = lv[i] (lv[i] == "" ? "" : ",") $2 }
 		END { for (j = 1; j <= i; j++) if (!bad[j] && (b == "" || txg[j] + 0 > txg[b] + 0)) b = j
-			if (b != "") print c(name[b]), c(pg[b]), c(g[b]), c(lv[b]), c(top[b]), c(nch[b]) }'
+			if (b != "") print c(name[b]), c(pg[b]), c(g[b]), c(lv[b]), c(top[b]), c(nch[b]), c(txg[b]) }'
 }
 
 # op_devs GUID: the partitions of that pool (op_label). Fails, printing nothing, when two of them
