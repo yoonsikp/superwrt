@@ -42,7 +42,7 @@ while :; do
 	echo "p2: ${p2:-none}${p2:+ $(f "$p2" 2)}" >&2
 	# the pin, the fresh-install mark on the booted ESP, this build
 	pin=$(efivar "$PIN")
-	echo "Pinned pool: ${pin:-not set}${pin:+ ($(echo "$info" | awk -v g="$pin" '$6 == g { print $5; exit }'))}" >&2
+	echo "Pinned pool: ${pin:-not set}" >&2
 	fresh=?; case $espdev in ''|*' '*) ;; *) mkdir -p /tmp/menu-esp && mount -t vfat -o ro "/dev/$espdev" /tmp/menu-esp 2>/dev/null &&
 		{ [ -f /tmp/menu-esp/fresh-install ] && fresh=yes || fresh=no; umount /tmp/menu-esp; } ;; esac
 	echo "fresh-install: $fresh" >&2
