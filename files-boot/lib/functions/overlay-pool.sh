@@ -38,10 +38,12 @@ op_devs() {
 	printf %s "$out" | awk '{ print $1 }'
 }
 
-# op_link DEV: DEV's /dev/disk/by-partuuid link (20-by-partuuid makes them), else /dev/DEV: pools
-# record the paths they're imported or attached by, and zfs-resume expects these
+# op_link DEV: DEV's /dev/disk/by-partuuid link, else /dev/DEV: pools record the paths they're
+# imported or attached by, and zfs-resume expects these. Made here first: preinit has no hotplug,
+# so a disk plugged in while the menu is open has none yet
 op_link() {
-	local u; u=$(blkid -s PARTUUID -o value "/dev/$1" 2>/dev/null | tr A-F a-f)
+	local u; HOTPLUG_TYPE= ACTION=add DEVTYPE=partition DEVNAME=$1 sh /etc/hotplug.d/block/20-by-partuuid >/dev/null
+	u=$(blkid -s PARTUUID -o value "/dev/$1" 2>/dev/null | tr A-F a-f)
 	[ -n "$u" ] && [ -e "/dev/disk/by-partuuid/$u" ] && echo "/dev/disk/by-partuuid/$u" || echo "/dev/$1"
 }
 
