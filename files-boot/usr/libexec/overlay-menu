@@ -1,53 +1,57 @@
 #!/bin/sh
 # overlay-menu (README "RAM layout"): shows the boot disk and its p2, the pin, the fresh-install
 # mark, the build, the ZFS pools and the partitions; asks for a partition, prints its name (e.g.
-# sdb2). The list goes to stderr, the answer is read from stdin (the console). Names, types and
-# labels come from the disks: only [A-Za-z0-9._-] of them is shown
+# sdb2). The list goes to stderr, the answer is read from stdin (the console).
+# One source: the kernel's list of partitions, and one blkid pass for what the disks say about
+# them (type, partition GUID, ZFS pool name, pool GUID, member GUID). Disks can claim anything:
+# only [A-Za-z0-9._-] is shown, and duplicates are flagged, never guessed between
 PIN=/sys/firmware/efi/efivars/OverlayPool-b5c36acc-928a-42b5-9ba5-77e325cdceeb   # the pinned pool's GUID
 LOADER=/sys/firmware/efi/efivars/LoaderDevicePartUUID-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
-clean() { tr -cd 'A-Za-z0-9._-' | cut -c1-40; }
-efivar() { [ -f "$1" ] && tail -c +5 "$1" | tr -d '\0' | clean; }   # value after the 4 attribute bytes
-part_of() { [ -n "$1" ] && blkid -t "PARTUUID=$1" -o device | head -n1 | sed 's|^/dev/||'; }
-part_n() { local p; for p in /sys/class/block/$1/*/partition; do [ "$(cat "$p" 2>/dev/null)" = "$2" ] &&
-	{ p=${p%/partition}; echo "${p##*/}"; return; }; done; }   # part_n DISK N: its Nth partition
-desc() { echo "$1 $(blkid -s TYPE -o value "/dev/$1" | clean) $(blkid -s LABEL -o value "/dev/$1" | clean)"; }
+efivar() { [ -f "$1" ] && tail -c +5 "$1" | tr -d '\0' | tr -cd 'A-Za-z0-9-' | cut -c1-40; }   # after the attribute bytes
+f() { echo "$info" | awk -v d="$1" -v n="$2" '$1 == d { print $n; exit }'; }   # f DEV FIELD (fields: see info)
 while :; do
-	# the boot disk's p2: the disk of the ESP systemd-stub booted from
-	esp=$(efivar "$LOADER" | tr A-F a-f); espdev=$(part_of "$esp"); disk=
-	[ -n "$espdev" ] && { disk=$(readlink -f "/sys/class/block/$espdev/.."); disk=${disk##*/}; }
-	p2=$(part_n "$disk" 2)
-	echo "Booted from: ${espdev:-?} (ESP ${esp:-unknown})" >&2
-	echo "p2: $([ -n "$p2" ] && desc "$p2" || echo none)" >&2
-	# the pin
-	echo "Pinned pool: $(efivar "$PIN" || echo 'not set')" >&2
-	# fresh-install on the booted ESP
-	f=?; [ -n "$espdev" ] && mkdir -p /tmp/menu-esp && mount -t vfat -o ro "/dev/$espdev" /tmp/menu-esp 2>/dev/null &&
-		{ [ -f /tmp/menu-esp/fresh-install ] && f=yes || f=no; umount /tmp/menu-esp; }
-	echo "fresh-install: $f" >&2
-	# this build: its version, and the dataset it boots (build_dataset, dm-verity-helper.sh)
+	# info: one line per partition: dev type partuuid name poolguid memberguid ("-": none)
+	parts=; for p in /sys/class/block/*/partition; do [ -e "$p" ] && { p=${p%/partition}; parts="$parts ${p##*/}"; }; done
+	info=$(blkid -c /dev/null -o export 2>/dev/null | awk -F= -v parts="$parts" '
+		function c(x) { gsub(/[^A-Za-z0-9._-]/, "", x); x = substr(x, 1, 40); return x == "" ? "-" : x }
+		$1 == "DEVNAME" { d = $2; sub("^/dev/", "", d) }
+		{ v[d, $1] = $2 }
+		END { n = split(parts, p, " "); for (i = 1; i <= n; i++) { d = p[i]
+			print d, c(v[d, "TYPE"]), tolower(c(v[d, "PARTUUID"])), c(v[d, "LABEL"]), c(v[d, "UUID"]), c(v[d, "UUID_SUB"]) } }')
+	# the booted ESP (systemd-stub), and that disk's p2
+	esp=$(efivar "$LOADER" | tr A-F a-f) p2=
+	espdev=$(echo "$info" | awk -v g="$esp" 'g != "" && $3 == g { printf "%s ", $1 }'); espdev=${espdev% }
+	case $espdev in
+	'') echo "Booted from: ? (ESP ${esp:-unknown} not found)" >&2 ;;
+	*' '*) echo "Booted from: ? (ESP $esp on $espdev: a copy of the boot disk?)" >&2 ;;
+	*) echo "Booted from: $espdev (ESP $esp)" >&2
+		disk=$(readlink -f "/sys/class/block/$espdev/.."); disk=${disk##*/}
+		for p in /sys/class/block/$disk/*/partition; do [ "$(cat "$p")" = 2 ] && { p=${p%/partition}; p2=${p##*/}; }; done ;;
+	esac
+	echo "p2: ${p2:-none}${p2:+ $(f "$p2" 2) $(f "$p2" 4)}" >&2
+	# the pin, the fresh-install mark on the booted ESP, this build
+	pin=$(efivar "$PIN")
+	echo "Pinned pool: ${pin:-not set}${pin:+ ($(echo "$info" | awk -v g="$pin" '$2 == "zfs_member" && $5 == g { print $4; exit }'))}" >&2
+	fresh=?; case $espdev in ''|*' '*) ;; *) mkdir -p /tmp/menu-esp && mount -t vfat -o ro "/dev/$espdev" /tmp/menu-esp 2>/dev/null &&
+		{ [ -f /tmp/menu-esp/fresh-install ] && fresh=yes || fresh=no; umount /tmp/menu-esp; } ;; esac
+	echo "fresh-install: $fresh" >&2
 	. /etc/openwrt_release 2>/dev/null
 	b=$(grep -ao 'ramroot\.verity=[0-9]*:[0-9a-f]\{12\}' /proc/cmdline | head -n1 | cut -d: -f2)
 	echo "Build: $DISTRIB_RELEASE $DISTRIB_REVISION, dataset build-${b:-? (not the RAM layout)}" >&2
-	# ZFS pools: imported ones, and those found on the disks (labels only, nothing imported)
+	# ZFS pools: the partitions grouped by pool GUID; a member GUID on two partitions is a copy
 	echo "ZFS pools:" >&2
-	{ zpool list -H -o name,guid,health 2>/dev/null | while read -r n g h; do echo "$n $g $h imported"; done
-	  zpool import 2>/dev/null | awk '$1 == "pool:" { n = $2 } $1 == "id:" { g = $2 } $1 == "state:" { print n, g, $2, "importable" }'
-	} | while read -r n g h w; do
-		printf '  %-20s %-20s %-9s %s\n' "$(echo "$n" | clean)" "$(echo "$g" | clean)" "$(echo "$h" | clean)" "$w" >&2
-	done
-	# partitions
-	set --
-	for p in /sys/class/block/*/partition; do
-		[ -e "$p" ] || continue; p=${p%/partition}; set -- "$@" "${p##*/}"
-	done
+	echo "$info" | awk -v pin="$pin" '$2 == "zfs_member" { name[$5] = $4; dev[$5] = dev[$5] " " $1; seen[$6]++; m[$1] = $6 }
+		END { for (g in name) { printf "  %-20s %-20s%s%s\n", name[g], g, dev[g], g == pin ? "   <- pinned" : ""
+			n = split(dev[g], d, " "); for (i = 1; i <= n; i++) if (seen[m[d[i]]] > 1) printf "    %s: same member as another partition (a copy?)\n", d[i] } }' >&2
+	# the partitions to choose from
+	set -- $parts
 	echo "Partitions:" >&2
 	i=0
 	for d in "$@"; do
 		i=$((i + 1))
 		size=$(awk '{ s = $1 * 512; split("B K M G T", u); for (n = 1; s >= 1024 && n < 5; n++) s /= 1024
 			printf "%.0f%s", s, u[n] }' "/sys/class/block/$d/size")
-		printf ' %2d. %-10s %6s  %-10s %s\n' $i "$d" "$size" "$(blkid -s TYPE -o value "/dev/$d" | clean)" \
-			"$(blkid -s LABEL -o value "/dev/$d" | clean)" >&2
+		printf ' %2d. %-10s %6s  %-10s %s\n' $i "$d" "$size" "$(f "$d" 2)" "$(f "$d" 4)" >&2
 	done
 	[ $# -gt 0 ] || echo "  (none yet)" >&2
 	printf 'Choice [1-%d, Enter: list again]: ' $# >&2
