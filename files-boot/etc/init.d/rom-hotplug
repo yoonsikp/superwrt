@@ -1,0 +1,11 @@
+#!/bin/sh /etc/rc.common
+# superwrt, RAM layout: hotplug.json runs openzfs' block scripts chrooted in /rom, so what resumes the
+# overlay never looks anything up through it; this gives /rom the live /dev /proc /sys /tmp (until then
+# the scripts run the normal way). Not in preinit: procd mounts a new /dev after it (coldplug)
+
+START=01
+
+boot() {
+	[ "$(. /lib/upgrade/dm-verity-helper.sh; root_layout)" = ram ] || return 0
+	local p; for p in dev proc sys tmp; do mount --rbind "/$p" "/rom/$p"; done
+}

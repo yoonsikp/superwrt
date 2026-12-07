@@ -7,8 +7,13 @@ disk layouts, p1-p3 and the RAM layout (README "Disk Layout"); one root filesyst
 etc/inittab                    login on the serial console only (no VTs)
 run -> var/run                 /run from the start (OpenWrt links it at S10): preinit's desktop0 and LXC need it
 etc/init.d/bootorder           RAM layout: trial check, boot entries, a build that booted becomes the default
+etc/init.d/rom-hotplug         RAM layout: bind-mounts /dev /proc /sys /tmp into /rom for hotplug.json's chroot
 etc/init.d/efivarfs            mounts efivarfs for efibootmgr (the boot entry)
 etc/sysctl.d/50-swappiness.conf  vm.swappiness 120: reclaim prefers zram swap to dropping cached files
+etc/hotplug.json               procd's, plus (RAM layout, once init.d/rom-hotplug has bind-mounted /dev /proc /sys
+                               /tmp into /rom): block events run openzfs' 20-by-partuuid and 90-zfs-resume chrooted
+                               in /rom, so what resumes the overlay never looks anything up through it (they skip
+                               the normal run then)
 etc/hotplug.d/block/01-media-poll  card readers polled every 500 ms (fstools: 2 s): a pulled card is seen
                                as gone (feed/kernel/openzfs/SCENARIOS.md "Card readers")
 lib/preinit/30_failsafe_wait   replaces OpenWrt's: failsafe is off, so no wait at boot
