@@ -22,7 +22,9 @@ drop_links() {
 # remove: record each PARTUUID it had as gone (90-zfs-resume acts on real returns only), drop its links
 partuuid_remove() {
 	local l
-	mkdir -p "$gone"
+	# only if missing: mkdir -p takes / too, which waits while a stuck overlay (root in RAM) holds it,
+	# and every later hotplug event, the overlay's disk coming back included, waits behind
+	[ -d "$gone" ] || mkdir -p "$gone"
 	for l in "$dir"/*; do
 		[ "$(target "$l")" = "$DEVNAME" ] && : > "$gone/gone.${l##*/}"
 	done
@@ -46,7 +48,7 @@ partuuid_add() {
 	fi
 
 	# new or stale link: replaced in one step, never missing while a pool reopens its disk
-	mkdir -p "$dir"
+	[ -d "$dir" ] || mkdir -p "$dir"
 	ln -s "../../$DEVNAME" "$dir/.$uuid.$$" && mv -f "$dir/.$uuid.$$" "$dir/$uuid" || rm -f "$dir/.$uuid.$$"
 }
 

@@ -45,7 +45,7 @@ KSTAT=${KSTAT:-/proc/spl/kstat/zfs}
 set -- "$KSTAT"/*/state; [ -e "$1" ] || exit 0                    # no pool imported
 uuid=$PARTUUID                                                      # from the event (patches/0004)
 case $uuid in ''|*[!0-9A-Za-z-]*) exit 0 ;; esac                    # no PARTUUID: no by-partuuid link either
-mkdir -p "$DIR"
+[ -d "$DIR" ] || mkdir -p "$DIR"   # only if missing (as in 20-by-partuuid)
 token=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || date +%s%N)
 echo "$token" > "$DIR/dev.$DEVNAME"
 export KSTAT DIR DEVNAME uuid token DEBOUNCE=${DEBOUNCE:-2} PARTUUIDS=${PARTUUIDS:-/dev/disk/by-partuuid} \
