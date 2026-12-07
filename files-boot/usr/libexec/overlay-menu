@@ -25,14 +25,16 @@ rw() { local f=$1 p r; shift   # rw CMD ARGS: CMD POOL ARGS with the pool read-w
 	[ -n "$imp" ] && { "$f" "$imp" "$@"; return; }
 	p=$(op_import "$g" rw) || return 1; "$f" "$p" "$@"; r=$?; op_close "$p"; return $r; }
 pool_page() {
-	local g=$1 c d i o name builds imp= this=build-$b
+	local g=$1 c d i o name builds bad imp= this=build-$b
 	name=$(echo "$pools" | awk -v g="$g" '$2 == g { print $1; exit }')
 	has() { echo "$builds" | awk -v b="$1" '$2 == b { f = 1 } END { exit !f }'; }   # has BUILD
 	while :; do
 		# "createtxg build carried-from" oldest first: build-<hex> datasets, and the @carry-<build>
 		# snapshots op_carry left (on the source; on the carried build itself once promoted)
 		o=; for d in $(op_devs "$g" 2>/dev/null); do o="$o -p /dev/$d"; done
-		builds=$(zdb -e $o -d "$g" 2>/dev/null | awk '
+		o=$(zdb -e $o -d "$g" 2>/dev/null)
+		bad=; echo "$o" | grep -q '^Dataset mos ' || bad=1   # zdb can't read it: (?corrupt), no import offered
+		builds=$(echo "$o" | awk '
 			$1 == "Dataset" { n = $2; sub(/^[^\/]*/, "", n); t = $0; sub(/.*cr_txg /, "", t); t += 0 }
 			$1 == "Dataset" && n ~ /^\/overlay\/build-[0-9a-f]+$/ { sub(/^\/overlay\//, "", n); txg[n] = t }
 			$1 == "Dataset" && n ~ /^\/overlay\/build-[0-9a-f]+@carry-build-[0-9a-f]+$/ {
@@ -48,11 +50,11 @@ pool_page() {
 			i=$((i + 1)); o=$(echo "$builds" | awk -v b="$d" '$2 == b && $3 != "-" { print "   (carried from " $3 ")" }')
 			printf '  %d. %s%s%s\n' $i "$d" "$([ "$d" = "$this" ] && echo '   <- matching build')" "$o" >&2
 		done
-		[ $# -gt 0 ] || echo "  (no builds)" >&2
+		[ $# -gt 0 ] || { [ -n "$bad" ] && echo "  (?corrupt)" || echo "  (no builds)"; } >&2
 		{ [ -z "$b" ] || has "$this"; } && echo "  u. Boot from this pool" >&2
 		[ -n "$b" ] && [ $# -gt 0 ] && ! has "$this" && echo "  c. Carry $d to $this..." >&2
 		if [ -z "$imp" ]; then
-			echo "  i. Import (destroy, promote, join)..." >&2
+			[ -n "$bad" ] || echo "  i. Import (destroy, promote, join)..." >&2
 		else
 			[ $# -gt 0 ] && echo "  dN. Destroy build N...   pN. Promote build N" >&2
 			[ -n "$p2" ] && op_blank "$p2" && echo "  j. Join: mirror onto $p2..." >&2
@@ -61,7 +63,7 @@ pool_page() {
 		case $c in
 		b) [ -z "$imp" ] || op_close "$imp"; return 1 ;;
 		u) { [ -z "$b" ] || has "$this"; } && { [ -z "$imp" ] || op_close "$imp"; return 0; } ;;
-		i) [ -z "$imp" ] && confirm "Import pool $name ($g) read-write?" && imp=$(op_import "$g" rw) ;;
+		i) [ -z "$imp" ] && [ -z "$bad" ] && confirm "Import pool $name ($g) read-write?" && imp=$(op_import "$g" rw) ;;
 		c) [ $# -gt 0 ] && ! has "$this" && op_warn_carry "$d" "$this" &&
 			confirm "Carry $d to $this?" && rw op_carry "$d" "$this" ;;
 		d[0-9]*|p[0-9]*) [ -n "$imp" ] || continue; i=${c#?}; case $i in ''|*[!0-9]*) continue ;; esac
