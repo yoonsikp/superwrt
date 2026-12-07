@@ -30,7 +30,7 @@ behaviour in the code as of commit 66da912 (fixed since: "Changes" below). **LIM
 | 15 | TPM cleared, replaced, or another board | Unseal fails: asks the passphrase | OK (tested) |
 | 16 | Secure Boot turned off, keys or firmware changed (PCR 7 differs) | Unseal fails: asks | OK |
 | 17 | No TPM at all | `tpm2_*` fails: asks | OK |
-| 18 | Empty-passphrase key file deleted (`<pool>/unlock`) | Asks for a passphrase that never existed | LIMIT (crypto-erase; must be said loudly) |
+| 18 | Empty-passphrase key file deleted (`<pool>/keystore`) | Asks for a passphrase that never existed | LIMIT (crypto-erase; must be said loudly) |
 | 19 | Sealed with a mistyped passphrase (`seal` without a key file) | Unseal gives a wrong key, load fails: asks | OK |
 | 20 | Both prompts answered at once | One loads the key, the other fails with "already loaded" and stops | OK |
 | 21 | USB keyboard enumerates after the 3 s wait | desktop0's seat has no keyboard (no input hotplug): screen prompt unusable, serial still works | **GAP** (minor): wait for a keyboard, longer |
@@ -117,7 +117,7 @@ behaviour in the code as of commit 66da912 (fixed since: "Changes" below). **LIM
 |---|---|---|---|
 | 83 | Power loss during `overlay-key passphrase` | `zfs change-key` is atomic; stored keys removed after: stale ones just fail | OK |
 | 84 | Power loss during `overlay-key seal` | Key file removed only after sealing | OK |
-| 85 | `zfs destroy <pool>/unlock` with an empty passphrase | Overlay unreadable for good | LIMIT (#18) |
+| 85 | `zfs destroy <pool>/keystore` with an empty passphrase | Overlay unreadable for good | LIMIT (#18) |
 | 86 | `zfs change-key` by hand to another key format | Prompt still works for passphrases; raw keys can't be typed | LIMIT |
 | 87 | `firstboot`/factory reset tools | Unknown on a ZFS overlay (fstools expects its own overlays) | **test pending** |
 
@@ -166,7 +166,7 @@ behaviour in the code as of commit 66da912 (fixed since: "Changes" below). **LIM
 | 111 | The trial build hangs (no panic) | Stays hung until a power cycle; then it counts as a failed try (#105) | Needs a hardware watchdog: the board's driver and `watchdog` settings, not this layout |
 | 112 | Secure Boot off and a corrupted UKI that still loads | dm-verity or `/init` fails, the kernel panics, `panic=10` reboots into the same disk again | `/init` has no `efibootmgr`; with Secure Boot on, the firmware refuses the file and moves on |
 | 113 | Forgotten passphrase on a mirrored box, then a fresh `dd` on one disk | The fresh install takes over the other disk's pool and asks its passphrase, forever | Unplug the other disk (or `zpool labelclear` its p2 elsewhere) before the fresh install; a "start over" choice at the prompt would erase data without asking |
-| 114 | Serial and screen prompts answered at the same time on the first boot, one empty | The other can win: a stored `unlock/key` that matches nothing is left | Harmless (the next boot asks); `overlay-key passphrase` removes it |
+| 114 | Serial and screen prompts answered at the same time on the first boot, one empty | The other can win: a stored `keystore/key` that matches nothing is left | Harmless (the next boot asks); `overlay-key passphrase` removes it |
 | 115 | Fresh install with another router's pool disk plugged in | Taken over (#9) before any passphrase is asked: `zpool attach` changes that disk's labels | Fresh installs are meant to take over a mirror half; unplug foreign disks first |
 | 116 | A boot disk missing (pool DEGRADED) during a sysupgrade | The upgrade goes to another present boot disk; with none, the running disk in place (said) | A missing disk can't be written; plug it back first for the A/B path |
 | 117 | Pool DEGRADED for long (a mirror half left out) | Datasets of old builds aren't removed (that needs every boot disk's ESP to be read) | Bring the disk back, or `zpool detach` it |

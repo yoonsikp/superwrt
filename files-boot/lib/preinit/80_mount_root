@@ -38,7 +38,7 @@ compose_rootfs_mount_options() {
 # (encrypted) on the ZFS pool on the boot disks' p2; a new build gets a new dataset. Only a fresh
 # install (fresh-install on the ESP, from the image) may make a pool: it takes over a surviving
 # overlay pool (e.g. a mirror half on a microSD) if there's exactly one, else creates one. The
-# key: stored in <pool>/unlock if chosen (a key file, or sealed to the TPM: overlay-key), else
+# key: stored in <pool>/keystore if chosen (a key file, or sealed to the TPM: overlay-key), else
 # typed on the serial console or in desktop0 (Ctrl+Alt+0)
 zfs_overlay() {
 	local p p2 esp pool b g c e choice new= fresh=

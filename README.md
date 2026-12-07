@@ -117,7 +117,7 @@ disk (GPT), one or two of them
 - **Encrypted overlay** (AES-128-GCM): the first boot waits for a passphrase, on the serial
   console and on the screen at once (preinit starts desktop0 from `/rom`; Ctrl+Alt+0 opens
   the prompt). Nothing is stored unless you choose (`/usr/libexec/overlay-key`, in
-  `<pool>/unlock`): an empty passphrase stores a random key there (no protection for a
+  `<pool>/keystore`): an empty passphrase stores a random key there (no protection for a
   stolen disk, but the overlay can be destroyed for good with that dataset); `seal` seals
   the key to the TPM (PCR 7: Secure Boot with your keys) instead; `passphrase` sets a new
   one and removes what's stored. A stored key unlocks by itself; when it doesn't (another
