@@ -110,10 +110,6 @@ start() {
 		logger -t zfs "zfs module not loaded"
 		return 1
 	}
-	# /etc/zfs links here: zpool create and import write zpool.cache while holding every pool's lock
-	# (spa_namespace_lock), so not to /etc, which can be a suspended pool's (the RAM layout's overlay).
-	# The hotplug scripts' folders too (made here, not where / can be busy)
-	mkdir -p /var/run/zfs /var/run/zfs-resume /var/run/by-partuuid /dev/disk/by-partuuid
 	# /dev/disk/by-partuuid links for the partitions already there (the
 	# hotplug script makes them as partitions appear; here in case boot's
 	# replayed events haven't all been handled yet; no disk reads), then
