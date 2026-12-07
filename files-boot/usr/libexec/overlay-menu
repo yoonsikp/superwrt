@@ -21,13 +21,14 @@ confirm() { printf '%s Type yes: ' "$1" >&2; read -r c && [ "$c" = yes ]; }
 # pool_page GUID: the chosen pool's builds and what can be done with them; 0: use it, 1: back.
 # Opened read-only; read-write only for a change, confirmed first
 pool_page() {
-	local g=$1 p d i c o this=build-$b
+	local g=$1 p d i c o name this=build-$b
+	name=$(echo "$pools" | awk -v g="$g" '$2 == g { print $1; exit }')
 	p=$(op_import "$g" ro) || { echo "can't open pool $g" >&2; return 1; }
 	rw() { p=$(op_reopen "$g" "$p" rw) && "$@"; p=$(op_reopen "$g" "$p" ro); }   # rw CMD ARGS: with the pool rw
 	while :; do
-		# the pool as the list showed it (its name from the labels, not the temporary op- one)
-		echo >&2; echo "$pools" | awk -v g="$g" '$2 == g { d = $0; sub(/^[^ ]+ [^ ]+ [^ ]+ /, "", d)
-			printf "Pool %s (%s) on %s\n", $1, $2, d }' >&2
+		# the pool as the list named it (from the labels, not the temporary op- name), on the
+		# partitions its labels are on now (a join adds one)
+		echo >&2; echo "Pool $name ($g) on $(op_devs "$g" 2>/dev/null | tr '\n' ' ')" >&2
 		op_resilver "$p" | sed 's/^/   resilvering: /' >&2
 		echo "   $(op_free "$p" | awk '{ printf "%.0f MiB", $1 / 1048576 }') free, builds:" >&2
 		set -- $(op_builds "$p"); i=0
@@ -50,7 +51,7 @@ pool_page() {
 			[ "$i" -ge 1 ] && [ "$i" -le $# ] || continue
 			eval "d=\"\${$i}\""; d=${d##*/}
 			case $c in d*) confirm "Destroy $d?" && rw op_destroy "$p" "$d" ;; p*) rw op_promote "$p" "$d" ;; esac ;;
-		j) [ -n "$p2" ] && op_blank "$p2" && confirm "Mirror pool $p onto $p2 (erases $p2)?" && rw op_join "$p" "$p2" ;;
+		j) [ -n "$p2" ] && op_blank "$p2" && confirm "Mirror pool $name ($g) onto $p2 (erases $p2)?" && rw op_join "$p" "$p2" ;;
 		esac
 	done
 }
