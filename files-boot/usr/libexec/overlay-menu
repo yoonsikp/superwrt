@@ -63,13 +63,14 @@ while :; do
 		if [ "$dup" = 1 ]; then echo "       ZFS member collision: unplug one" >&2; continue; fi
 		# its newest dataset (cr_txg), read by zdb in userspace from this pool's partitions only
 		set -f; o=; for d in $devs; do o="$o -p /dev/$d"; done; set +f
-		zdb -e $o -d "$g" 2>/dev/null | awk '
+		zdb -e $o -d "$g" 2>/dev/null | awk -v pool="$name" '
 			function c(x,  p, n, i, r) { n = split(x, p, "/")   # each part of the name, joined by /
 				for (i = 1; i <= n; i++) { gsub(/[^A-Za-z0-9._:-]/, "", p[i]); r = r (i > 1 ? "/" : "") p[i] }
 				return substr(r, 1, 60) }
 			$1 == "Dataset" && $2 ~ /\// && $2 !~ /[@$%]/ { n++; t = $0; sub(/.*cr_txg /, "", t); t += 0
 				if (t >= best) { best = t; name = $2 } }
-			END { if (n) printf "       %s\n%s", c(name), n > 1 ? "       ...\n" : "" }' >&2
+			END { if (!n) exit; sub(/^[^\/]*/, pool, name)   # opened by GUID: zdb names the pool by it
+				printf "       %s\n%s", c(name), (n > 1 ? "       ...\n" : "") }' >&2
 	done <<EOP
 $pools
 EOP
