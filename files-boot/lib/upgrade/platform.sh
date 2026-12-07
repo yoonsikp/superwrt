@@ -71,6 +71,19 @@ settings_first() {
 	r=$?; umount /mnt 2>/dev/null; return $r
 }
 
+# esp_files IMAGE START SIZE PARTDEV: the image's ESP files onto that ESP, each written beside the
+# old one and renamed over it; not the raw partition (no fresh-install, nothing else touched)
+esp_files() {
+	local f r
+	get_image_dd "$1" of=/tmp/esp-new.img ibs=512 skip="$2" count="$3" && mkdir -p /tmp/esp-new &&
+		mount -t vfat -o ro,loop /tmp/esp-new.img /tmp/esp-new || return 1
+	mount -t vfat -o rw,noatime "/dev/$4" /mnt || { umount /tmp/esp-new; return 1; }
+	(cd /tmp/esp-new && find . -type f ! -name fresh-install) | while read -r f; do
+		mkdir -p "/mnt/${f%/*}" && cp "/tmp/esp-new/$f" "/mnt/$f.new" && sync && mv -f "/mnt/$f.new" "/mnt/$f" || exit 1
+	done
+	r=$?; sync; umount /mnt; umount /tmp/esp-new; rm -f /tmp/esp-new.img; return $r
+}
+
 platform_copy_config() {
 	local partdev
 
@@ -120,8 +133,13 @@ platform_do_upgrade() {
 		while read part start size; do
 			case " $parts " in *" $part "*) ;; *) continue ;; esac
 			export_partdevice partdev "$part" || { v "Unable to find partition $part device"; return 1; }
-			v "Writing image p$part to /dev/$partdev..."
-			get_image_dd "$1" of="/dev/$partdev" ibs=512 obs=1M skip="$start" count="$size" conv=fsync
+			if [ "$parts" = 1 ]; then
+				v "Writing the image's ESP files to /dev/$partdev..."
+				esp_files "$1" "$start" "$size" "$partdev" || { v "Writing the ESP files failed"; return 1; }
+			else
+				v "Writing image p$part to /dev/$partdev..."
+				get_image_dd "$1" of="/dev/$partdev" ibs=512 obs=1M skip="$start" count="$size" conv=fsync
+			fi
 		done < /tmp/partmap.image
 	else
 		v "Writing the whole image to /dev/$BOOTDEV..."
@@ -135,7 +153,7 @@ platform_do_upgrade() {
 
 	# boot entry for the new p1 GUID (or by hand once booted: README "Boot entry")
 	if [ "$(root_layout)" = ram ]; then
-		# not a fresh install: preinit may create or take over a pool only with fresh-install
+		# never copied (esp_files); one left from an interrupted first boot goes too
 		export_partdevice partdev 1 && mount -t vfat "/dev/$partdev" /mnt && rm -f /mnt/fresh-install && umount /mnt
 		efi_try_once "$old" && zfs set "org.openwrt:trial=$(esp_of "$BOOTDEV"):1" "$pool" ||
 			v "Can't set the boot entry (efibootmgr): the new build isn't tried"
