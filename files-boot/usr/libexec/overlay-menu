@@ -54,7 +54,7 @@ while :; do
 	echo "$info" | awk -v pin="$pin" '$6 != "-" { name[$6] = $5; dev[$6] = dev[$6] " " $1 ($8 == "*" ? "*" : ""); seen[$7]++; m[$1] = $7 }
 		END { for (g in name) { printf "  %-20s %-20s%s%s\n", name[g], g, dev[g], g == pin ? "   <- pinned" : ""
 			n = split(dev[g], d, " "); for (i = 1; i <= n; i++) { x = d[i]; sub(/\*$/, "", x)
-				if (seen[m[x]] > 1) printf "    %s: same member as another partition (a copy?)\n", x } } }' >&2
+				if (seen[m[x]] > 1) printf "    %s: duplicate detected\n", x } } }' >&2
 	# the partitions to choose from
 	set -- $parts
 	echo "Partitions:" >&2
@@ -75,6 +75,6 @@ while :; do
 	eval "d=\"\${$c}\""
 	# a member on two partitions: neither can be picked (which is the copy can't be told)
 	m=$(f "$d" 7); [ "$m" != - ] && [ "$(echo "$info" | awk -v m="$m" '$7 == m' | wc -l)" -gt 1 ] &&
-		{ echo "$d: same member as another partition: unplug one" >&2; continue; }
+		{ echo "$d: duplicate detected: unplug one" >&2; continue; }
 	echo "$d"; exit 0
 done
