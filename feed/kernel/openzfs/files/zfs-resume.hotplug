@@ -22,7 +22,7 @@ for p in "$SYSBLOCK/$DEVNAME/$DEVNAME"*; do
 	uuid=$(sed -n 's/^PARTUUID=//p' "$p/uevent"); case $uuid in ''|*[!0-9A-Za-z-]*) continue ;; esac
 	paths="$paths $PARTUUIDS/$uuid"
 done
-[ -n "$paths" ] || exit 0
+[ -n "$paths" ] || { : < "/dev/$DEVNAME"; exit 0; }   # partitions dropped (card was out): re-read them
 pools=$(zpool status -jP | jq -r --arg p "$paths" '($p | split(" ")) as $want | .pools | to_entries[]
 	| select(any(.value | .. | objects | .path? // empty; IN($want[]))) | .key')
 # At once, before ZFS writes to whatever card is in. reopen checks the pool's disks (a missing card: UNAVAIL;
