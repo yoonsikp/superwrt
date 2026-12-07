@@ -4,13 +4,29 @@
 # Pools are named by GUID and opened only from the partitions given (never a copy elsewhere);
 # nothing is written until op_import_rw. Datasets: POOL/overlay/build-<12 hex> (build_dataset).
 
-# op_devs GUID: the partitions whose newest good ZFS label belongs to that pool (as overlay-menu)
+# op_label DEV: "name poolguid memberguid" from DEV's newest ZFS label copy with a good checksum
+# (zdb -l reads all 4, userspace); nothing if none. Only [A-Za-z0-9._:-] of what the disk says
+op_label() {
+	zdb -l "/dev/$1" 2>&1 | awk '
+		function c(x) { gsub(/[^A-Za-z0-9._:-]/, "", x); x = substr(x, 1, 40); return x == "" ? "-" : x }
+		/^LABEL [0-9]/ { i++; bad[i] = /Bad label cksum/ }
+		/^    name: / { name[i] = $2 } /^    txg: / { txg[i] = $2 } /^    pool_guid: / { pg[i] = $2 } /^    guid: / { g[i] = $2 }
+		END { for (j = 1; j <= i; j++) if (!bad[j] && (b == "" || txg[j] + 0 > txg[b] + 0)) b = j
+			if (b != "") print c(name[b]), c(pg[b]), c(g[b]) }'
+}
+
+# op_devs GUID: the partitions of that pool (op_label). Fails, printing nothing, when two of them
+# hold the same member (a copy: which one is can't be told), so such a pool is never imported
 op_devs() {
-	local p d
+	local p d l out=
 	for p in /sys/class/block/*/partition; do
 		[ -e "$p" ] || continue; p=${p%/partition}; d=${p##*/}
-		[ "$(zdb -l "/dev/$d" 2>/dev/null | sed -n 's/^    pool_guid: //p' | head -n1)" = "$1" ] && echo "$d"
+		l=$(op_label "$d"); [ "$(echo "$l" | cut -d' ' -f2)" = "$1" ] && out="$out$d ${l##* }
+"
 	done
+	[ -z "$(printf %s "$out" | awk '{ print $2 }' | sort | uniq -d)" ] ||
+		{ echo "pool $1: ZFS member collision: unplug one" >&2; return 1; }
+	printf %s "$out" | awk '{ print $1 }'
 }
 
 # op_lock: one user of this library at a time (the menu, or by hand): fails if another holds it
@@ -24,7 +40,8 @@ op_import() {
 	local d o= ro= n
 	n=$(zpool list -H -o name,guid 2>/dev/null | awk -v g="$1" '$2 == g { print $1 }')
 	[ -z "$n" ] || { echo "$n"; return 0; }
-	for d in $(op_devs "$1"); do o="$o -d /dev/$d"; done
+	d=$(op_devs "$1") || return 1   # never with a member collision
+	for d in $d; do o="$o -d /dev/$d"; done
 	[ -n "$o" ] || { echo "no partitions of pool $1" >&2; return 1; }
 	[ "$2" = ro ] && ro="-o readonly=on"
 	zpool import -N -f -o cachefile=none $ro $o -t "$1" "op-$1" >&2 && echo "op-$1"

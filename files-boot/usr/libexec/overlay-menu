@@ -61,12 +61,7 @@ while :; do
 		END { n = split(parts, p, " "); for (i = 1; i <= n; i++) { d = p[i]
 			print d, c(v[d, "TYPE"]), tolower(c(v[d, "PARTUUID"])), c(v[d, "LABEL"]) } }' | while read -r d t u l; do
 		# the newest of the label copies with a good checksum
-		z=$(zdb -l "/dev/$d" 2>&1 | awk '
-			function c(x) { gsub(/[^A-Za-z0-9._:-]/, "", x); x = substr(x, 1, 40); return x == "" ? "-" : x }
-			/^LABEL [0-9]/ { i++; bad[i] = /Bad label cksum/ }
-			/^    name: / { name[i] = $2 } /^    txg: / { txg[i] = $2 } /^    pool_guid: / { pg[i] = $2 } /^    guid: / { g[i] = $2 }
-			END { for (j = 1; j <= i; j++) if (!bad[j] && (b == "" || txg[j] + 0 > txg[b] + 0)) b = j
-				if (b != "") print c(name[b]), c(pg[b]), c(g[b]) }')
+		z=$(op_label "$d")   # the newest good copy of its ZFS label (overlay-pool.sh)
 		echo "$d $t $u $l ${z:-- - -}"
 	done)
 	# the booted ESP (systemd-stub), and that disk's p2
