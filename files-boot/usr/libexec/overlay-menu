@@ -49,7 +49,7 @@ pool_page() {
 			printf '  %d. %s%s%s\n' $i "$d" "$([ "$d" = "$this" ] && echo '   <- this build')" "$o" >&2
 		done
 		[ $# -gt 0 ] || echo "  (no builds)" >&2
-		{ [ -z "$b" ] || has "$this"; } && echo "  u. Use this pool" >&2
+		{ [ -z "$b" ] || has "$this"; } && echo "  u. Boot from this pool" >&2
 		[ -n "$b" ] && [ $# -gt 0 ] && ! has "$this" && echo "  c. Carry $d to $this..." >&2
 		if [ -z "$imp" ]; then
 			echo "  i. Import (destroy, promote, join)..." >&2
