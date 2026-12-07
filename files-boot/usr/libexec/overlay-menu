@@ -58,8 +58,8 @@ while :; do
 	set --
 	while read -r name g dup devs; do
 		[ -n "$g" ] || continue
-		mark=; [ "$g" = "$pin" ] && mark="   <- pinned"
-		set -- "$@" "$g:$dup"; printf ' %2d. %-20s %-20s %s%s\n' $# "$name" "$g" "$devs" "$mark" >&2
+		mark=" "; [ "$g" = "$pin" ] && mark=">"   # the pinned pool
+		set -- "$@" "$g:$dup"; printf '%s%2d. %-20s %-20s %s\n' "$mark" $# "$name" "$g" "$devs" >&2
 		[ "$dup" = 1 ] && echo "     ZFS member collision: unplug one" >&2
 	done <<EOP
 $pools
