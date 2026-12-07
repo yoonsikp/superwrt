@@ -19,12 +19,15 @@ Disks can claim anything: only [A-Za-z0-9._:-] of what they say is shown, and co
 partitions with one member GUID) are flagged and never imported.
 
 From preinit (80_mount_root): OVERLAY_EXPECT is what it would do ("a" prints auto), and
-OVERLAY_NEW the partition a fresh install may make a new pool on ("n" prints new).
+OVERLAY_NEW the partition a fresh install may make a new pool on ("n" prints new). With
+OVERLAY_OUT, the choice goes to that file instead, and the menu can run on several terminals at
+once (the serial console and the screen): the first to press Enter gets it (wait_turn).
 """
 import fcntl
 import glob
 import os
 import re
+import select
 import stat
 import subprocess
 import sys
@@ -35,6 +38,7 @@ PIN = "/sys/firmware/efi/efivars/OverlayPool-b5c36acc-928a-42b5-9ba5-77e325cdcee
 LOADER = "/sys/firmware/efi/efivars/LoaderDevicePartUUID-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
 EXPECT = os.environ.get("OVERLAY_EXPECT", "")
 NEW = os.environ.get("OVERLAY_NEW", "")
+OUT = os.environ.get("OVERLAY_OUT", "")
 
 
 # --- small helpers ---------------------------------------------------------------------------
@@ -390,12 +394,46 @@ def page_pool(pool, this, p2):
                 rw("op_join", p2.dev)
 
 
-def main():
-    own_dir()
-    lock = os.open(DIR + "/lock", os.O_RDWR | os.O_CREAT, 0o600)   # one user of overlay-pool.sh at a time (as op_lock)
+def take_lock():
+    """One user of overlay-pool.sh at a time (as op_lock): False if another has it."""
+    lock = os.open(DIR + "/lock", os.O_RDWR | os.O_CREAT, 0o600)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
     except OSError:
+        os.close(lock)
+        return False
+
+
+def wait_turn():
+    """With OUT: waits for Enter on this terminal, then the menu is this one's unless another
+    terminal has it; exits once a choice has been made (OUT written)."""
+    say("Press Enter for the overlay menu (serial console, or Ctrl+Alt+0 on the screen)")
+    while not os.path.exists(OUT):
+        if select.select([sys.stdin], [], [], 1)[0]:
+            if not sys.stdin.readline():
+                sys.exit(1)
+            if take_lock() and not os.path.exists(OUT):
+                return
+            say("The menu is open on the other terminal.")
+    sys.exit(0)
+
+
+def done(choice):
+    """The choice: to OUT (written whole, then renamed into place), else stdout."""
+    if not OUT:
+        print(choice)
+        return
+    with open(OUT + ".new", "w") as f:
+        f.write(choice + "\n")
+    os.rename(OUT + ".new", OUT)
+
+
+def main():
+    own_dir()
+    if OUT:
+        wait_turn()
+    elif not take_lock():
         say(f"overlay-pool: in use ({DIR}/lock)")
         sys.exit(1)
     version, this = build()
@@ -421,10 +459,10 @@ def main():
         c = ask(f"Pool [{', '.join(keys)}, Enter: list again]: ")
 
         if c == "a" and EXPECT:
-            print("auto")
+            done("auto")
             return
         if c == "n" and NEW and confirm(f"New pool on {NEW}?"):
-            print("new")
+            done("new")
             return
         if c == "v":
             page_datasets(pools)
@@ -435,7 +473,7 @@ def main():
             if pool.collision:
                 ask("ZFS member collision: unplug one. [Enter]: ")
             elif page_pool(pool, this, p2):
-                print(pool.guid)
+                done(pool.guid)
                 return
 
 

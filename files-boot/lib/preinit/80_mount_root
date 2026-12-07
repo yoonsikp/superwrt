@@ -41,7 +41,7 @@ compose_rootfs_mount_options() {
 # key: stored in <pool>/keystore if chosen (a key file, or sealed to the TPM: overlay-key), else
 # typed on the serial console or in desktop0 (Ctrl+Alt+0)
 zfs_overlay() {
-	local p p2 esp pool b g c e choice new= fresh=
+	local p p2 esp pool b g c e m choice new= fresh=
 	. /lib/upgrade/common.sh; . /lib/upgrade/dm-verity-helper.sh
 	modprobe efivarfs; modprobe zfs
 	grep -q " /sys/firmware/efi/efivars " /proc/mounts || mount -t efivarfs efivarfs /sys/firmware/efi/efivars
@@ -64,9 +64,16 @@ zfs_overlay() {
 	elif [ -n "$fresh" ] && [ "$(echo "$c" | grep -c .)" = 1 ]; then e="fresh install: join pool $c onto /dev/$p2"
 	elif [ -n "$fresh" ]; then e="fresh install: new pool on /dev/$p2"
 	else e="stop: /dev/$p2 holds no overlay pool, and this isn't a fresh install"; fi
-	# the overlay menu, on every boot for now (serial console): a pool chosen there is used as it is;
-	# a: what would be done (shown at its bottom); n: a new pool (fresh install only)
-	choice=$(OVERLAY_EXPECT="$e" OVERLAY_NEW=${fresh:+$p2} /usr/libexec/overlay-menu </dev/console 2>/dev/console)
+	# the overlay menu, on every boot for now (serial console, and the screen: Ctrl+Alt+0): a pool
+	# chosen there is used as it is; a: what would be done (shown at its bottom); n: a new pool
+	# (fresh install only)
+	op_dir || return 1
+	export OVERLAY_EXPECT="$e" OVERLAY_NEW=${fresh:+$p2} OVERLAY_OUT=/tmp/overlay-pool/choice
+	rm -f "$OVERLAY_OUT"
+	/usr/libexec/overlay-menu </dev/console >/dev/console 2>&1 & m=$!
+	screen_up; screen_on /usr/libexec/overlay-menu
+	until [ -e "$OVERLAY_OUT" ]; do sleep 1; done
+	kill $m 2>/dev/null; choice=$(cat "$OVERLAY_OUT")
 	case $choice in
 	''|auto) ;;
 	new) [ -n "$fresh" ] || return 1; new=1 ;;
@@ -98,6 +105,7 @@ zfs_overlay() {
 		/usr/libexec/overlay-key stored "$pool/overlay" 2>/dev/null | zfs load-key "$pool/overlay" ||
 			ask_key load "$pool/overlay"
 	fi
+	screen_down
 	b=$(build_dataset /proc/cmdline)
 	op_has_build "$pool" "$b" || zfs create -o mountpoint=legacy "$pool/overlay/$b" || return 1
 	b=$pool/overlay/$b
@@ -106,11 +114,20 @@ zfs_overlay() {
 	fopivot /overlay/upper /overlay/work /rom 1
 }
 
-# ask_key create|load DATASET: overlay-key on the serial console and, through desktop0's login
-# socket (as /etc/init.d/login_sock), on the screen; done when either has given the key
+# ask_key create|load DATASET: overlay-key on the serial console and on the screen (screen_on);
+# done when either has given the key
 ask_key() {
-	local d n pids SLOTS SYSPATH
-	/usr/libexec/overlay-key "$1" "$2" </dev/console >/dev/console 2>&1 & pids=$!
+	local k
+	/usr/libexec/overlay-key "$1" "$2" </dev/console >/dev/console 2>&1 & k=$!
+	screen_on /usr/libexec/overlay-key "$1" "$2"
+	echo "- overlay passphrase: serial console, or Ctrl+Alt+0 on the screen -" >/dev/console
+	until [ "$(zfs get -H -o value keystatus "$2" 2>/dev/null)" = available ]; do sleep 1; done
+	kill $k 2>/dev/null
+}
+
+# screen_up: desktop0 on the screen, for preinit's prompts (screen_on); screen_down stops it
+screen_up() {
+	local d n
 	kmodloader   # then up to 10 s for a keyboard (desktop0 has no input hotplug)
 	for d in 1 2 3 4 5 6 7 8 9 10; do grep -qsx 120013 /sys/class/input/input*/capabilities/ev && break; sleep 1; done
 	for d in /sys/class/drm/card* /sys/class/drm/renderD* /sys/class/input/event*; do
@@ -131,15 +148,25 @@ ask_key() {
 	mount --bind / /rom
 	. /lib/functions/desktop0.sh
 	desktop0_up
-	socat "UNIX-LISTEN:/run/desktop/login/login.sock,fork,max-children=1,unlink-early,mode=0600,user=65000" \
-		"EXEC:/usr/libexec/overlay-key $1 $2,pty,setsid,ctty,stderr,sane,ixon=0" & pids="$pids $!"
 	lxc-start -P $SYSPATH -n desktop0 -s lxc.environment=UDEV_SEAT_ALL=1
-	echo "- overlay passphrase: serial console, or Ctrl+Alt+0 on the screen -" >/dev/console
-	until [ "$(zfs get -H -o value keystatus "$2" 2>/dev/null)" = available ]; do sleep 1; done
+	screen=1
+}
+
+# screen_on CMD...: Ctrl+Alt+0 on the screen runs CMD in a terminal (desktop0's login socket, as
+# /etc/init.d/login_sock), instead of what it ran before
+screen_on() {
+	[ -z "$sock" ] || kill $sock 2>/dev/null
+	socat "UNIX-LISTEN:/run/desktop/login/login.sock,fork,max-children=1,unlink-early,mode=0600,user=65000" \
+		"EXEC:$*,pty,setsid,ctty,stderr,sane,ixon=0" & sock=$!
+}
+
+screen_down() {
+	[ -n "$screen" ] || return 0
 	lxc-stop -P $SYSPATH -n desktop0 -k
-	kill $pids 2>/dev/null
+	kill $sock 2>/dev/null
 	desktop0_down
 	umount /rom
+	screen= sock=
 }
 
 do_mount_root() {
@@ -147,6 +174,7 @@ do_mount_root() {
 		# no overlay: reboot rather than start with default settings (no root password), into the
 		# next boot disk if there is one (this one may be the problem)
 		zfs_overlay 2>/dev/kmsg || {
+			screen_down 2>/dev/null
 			n=$(. /lib/upgrade/dm-verity-helper.sh; efi_next 2>/dev/null) && [ -n "$n" ] && efibootmgr -q -n "$n" || n=
 			echo "preinit: no ZFS overlay (dmesg), rebooting in 120 s${n:+ from the next boot disk (Boot$n)}" >/dev/console
 			sleep 120; reboot -f
