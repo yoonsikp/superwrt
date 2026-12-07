@@ -9,7 +9,7 @@ behaviour in the code as of commit 66da912 (fixed since: "Changes" below). **LIM
 | # | Scenario | What happens | Outcome |
 |---|---|---|---|
 | 1 | Fresh `dd` install, first boot | p2 empty: pool created, passphrase asked (serial and desktop0) | OK (tested, on serial and on the screen) |
-| 2 | Power loss during `zpool create` at first boot | p2 holds a half-written pool: import fails, `blkid` sees `zfs_member`, nothing is created: reboot loop | **GAP**: a fresh install can't recover without a new `dd`; fixed (change 3), tested: power cuts at the prompt and 1 s after it |
+| 2 | Power loss during `zpool create` at first boot | p2 holds a half-written pool: import fails, `blkid` sees `zfs_member`, nothing is created: reboot loop | **GAP**: a fresh install can't recover without a new `dd`. Fixed (change 3) by clearing p2 and starting over (tested: power cuts at the prompt and 1 s after it); since change 17, a pool on p2 that won't import stops the boot instead, and `n` in the overlay menu replaces it |
 | 3 | Power loss after the overlay dataset is created with an empty passphrase, before the key file is written | The overlay exists, its random key is lost: every boot asks for a passphrase nobody knows | **GAP**: key must be stored before the dataset is created; fixed (change 4), tested: power cut 1 s after an empty passphrase, the stored key unlocks |
 | 4 | Power loss after the passphrase is set, before the build dataset is created | Next boot: asks the passphrase, creates the dataset | OK (tested: power cut 1 s after the passphrase) |
 | 5 | Re-`dd` the image over an installed disk | p2 is zeroed by the image: new pool, new passphrase | OK |
@@ -185,8 +185,8 @@ behaviour in the code as of commit 66da912 (fixed since: "Changes" below). **LIM
    warning goes to the log and the console, and further upgrades skip it (written in place
    instead, with that said). A later successful boot from that disk clears the mark.
 3. **Pool creation only on a fresh install** (#2, #9, #45, #55, #56): the image's ESP carries
-   `fresh-install`. Only with it may preinit create a pool, and if a previous attempt left a
-   broken pool it starts over. With it, if exactly one other pool named `openwrt-overlay` can be
+   `fresh-install`. Only with it may preinit create a pool (on a p2 with no pool label: a pool
+   there that won't import stops the boot, change 17). With it, if exactly one other pool named `openwrt-overlay` can be
    imported (the surviving mirror half: microSD, USB), preinit takes that pool over and
    attaches the new disk's p2 to it. The file is deleted once the overlay is mounted.
 4. **Key stored before the dataset** (#3): empty passphrase: the key file is written and synced
@@ -219,3 +219,7 @@ behaviour in the code as of commit 66da912 (fixed since: "Changes" below). **LIM
 16. **`add-boot-disk` replaces a missing member** (#110): asks to `zpool replace` an UNAVAIL,
     FAULTED, REMOVED or OFFLINE member (default yes; no: attach, as before). `bootorder` deletes
     `openwrt-uki` entries of absent disks once the pool is ONLINE (every member present).
+17. **A pool on p2 is never cleared by preinit** (#2): one that won't import stops the boot (120 s,
+    reboot, tried again), even with `fresh-install`: a half-made pool and a real one that fails to
+    import (damaged, newer features, an I/O error) can't be told apart there. The overlay menu,
+    shown at every boot for now, replaces it only when asked: `n` (fresh install, confirmed).
