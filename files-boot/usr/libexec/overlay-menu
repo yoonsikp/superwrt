@@ -5,7 +5,8 @@
 # The kernel lists the partitions; blkid says what the disks claim (type, partition GUID, label);
 # for ZFS, zdb -l reads all 4 label copies and the newest valid one is used (pool name, pool GUID,
 # member GUID; * when the copies differ, are bad or missing). ZFS names are shown only in the pool
-# list. Disks can claim anything: only [A-Za-z0-9._-] is shown, and duplicates are flagged
+# list, each with its newest dataset (zdb -e -d, userspace, read-only). Disks can claim anything:
+# only [A-Za-z0-9._-] (and / in dataset names) is shown, and duplicates are flagged
 PIN=/sys/firmware/efi/efivars/OverlayPool-b5c36acc-928a-42b5-9ba5-77e325cdceeb   # the pinned pool's GUID
 LOADER=/sys/firmware/efi/efivars/LoaderDevicePartUUID-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
 efivar() { [ -f "$1" ] && tail -c +5 "$1" | tr -d '\0' | tr -cd 'A-Za-z0-9-' | cut -c1-40; }   # after the attribute bytes
@@ -60,7 +61,14 @@ while :; do
 		[ -n "$g" ] || continue
 		mark=" "; [ "$g" = "$pin" ] && mark=">"   # the pinned pool
 		set -- "$@" "$g:$dup"; printf '%s%2d. %-20s %-20s %s\n' "$mark" $# "$name" "$g" "$devs" >&2
-		[ "$dup" = 1 ] && echo "     ZFS member collision: unplug one" >&2
+		if [ "$dup" = 1 ]; then echo "     ZFS member collision: unplug one" >&2; continue; fi
+		# its newest dataset (cr_txg), read by zdb in userspace from this pool's partitions only
+		set -f; o=; for d in $devs; do o="$o -p /dev/${d%\*}"; done; set +f
+		zdb -e $o -d "$g" 2>/dev/null | awk '
+			function c(x) { gsub(/[^A-Za-z0-9._\/-]/, "", x); return substr(x, 1, 60) }
+			$1 == "Dataset" && $2 ~ /\// && $2 !~ /[@$%]/ { n++; t = $0; sub(/.*cr_txg /, "", t); t += 0
+				if (t >= best) { best = t; name = $2 } }
+			END { if (n) printf "       %s\n%s", c(name), n > 1 ? "       ...\n" : "" }' >&2
 	done <<EOP
 $pools
 EOP
