@@ -64,16 +64,19 @@ zfs_overlay() {
 	elif [ -n "$fresh" ] && [ "$(echo "$c" | grep -c .)" = 1 ]; then e="fresh install: join pool $c onto /dev/$p2"
 	elif [ -n "$fresh" ]; then e="fresh install: new pool on /dev/$p2"
 	else e="stop: /dev/$p2 holds no overlay pool, and this isn't a fresh install"; fi
-	# the overlay menu, on every boot for now (serial console, and the screen: Ctrl+Alt+0): a pool
-	# chosen there is used as it is; a: what would be done (shown at its bottom); n: a new pool
-	# (fresh install only)
-	op_dir || return 1
-	export OVERLAY_EXPECT="$e" OVERLAY_NEW=${fresh:+$p2} OVERLAY_OUT=/tmp/overlay-pool/choice
-	rm -f "$OVERLAY_OUT"
-	/usr/libexec/overlay-menu </dev/console >/dev/console 2>&1 & m=$!
-	screen_up; screen_on /usr/libexec/overlay-menu
-	until [ -e "$OVERLAY_OUT" ]; do sleep 1; done
-	kill $m 2>/dev/null; choice=$(cat "$OVERLAY_OUT")
+	# the overlay menu, with OVERLAY_MENU set (e.g. OVERLAY_MENU=1 on the kernel's command line),
+	# on the serial console and the screen (Ctrl+Alt+0): a pool chosen there is used as it is;
+	# a: what would be done (shown at its bottom); n: a new pool (fresh install only)
+	choice=auto
+	if [ -n "$OVERLAY_MENU" ]; then
+		op_dir || return 1
+		export OVERLAY_EXPECT="$e" OVERLAY_NEW=${fresh:+$p2} OVERLAY_OUT=/tmp/overlay-pool/choice
+		rm -f "$OVERLAY_OUT"
+		/usr/libexec/overlay-menu </dev/console >/dev/console 2>&1 & m=$!
+		screen_up; screen_on /usr/libexec/overlay-menu
+		until [ -e "$OVERLAY_OUT" ]; do sleep 1; done
+		kill $m 2>/dev/null; choice=$(cat "$OVERLAY_OUT")
+	fi
 	case $choice in
 	''|auto) ;;
 	new) [ -n "$fresh" ] || return 1; new=1 ;;
@@ -119,6 +122,7 @@ zfs_overlay() {
 ask_key() {
 	local k
 	/usr/libexec/overlay-key "$1" "$2" </dev/console >/dev/console 2>&1 & k=$!
+	[ -n "$screen" ] || screen_up
 	screen_on /usr/libexec/overlay-key "$1" "$2"
 	echo "- overlay passphrase: serial console, or Ctrl+Alt+0 on the screen -" >/dev/console
 	until [ "$(zfs get -H -o value keystatus "$2" 2>/dev/null)" = available ]; do sleep 1; done
