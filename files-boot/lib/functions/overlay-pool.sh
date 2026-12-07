@@ -60,6 +60,13 @@ op_reopen() { op_close "$2" && op_import "$1" "$3"; }
 # op_free POOL: bytes free for the overlay
 op_free() { zfs get -Hp -o value available "$1/overlay"; }
 
+# op_resilver POOL: how far a resilver (after op_join) has got, e.g. "1.2G resilvered, 37.50% done,
+# 00:02:13 to go"; nothing when none runs. It only moves while the pool is imported read-write
+op_resilver() {
+	zpool status "$1" 2>/dev/null | awk '/resilver in progress/ { r = 1; next }
+		r && /done/ { sub(/^[ \t]+/, ""); gsub(/[^A-Za-z0-9.,:% -]/, ""); print; exit }'
+}
+
 # op_blank DEV: DEV holds no ZFS label (it may be joined)
 op_blank() { ! zdb -l "/dev/$1" 2>/dev/null | grep -q '^    pool_guid: '; }
 
