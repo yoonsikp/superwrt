@@ -106,7 +106,11 @@ while :; do
 	t=$(f "$p2" 2); [ "$t" != - ] || t="(empty)"
 	g=$(f "$p2" 6)
 	if [ -n "$p2" ] && [ "$g" != - ]; then
-		n=$(op_import "$g" ro 2>/dev/null) && op_close "$n" || t="$t (?corrupt)"
+		if [ "$(echo "$info" | awk -v m="$(f "$p2" 7)" '$7 == m' | wc -l)" -gt 1 ]; then
+			t="$t (ZFS member collision)"   # another partition holds p2's member: not imported (op_devs)
+		else
+			n=$(op_import "$g" ro 2>/dev/null) && op_close "$n" || t="$t (?corrupt)"
+		fi
 	fi
 	pin=$(efivar "$PIN")   # the pinned pool
 	echo "Pinned pool: ${pin:-not set}, p2: ${p2:-none}${p2:+ $t}" >&2
