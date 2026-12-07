@@ -5,9 +5,9 @@
 # labels come from the disks: only [A-Za-z0-9._-] of them is shown
 PIN=/sys/firmware/efi/efivars/OverlayPool-b5c36acc-928a-42b5-9ba5-77e325cdceeb   # the pinned pool's GUID
 LOADER=/sys/firmware/efi/efivars/LoaderDevicePartUUID-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
-clean() { tr -cd 'A-Za-z0-9._-' | cut -c1-32; }
+clean() { tr -cd 'A-Za-z0-9._-' | cut -c1-40; }
 efivar() { [ -f "$1" ] && tail -c +5 "$1" | tr -d '\0' | clean; }   # value after the 4 attribute bytes
-part_of() { readlink -f "/dev/disk/by-partuuid/$1" 2>/dev/null | sed 's|^/dev/||'; }
+part_of() { [ -n "$1" ] && blkid -t "PARTUUID=$1" -o device | head -n1 | sed 's|^/dev/||'; }
 part_n() { local p; for p in /sys/class/block/$1/*/partition; do [ "$(cat "$p" 2>/dev/null)" = "$2" ] &&
 	{ p=${p%/partition}; echo "${p##*/}"; return; }; done; }   # part_n DISK N: its Nth partition
 desc() { echo "$1 $(blkid -s TYPE -o value "/dev/$1" | clean) $(blkid -s LABEL -o value "/dev/$1" | clean)"; }
@@ -16,7 +16,8 @@ while :; do
 	esp=$(efivar "$LOADER" | tr A-F a-f); espdev=$(part_of "$esp"); disk=
 	[ -n "$espdev" ] && { disk=$(readlink -f "/sys/class/block/$espdev/.."); disk=${disk##*/}; }
 	p2=$(part_n "$disk" 2)
-	echo "Booted from: ${espdev:-?} (ESP ${esp:-unknown}); p2: $([ -n "$p2" ] && desc "$p2" || echo none)" >&2
+	echo "Booted from: ${espdev:-?} (ESP ${esp:-unknown})" >&2
+	echo "p2: $([ -n "$p2" ] && desc "$p2" || echo none)" >&2
 	# the pin
 	echo "Pinned pool: $(efivar "$PIN" || echo 'not set')" >&2
 	# fresh-install on the booted ESP
