@@ -188,7 +188,7 @@ class Pool:
         self.datasets = ["/" + n for _, n in sorted(found, reverse=True)]
 
     def is_overlay(self):
-        return self.name == "openwrt-overlay" or any(d == "/overlay" or d.startswith("/overlay/") for d in self.datasets)
+        return self.name == "openwrt-overlay"   # by name only, as preinit (80_mount_root); other pools: v
 
     def lines(self):
         """What's said under the pool: a collision, missing members, its datasets."""
