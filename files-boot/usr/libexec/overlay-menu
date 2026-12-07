@@ -2,22 +2,33 @@
 # overlay-menu (README "RAM layout"): shows the boot disk and its p2, the pin, the fresh-install
 # mark, the build, the ZFS pools and the partitions; asks for a partition, prints its name (e.g.
 # sdb2). The list goes to stderr, the answer is read from stdin (the console).
-# One source: the kernel's list of partitions, and one blkid pass for what the disks say about
-# them (type, partition GUID, ZFS pool name, pool GUID, member GUID). Disks can claim anything:
-# only [A-Za-z0-9._-] is shown, and duplicates are flagged, never guessed between
+# The kernel lists the partitions; blkid says what the disks claim (type, partition GUID, label);
+# for ZFS, zdb -l reads all 4 label copies and the newest valid one is used (pool name, pool GUID,
+# member GUID; * when the copies differ, are bad or missing). ZFS names are shown only in the pool
+# list. Disks can claim anything: only [A-Za-z0-9._-] is shown, and duplicates are flagged
 PIN=/sys/firmware/efi/efivars/OverlayPool-b5c36acc-928a-42b5-9ba5-77e325cdceeb   # the pinned pool's GUID
 LOADER=/sys/firmware/efi/efivars/LoaderDevicePartUUID-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
 efivar() { [ -f "$1" ] && tail -c +5 "$1" | tr -d '\0' | tr -cd 'A-Za-z0-9-' | cut -c1-40; }   # after the attribute bytes
 f() { echo "$info" | awk -v d="$1" -v n="$2" '$1 == d { print $n; exit }'; }   # f DEV FIELD (fields: see info)
 while :; do
-	# info: one line per partition: dev type partuuid name poolguid memberguid ("-": none)
+	# info: one line per partition: dev type partuuid label poolname poolguid memberguid star ("-": none)
 	parts=; for p in /sys/class/block/*/partition; do [ -e "$p" ] && { p=${p%/partition}; parts="$parts ${p##*/}"; }; done
 	info=$(blkid -c /dev/null -o export 2>/dev/null | awk -F= -v parts="$parts" '
 		function c(x) { gsub(/[^A-Za-z0-9._-]/, "", x); x = substr(x, 1, 40); return x == "" ? "-" : x }
 		$1 == "DEVNAME" { d = $2; sub("^/dev/", "", d) }
 		{ v[d, $1] = $2 }
 		END { n = split(parts, p, " "); for (i = 1; i <= n; i++) { d = p[i]
-			print d, c(v[d, "TYPE"]), tolower(c(v[d, "PARTUUID"])), c(v[d, "LABEL"]), c(v[d, "UUID"]), c(v[d, "UUID_SUB"]) } }')
+			print d, c(v[d, "TYPE"]), tolower(c(v[d, "PARTUUID"])), c(v[d, "LABEL"]) } }' | while read -r d t u l; do
+		# the newest of the label copies with a good checksum; * if they aren't 4 identical good ones
+		z=$(zdb -l "/dev/$d" 2>&1 | awk '
+			function c(x) { gsub(/[^A-Za-z0-9._-]/, "", x); x = substr(x, 1, 40); return x == "" ? "-" : x }
+			/^LABEL [0-9]/ { i++; bad[i] = /Bad label cksum/ }
+			/^    name: / { name[i] = $2 } /^    txg: / { txg[i] = $2 } /^    pool_guid: / { pg[i] = $2 } /^    guid: / { g[i] = $2 }
+			/^    labels = / { n += NF - 2 } /^failed to (read|unpack) label/ { fail = 1 }
+			END { for (j = 1; j <= i; j++) if (!bad[j] && (b == "" || txg[j] + 0 > txg[b] + 0)) b = j
+				if (b != "") print c(name[b]), c(pg[b]), c(g[b]), (i > 1 || n != 4 || fail || bad[1] ? "*" : "-") }')
+		echo "$d $t $u $l ${z:-- - - -}"
+	done)
 	# the booted ESP (systemd-stub), and that disk's p2
 	esp=$(efivar "$LOADER" | tr A-F a-f) p2=
 	espdev=$(echo "$info" | awk -v g="$esp" 'g != "" && $3 == g { printf "%s ", $1 }'); espdev=${espdev% }
@@ -28,10 +39,10 @@ while :; do
 		disk=$(readlink -f "/sys/class/block/$espdev/.."); disk=${disk##*/}
 		for p in /sys/class/block/$disk/*/partition; do [ "$(cat "$p")" = 2 ] && { p=${p%/partition}; p2=${p##*/}; }; done ;;
 	esac
-	echo "p2: ${p2:-none}${p2:+ $(f "$p2" 2) $(f "$p2" 4)}" >&2
+	echo "p2: ${p2:-none}${p2:+ $(f "$p2" 2)}" >&2
 	# the pin, the fresh-install mark on the booted ESP, this build
 	pin=$(efivar "$PIN")
-	echo "Pinned pool: ${pin:-not set}${pin:+ ($(echo "$info" | awk -v g="$pin" '$2 == "zfs_member" && $5 == g { print $4; exit }'))}" >&2
+	echo "Pinned pool: ${pin:-not set}${pin:+ ($(echo "$info" | awk -v g="$pin" '$6 == g { print $5; exit }'))}" >&2
 	fresh=?; case $espdev in ''|*' '*) ;; *) mkdir -p /tmp/menu-esp && mount -t vfat -o ro "/dev/$espdev" /tmp/menu-esp 2>/dev/null &&
 		{ [ -f /tmp/menu-esp/fresh-install ] && fresh=yes || fresh=no; umount /tmp/menu-esp; } ;; esac
 	echo "fresh-install: $fresh" >&2
@@ -40,9 +51,10 @@ while :; do
 	echo "Build: $DISTRIB_RELEASE $DISTRIB_REVISION, dataset build-${b:-? (not the RAM layout)}" >&2
 	# ZFS pools: the partitions grouped by pool GUID; a member GUID on two partitions is a copy
 	echo "ZFS pools:" >&2
-	echo "$info" | awk -v pin="$pin" '$2 == "zfs_member" { name[$5] = $4; dev[$5] = dev[$5] " " $1; seen[$6]++; m[$1] = $6 }
+	echo "$info" | awk -v pin="$pin" '$6 != "-" { name[$6] = $5; dev[$6] = dev[$6] " " $1 ($8 == "*" ? "*" : ""); seen[$7]++; m[$1] = $7 }
 		END { for (g in name) { printf "  %-20s %-20s%s%s\n", name[g], g, dev[g], g == pin ? "   <- pinned" : ""
-			n = split(dev[g], d, " "); for (i = 1; i <= n; i++) if (seen[m[d[i]]] > 1) printf "    %s: same member as another partition (a copy?)\n", d[i] } }' >&2
+			n = split(dev[g], d, " "); for (i = 1; i <= n; i++) { x = d[i]; sub(/\*$/, "", x)
+				if (seen[m[x]] > 1) printf "    %s: same member as another partition (a copy?)\n", x } } }' >&2
 	# the partitions to choose from
 	set -- $parts
 	echo "Partitions:" >&2
@@ -51,7 +63,9 @@ while :; do
 		i=$((i + 1))
 		size=$(awk '{ s = $1 * 512; split("B K M G T", u); for (n = 1; s >= 1024 && n < 5; n++) s /= 1024
 			printf "%.0f%s", s, u[n] }' "/sys/class/block/$d/size")
-		printf ' %2d. %-10s %6s  %-10s %s\n' $i "$d" "$size" "$(f "$d" 2)" "$(f "$d" 4)" >&2
+		l=$(f "$d" 4); [ "$(f "$d" 6)" = - ] || l=   # ZFS names only in the pool list
+		[ "$l" = - ] && l=
+		printf ' %2d. %-10s %6s  %-10s %s\n' $i "$d" "$size" "$(f "$d" 2)" "$l" >&2
 	done
 	[ $# -gt 0 ] || echo "  (none yet)" >&2
 	printf 'Choice [1-%d, Enter: list again]: ' $# >&2

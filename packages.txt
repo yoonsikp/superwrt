@@ -265,6 +265,8 @@ mdadm
 # ZFS (feed/kernel/openzfs, its README): pools on extra disks, e.g. for
 # /srv/lxc; pulls in kmod-zfs. Its kmods must come from this build (signed)
 zfs
+# zdb: the overlay menu reads ZFS labels with it (usr/libexec/overlay-menu)
+zfs-zdb
 kmod-md-raid456
 blkid
 lsblk
