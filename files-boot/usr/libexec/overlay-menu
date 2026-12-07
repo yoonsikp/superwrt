@@ -19,12 +19,14 @@ op_lock || exit 1
 confirm() { printf '%s Type yes: ' "$1" >&2; read -r c && [ "$c" = yes ]; }
 
 # pool_page GUID: the chosen pool's builds and what can be done with them; 0: use it, 1: back.
-# Viewing reads the pool with zdb (userspace, nothing imported); a change, confirmed first, imports
-# it read-write (temporary name) for that change only
+# Viewing reads the pool with zdb (userspace, nothing imported); i imports it read-write (temporary
+# name) for destroy, promote and join, until b. A carry from the view imports it for that only
+rw() { local f=$1 p r; shift   # rw CMD ARGS: CMD POOL ARGS with the pool read-write
+	[ -n "$imp" ] && { "$f" "$imp" "$@"; return; }
+	p=$(op_import "$g" rw) || return 1; "$f" "$p" "$@"; r=$?; op_close "$p"; return $r; }
 pool_page() {
-	local g=$1 c d i o name builds this=build-$b
+	local g=$1 c d i o name builds imp= this=build-$b
 	name=$(echo "$pools" | awk -v g="$g" '$2 == g { print $1; exit }')
-	rw() { local f=$1 p r; shift; p=$(op_import "$g" rw) || return 1; "$f" "$p" "$@"; r=$?; op_close "$p"; return $r; }
 	has() { echo "$builds" | awk -v b="$1" '$2 == b { f = 1 } END { exit !f }'; }   # has BUILD
 	while :; do
 		# "createtxg build carried-from" oldest first: build-<hex> datasets, and the @carry-<build>
@@ -37,7 +39,9 @@ pool_page() {
 				split(n, a, "@"); f = a[1]; sub(/^\/overlay\//, "", f); sub(/^carry-/, "", a[2]); from[a[2]] = f }
 			END { for (x in txg) print txg[x], x, (x in from && from[x] != x) ? from[x] : "-" }' | sort -n)
 		# the pool as the list named it, on the partitions its labels are on now (a join adds one)
-		echo >&2; echo "Pool $name ($g) on $(op_devs "$g" 2>/dev/null | tr '\n' ' ')" >&2
+		echo >&2; echo "Pool $name ($g) on $(op_devs "$g" 2>/dev/null | tr '\n' ' ')${imp:+ (imported)}" >&2
+		[ -z "$imp" ] || { op_resilver "$imp" | sed 's/^/   resilvering: /'
+			echo "   $(op_free "$imp" | awk '{ printf "%.0f MiB", $1 / 1048576 }') free"; } >&2
 		echo "   builds:" >&2
 		set -- $(echo "$builds" | awk '{ print $2 }'); i=0
 		for d in "$@"; do
@@ -47,20 +51,25 @@ pool_page() {
 		[ $# -gt 0 ] || echo "  (no builds)" >&2
 		{ [ -z "$b" ] || has "$this"; } && echo "  u. Use this pool" >&2
 		[ -n "$b" ] && [ $# -gt 0 ] && ! has "$this" && echo "  c. Carry $d to $this..." >&2
-		[ $# -gt 0 ] && echo "  dN. Destroy build N...   pN. Promote build N" >&2
-		[ -n "$p2" ] && op_blank "$p2" && echo "  j. Join: mirror onto $p2..." >&2
-		printf 'Choice [b: back]: ' >&2; read -r c || return 1
+		if [ -z "$imp" ]; then
+			echo "  i. Import (destroy, promote, join)..." >&2
+		else
+			[ $# -gt 0 ] && echo "  dN. Destroy build N...   pN. Promote build N" >&2
+			[ -n "$p2" ] && op_blank "$p2" && echo "  j. Join: mirror onto $p2..." >&2
+		fi
+		printf 'Choice [b: back%s]: ' "${imp:+, exports it}" >&2; read -r c || return 1
 		case $c in
-		b) return 1 ;;
-		u) { [ -z "$b" ] || has "$this"; } && return 0 ;;
+		b) [ -z "$imp" ] || op_close "$imp"; return 1 ;;
+		u) { [ -z "$b" ] || has "$this"; } && { [ -z "$imp" ] || op_close "$imp"; return 0; } ;;
+		i) [ -z "$imp" ] && confirm "Import pool $name ($g) read-write?" && imp=$(op_import "$g" rw) ;;
 		c) [ $# -gt 0 ] && ! has "$this" && op_warn_carry "$d" "$this" &&
 			confirm "Carry $d to $this?" && rw op_carry "$d" "$this" ;;
-		d[0-9]*|p[0-9]*) i=${c#?}; case $i in ''|*[!0-9]*) continue ;; esac
+		d[0-9]*|p[0-9]*) [ -n "$imp" ] || continue; i=${c#?}; case $i in ''|*[!0-9]*) continue ;; esac
 			[ "$i" -ge 1 ] && [ "$i" -le $# ] || continue
 			eval "d=\"\${$i}\""
 			case $c in d*) confirm "Destroy $d?" && rw op_destroy "$d" ;; p*) rw op_promote "$d" ;; esac ;;
-		j) [ -n "$p2" ] && op_blank "$p2" && confirm "Mirror pool $name ($g) onto $p2 (erases $p2)?" &&
-			rw op_join "$p2" && echo "Joined: the copy (resilver) runs once the pool is in use (u)" >&2 ;;
+		j) [ -n "$imp" ] && [ -n "$p2" ] && op_blank "$p2" && confirm "Mirror pool $name ($g) onto $p2 (erases $p2)?" &&
+			rw op_join "$p2" ;;
 		esac
 	done
 }
