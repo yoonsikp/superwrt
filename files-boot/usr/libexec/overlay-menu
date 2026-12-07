@@ -4,15 +4,15 @@
 # prints its GUID. The list goes to stderr, the answer is read from stdin (the console).
 # The kernel lists the partitions; blkid says what the disks claim (type, partition GUID, label);
 # for ZFS, zdb -l reads all 4 label copies and the newest valid one is used (pool name, pool GUID,
-# member GUID; * when the copies differ, are bad or missing). ZFS names are shown only in the pool
-# list, each with its newest dataset (zdb -e -d, userspace, read-only). Disks can claim anything:
-# only [A-Za-z0-9._-] (and / in dataset names) is shown, and duplicates are flagged
+# member GUID). ZFS names are shown only in the pool list, each with its newest dataset (zdb -e -d,
+# userspace, read-only). Disks can claim anything: only [A-Za-z0-9._-] (and / in dataset names) is
+# shown, and duplicates are flagged
 PIN=/sys/firmware/efi/efivars/OverlayPool-b5c36acc-928a-42b5-9ba5-77e325cdceeb   # the pinned pool's GUID
 LOADER=/sys/firmware/efi/efivars/LoaderDevicePartUUID-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
 efivar() { [ -f "$1" ] && tail -c +5 "$1" | tr -d '\0' | tr -cd 'A-Za-z0-9-' | cut -c1-40; }   # after the attribute bytes
 f() { echo "$info" | awk -v d="$1" -v n="$2" '$1 == d { print $n; exit }'; }   # f DEV FIELD (fields: see info)
 while :; do
-	# info: one line per partition: dev type partuuid label poolname poolguid memberguid star ("-": none)
+	# info: one line per partition: dev type partuuid label poolname poolguid memberguid ("-": none)
 	parts=; for p in /sys/class/block/*/partition; do [ -e "$p" ] && { p=${p%/partition}; parts="$parts ${p##*/}"; }; done
 	info=$(blkid -c /dev/null -o export 2>/dev/null | awk -F= -v parts="$parts" '
 		function c(x) { gsub(/[^A-Za-z0-9._-]/, "", x); x = substr(x, 1, 40); return x == "" ? "-" : x }
@@ -20,15 +20,14 @@ while :; do
 		{ v[d, $1] = $2 }
 		END { n = split(parts, p, " "); for (i = 1; i <= n; i++) { d = p[i]
 			print d, c(v[d, "TYPE"]), tolower(c(v[d, "PARTUUID"])), c(v[d, "LABEL"]) } }' | while read -r d t u l; do
-		# the newest of the label copies with a good checksum; * if they aren't 4 identical good ones
+		# the newest of the label copies with a good checksum
 		z=$(zdb -l "/dev/$d" 2>&1 | awk '
 			function c(x) { gsub(/[^A-Za-z0-9._-]/, "", x); x = substr(x, 1, 40); return x == "" ? "-" : x }
 			/^LABEL [0-9]/ { i++; bad[i] = /Bad label cksum/ }
 			/^    name: / { name[i] = $2 } /^    txg: / { txg[i] = $2 } /^    pool_guid: / { pg[i] = $2 } /^    guid: / { g[i] = $2 }
-			/^    labels = / { n += NF - 2 } /^failed to (read|unpack) label/ { fail = 1 }
 			END { for (j = 1; j <= i; j++) if (!bad[j] && (b == "" || txg[j] + 0 > txg[b] + 0)) b = j
-				if (b != "") print c(name[b]), c(pg[b]), c(g[b]), (i > 1 || n != 4 || fail || bad[1] ? "*" : "-") }')
-		echo "$d $t $u $l ${z:-- - - -}"
+				if (b != "") print c(name[b]), c(pg[b]), c(g[b]) }')
+		echo "$d $t $u $l ${z:-- - -}"
 	done)
 	# the booted ESP (systemd-stub), and that disk's p2
 	esp=$(efivar "$LOADER" | tr A-F a-f) p2=
@@ -52,7 +51,7 @@ while :; do
 	echo "Build: $DISTRIB_RELEASE $DISTRIB_REVISION, dataset build-${b:-? (not the RAM layout)}" >&2
 	# ZFS pools, the choice: the partitions grouped by pool GUID. A member GUID on two partitions
 	# is a copy: that pool is listed but refused (which one is the copy can't be told)
-	pools=$(echo "$info" | awk '$6 != "-" { name[$6] = $5; dev[$6] = dev[$6] " " $1 ($8 == "*" ? "*" : ""); n[$7]++; pg[$7] = $6 }
+	pools=$(echo "$info" | awk '$6 != "-" { name[$6] = $5; dev[$6] = dev[$6] " " $1; n[$7]++; pg[$7] = $6 }
 		END { for (m in n) if (n[m] > 1) dup[pg[m]] = 1
 			for (g in name) print name[g], g, (g in dup) ? 1 : 0, dev[g] }' | sort)
 	echo "Select Data Partition:" >&2
@@ -63,7 +62,7 @@ while :; do
 		set -- "$@" "$g:$dup"; printf '%s%2d. %-20s %-20s %s\n' "$mark" $# "$name" "$g" "$devs" >&2
 		if [ "$dup" = 1 ]; then echo "       ZFS member collision: unplug one" >&2; continue; fi
 		# its newest dataset (cr_txg), read by zdb in userspace from this pool's partitions only
-		set -f; o=; for d in $devs; do o="$o -p /dev/${d%\*}"; done; set +f
+		set -f; o=; for d in $devs; do o="$o -p /dev/$d"; done; set +f
 		zdb -e $o -d "$g" 2>/dev/null | awk '
 			function c(x) { gsub(/[^A-Za-z0-9._\/-]/, "", x); return substr(x, 1, 60) }
 			$1 == "Dataset" && $2 ~ /\// && $2 !~ /[@$%]/ { n++; t = $0; sub(/.*cr_txg /, "", t); t += 0
