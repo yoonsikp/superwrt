@@ -13,6 +13,7 @@ LOADER=/sys/firmware/efi/efivars/LoaderDevicePartUUID-4a67b082-0a4c-41cf-b6c7-44
 efivar() { [ -f "$1" ] && tail -c +5 "$1" | tr -d '\0' | tr -cd 'A-Za-z0-9-' | cut -c1-40; }   # after the attribute bytes
 f() { echo "$info" | awk -v d="$1" -v n="$2" '$1 == d { print $n; exit }'; }   # f DEV FIELD (fields: see info)
 . /lib/functions/overlay-pool.sh
+op_lock || exit 1
 confirm() { printf '%s Type yes: ' "$1" >&2; read -r c && [ "$c" = yes ]; }
 
 # pool_page GUID: the chosen pool's builds and what can be done with them; 0: use it, 1: back.
