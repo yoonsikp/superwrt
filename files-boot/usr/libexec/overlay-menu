@@ -61,7 +61,7 @@ while :; do
 		[ -n "$g" ] || continue
 		mark=" "; [ "$g" = "$pin" ] && mark=">"   # the pinned pool
 		set -- "$@" "$g:$dup"; printf '%s%2d. %-20s %-20s %s\n' "$mark" $# "$name" "$g" "$devs" >&2
-		if [ "$dup" = 1 ]; then echo "     ZFS member collision: unplug one" >&2; continue; fi
+		if [ "$dup" = 1 ]; then echo "       ZFS member collision: unplug one" >&2; continue; fi
 		# its newest dataset (cr_txg), read by zdb in userspace from this pool's partitions only
 		set -f; o=; for d in $devs; do o="$o -p /dev/${d%\*}"; done; set +f
 		zdb -e $o -d "$g" 2>/dev/null | awk '
