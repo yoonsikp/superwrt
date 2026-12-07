@@ -9,9 +9,8 @@
 ds=$2 u=/tmp/overlay-keystore
 loaded() { [ "$(zfs get -H -o value keystatus "$ds" 2>/dev/null)" = available ]; }
 ask() { stty -echo; printf '%s: ' "$1" >&2; read -r k; printf '\n%s: ' "Again" >&2; read -r k2; echo >&2; stty echo; [ "$k" = "$k2" ]; }
-# keystore: POOL/keystore mounted at $u, made if missing (a pool from before: its POOL/unlock renamed)
-keystore() { local k="${ds%%/*}/keystore"; grep -q " $u " /proc/mounts || { mkdir -p $u && { zfs list "$k" >/dev/null 2>&1 ||
-	zfs rename "${ds%%/*}/unlock" "$k" 2>/dev/null || zfs create -o mountpoint=legacy "$k"; } && mount.zfs "$k" $u; }; }
+keystore() { grep -q " $u " /proc/mounts || { mkdir -p $u && { zfs list "${ds%%/*}/keystore" >/dev/null 2>&1 ||
+	zfs create -o mountpoint=legacy "${ds%%/*}/keystore"; } && mount.zfs "${ds%%/*}/keystore" $u; }; }
 tpm() { tpm2_createprimary -Q -C o -c /tmp/primary.ctx; }
 case $1 in
 create)
