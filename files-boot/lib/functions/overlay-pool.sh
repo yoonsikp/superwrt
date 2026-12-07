@@ -29,22 +29,50 @@ op_devs() {
 	printf %s "$out" | awk '{ print $1 }'
 }
 
+# op_link DEV: DEV's /dev/disk/by-partuuid link (20-by-partuuid makes them), else /dev/DEV: pools
+# record the paths they're imported or attached by, and zfs-resume expects these
+op_link() {
+	local u; u=$(blkid -s PARTUUID -o value "/dev/$1" 2>/dev/null | tr A-F a-f)
+	[ -n "$u" ] && [ -e "/dev/disk/by-partuuid/$u" ] && echo "/dev/disk/by-partuuid/$u" || echo "/dev/$1"
+}
+
+# op_pools [NAME]: "GUID name" of each pool on the partitions (op_label), only those named NAME if given
+op_pools() {
+	local p
+	for p in /sys/class/block/*/partition; do [ -e "$p" ] && { p=${p%/partition}; op_label "${p##*/}"; }; done |
+		awk -v n="$1" '$2 != "" && (n == "" || $1 == n) && !seen[$2]++ { print $2, $1 }'
+}
+
+# op_create DEV: a new overlay pool, openwrt-overlay, on DEV (whatever labels it had cleared first).
+# Prints its name
+op_create() {
+	zpool labelclear -f "$(op_link "$1")" 2>/dev/null
+	zpool create -f -o ashift=12 -o failmode=wait -o cachefile=none -o compatibility=openzfs-2.4 \
+		-O compression=lz4 -O atime=off -O canmount=off openwrt-overlay "$(op_link "$1")" >&2 && echo openwrt-overlay
+}
+
 # op_lock: one user of this library at a time (the menu, or by hand): fails if another holds it
 op_lock() { exec 9>/tmp/overlay-pool.lock && flock -n 9 || { echo "overlay-pool: in use (/tmp/overlay-pool.lock)" >&2; return 1; }; }
 
-# op_import GUID ro|rw: imports that pool from its own partitions only, not mounted (-N), no
-# cachefile, under a temporary name op-GUID (-t: not written to the disks; every overlay pool is
-# named openwrt-overlay, and nothing else knows this one); ro writes nothing to the disks. Prints
-# the name. A pool imported already (the running overlay) is used as it is, under its own name
+# op_import GUID ro|rw [keep]: imports that pool from its own partitions only (their by-partuuid
+# links), not mounted (-N), no cachefile; never with a member collision (op_devs). Under a temporary
+# name op-GUID (-t: not written to the disks; every overlay pool is named openwrt-overlay, and nothing
+# else knows this one), or with keep under its own (preinit: the overlay to run on). ro writes
+# nothing to the disks. Prints the name. A pool imported already is used as it is, under its own name
 op_import() {
 	local d o= ro= n
 	n=$(zpool list -H -o name,guid 2>/dev/null | awk -v g="$1" '$2 == g { print $1 }')
 	[ -z "$n" ] || { echo "$n"; return 0; }
 	d=$(op_devs "$1") || return 1   # never with a member collision
-	for d in $d; do o="$o -d /dev/$d"; done
+	for d in $d; do o="$o -d $(op_link "$d")"; done
 	[ -n "$o" ] || { echo "no partitions of pool $1" >&2; return 1; }
 	[ "$2" = ro ] && ro="-o readonly=on"
-	zpool import -N -f -o cachefile=none $ro $o -t "$1" "op-$1" >&2 && echo "op-$1"
+	if [ "$3" = keep ]; then
+		zpool import -N -f -o cachefile=none $ro $o "$1" >&2 &&
+			zpool list -H -o name,guid | awk -v g="$1" '$2 == g { print $1 }'
+	else
+		zpool import -N -f -o cachefile=none $ro $o -t "$1" "op-$1" >&2 && echo "op-$1"
+	fi
 }
 
 # op_export POOL
@@ -133,7 +161,7 @@ op_prune() {
 # DEV is overwritten: the caller makes sure it's ours and blank
 op_join() {
 	local m; m=$(zpool status -P "$1" | awk '$1 ~ /^\/dev\// { print $1; exit }') && [ -n "$m" ] || return 1
-	zpool attach -f "$1" "$m" "/dev/$2"
+	zpool attach -f "$1" "$m" "$(op_link "$2")"
 }
 
 # op_warn_carry FROM TO: what carrying an overlay across builds means, before the choice

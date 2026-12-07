@@ -41,7 +41,7 @@ compose_rootfs_mount_options() {
 # key: stored in <pool>/unlock if chosen (a key file, or sealed to the TPM: overlay-key), else
 # typed on the serial console or in desktop0 (Ctrl+Alt+0)
 zfs_overlay() {
-	local p p2 esp link pool b g c e choice chosen= new= fresh=
+	local p p2 esp pool b g c e choice new= fresh=
 	. /lib/upgrade/common.sh; . /lib/upgrade/dm-verity-helper.sh
 	modprobe efivarfs; modprobe zfs
 	grep -q " /sys/firmware/efi/efivars " /proc/mounts || mount -t efivarfs efivarfs /sys/firmware/efi/efivars
@@ -51,13 +51,15 @@ zfs_overlay() {
 	done
 	[ "$(blkid -t "PARTUUID=$(booted_esp)" -o device | wc -l)" = 1 ] || { echo "two disks have this ESP's GUID: unplug the clone"; return 1; }
 	export_verity_bootdevice && export_partdevice esp 1 && export_partdevice p2 2 || return 1
-	link=/dev/disk/by-partuuid/$(p2_of "$BOOTDEV")
 	mkdir -p /tmp/esp && mount -t vfat -o ro "/dev/$esp" /tmp/esp && { [ -f /tmp/esp/fresh-install ] && fresh=1; umount /tmp/esp; }
 
-	# every overlay pool is named openwrt-overlay: found and imported by GUID. What would be done
-	# (the pool on p2; on a fresh install, taking over the only other one, or a new pool)
-	g=$(zpool import -d "$link" | sed -n 's/^ *id: //p') pool=openwrt-overlay
-	c=$(zpool import -d /dev/disk/by-partuuid | awk -v not="${g:--}" '$1 == "pool:" { n = $2 } $1 == "id:" && n == "openwrt-overlay" && $2 != not { print $2 }')
+	# every overlay pool is named openwrt-overlay: found by GUID from the partitions' ZFS labels
+	# (overlay-pool.sh: zdb, nothing imported) and imported by it from its own partitions only (never
+	# with a member collision). What would be done: the pool on p2; on a fresh install, taking over
+	# the only other overlay pool, or a new pool
+	. /lib/functions/overlay-pool.sh
+	g=$(op_label "$p2" | cut -d' ' -f2) pool=
+	c=$(op_pools openwrt-overlay | awk -v not="${g:--}" '$1 != not { print $1 }')
 	if [ -n "$g" ]; then e="use pool $g on /dev/$p2"
 	elif [ -n "$fresh" ] && [ "$(echo "$c" | grep -c .)" = 1 ]; then e="fresh install: join pool $c onto /dev/$p2"
 	elif [ -n "$fresh" ]; then e="fresh install: new pool on /dev/$p2"
@@ -68,27 +70,22 @@ zfs_overlay() {
 	case $choice in
 	''|auto) ;;
 	new) [ -n "$fresh" ] || return 1; new=1 ;;
-	*) zpool import -N -f -o cachefile=none -d /dev/disk/by-partuuid "$choice" || return 1; g=$choice chosen=1 ;;
+	*) pool=$(op_import "$choice" rw keep) || return 1 ;;
 	esac
 
-	if [ -n "$chosen" ]; then
-		pool=$(zpool list -H -o name,guid | awk -v g="$g" '$2 == g { print $1 }')
+	if [ -n "$pool" ]; then
+		:
 	elif [ -z "$new" ] && [ -n "$g" ]; then
 		# a pool on p2 is never cleared here, even on a fresh install: one that won't import stops the
 		# boot (tried again at the next; "n" in the menu replaces it, e.g. one a power cut left half-made)
-		zpool import -N -f -o cachefile=none -d /dev/disk/by-partuuid "$g" ||
-			{ echo "- the pool $g on /dev/$p2 doesn't import -"; return 1; }
-		pool=$(zpool list -H -o name,guid | awk -v g="$g" '$2 == g { print $1 }')   # older pools: their own name
+		pool=$(op_import "$g" rw keep) || { echo "- the pool $g on /dev/$p2 doesn't import -"; return 1; }
 	elif [ -n "$fresh" ]; then
-		g=$c; [ -z "$new" ] || g=
-		zpool labelclear -f "$link" 2>/dev/null
-		if [ "$(echo "$g" | grep -c .)" = 1 ] && zpool import -N -f -o cachefile=none -d /dev/disk/by-partuuid "$g"; then
-			echo "- fresh install: taking over the pool $g, mirroring it onto /dev/$p2 -"
-			pool=$(zpool list -H -o name,guid | awk -v g="$g" '$2 == g { print $1 }')
-			zpool attach -f "$pool" "$(zpool status -P "$pool" | awk '$1 ~ /^\/dev\// { print $1; exit }')" "$link" || return 1
+		[ -z "$new" ] || c=
+		if [ "$(echo "$c" | grep -c .)" = 1 ] && pool=$(op_import "$c" rw keep); then
+			echo "- fresh install: taking over the pool $c, mirroring it onto /dev/$p2 -"
+			zpool labelclear -f "$(op_link "$p2")" 2>/dev/null; op_join "$pool" "$p2" || return 1
 		else
-			zpool create -f -o ashift=12 -o failmode=wait -o cachefile=none -o compatibility=openzfs-2.4 \
-				-O compression=lz4 -O atime=off -O canmount=off "$pool" "$link" || return 1
+			pool=$(op_create "$p2") || return 1
 		fi
 	else
 		echo "- /dev/$p2 holds no overlay pool, and this isn't a fresh install -"; return 1
@@ -101,8 +98,9 @@ zfs_overlay() {
 		/usr/libexec/overlay-key stored "$pool/overlay" 2>/dev/null | zfs load-key "$pool/overlay" ||
 			ask_key load "$pool/overlay"
 	fi
-	b=$pool/overlay/$(build_dataset /proc/cmdline)
-	zfs list "$b" >/dev/null 2>&1 || zfs create -o mountpoint=legacy "$b" || return 1
+	b=$(build_dataset /proc/cmdline)
+	op_has_build "$pool" "$b" || zfs create -o mountpoint=legacy "$pool/overlay/$b" || return 1
+	b=$pool/overlay/$b
 	mount.zfs "$b" /overlay && mkdir -p /overlay/upper /overlay/work || return 1
 	[ -z "$fresh" ] || { mount -t vfat "/dev/$esp" /tmp/esp && rm -f /tmp/esp/fresh-install && umount /tmp/esp; }
 	fopivot /overlay/upper /overlay/work /rom 1
