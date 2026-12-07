@@ -186,7 +186,7 @@ behaviour in the code as of commit 66da912 (fixed since: "Changes" below). **LIM
    instead, with that said). A later successful boot from that disk clears the mark.
 3. **Pool creation only on a fresh install** (#2, #9, #45, #55, #56): the image's ESP carries
    `fresh-install`. Only with it may preinit create a pool, and if a previous attempt left a
-   broken pool it starts over. With it, if exactly one other pool named `overlay-*` can be
+   broken pool it starts over. With it, if exactly one other pool named `openwrt-*` can be
    imported (the surviving mirror half: microSD, USB), preinit takes that pool over and
    attaches the new disk's p2 to it. The file is deleted once the overlay is mounted.
 4. **Key stored before the dataset** (#3): empty passphrase: the key file is written and synced

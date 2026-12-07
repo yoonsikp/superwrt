@@ -58,13 +58,13 @@ zfs_overlay() {
 	if [ -n "$pool" ] && zpool import -N -f -o cachefile=none -d /dev/disk/by-partuuid "$pool"; then
 		:
 	elif [ -n "$fresh" ]; then
-		pool=$(zpool import -d /dev/disk/by-partuuid | sed -n 's/^ *pool: \(overlay-.*\)/\1/p' | grep -v -x "${pool:--}")
+		pool=$(zpool import -d /dev/disk/by-partuuid | sed -n 's/^ *pool: \(openwrt-.*\)/\1/p' | grep -v -x "${pool:--}")
 		zpool labelclear -f "$link" 2>/dev/null
 		if [ "$(echo "$pool" | grep -c .)" = 1 ] && zpool import -N -f -o cachefile=none -d /dev/disk/by-partuuid "$pool"; then
 			echo "- fresh install: taking over the pool $pool, mirroring it onto /dev/$p2 -"
 			zpool attach -f "$pool" "$(zpool status -P "$pool" | awk '$1 ~ /^\/dev\// { print $1; exit }')" "$link" || return 1
 		else
-			pool=overlay-$(p2_of "$BOOTDEV" | cut -c1-8)
+			pool=openwrt-$(p2_of "$BOOTDEV" | cut -c1-8)
 			zpool create -f -o ashift=12 -o failmode=wait -o cachefile=none -o compatibility=openzfs-2.4 \
 				-O compression=lz4 -O atime=off -O canmount=off "$pool" "$link" || return 1
 		fi
