@@ -70,10 +70,13 @@ while :; do
 	# the booted ESP (systemd-stub), and that disk's p2
 	esp=$(efivar "$LOADER" | tr A-F a-f) p2=
 	espdev=$(echo "$info" | awk -v g="$esp" 'g != "" && $3 == g { printf "%s ", $1 }'); espdev=${espdev% }
+	# the fresh-install mark on the booted ESP
+	fresh=?; case $espdev in ''|*' '*) ;; *) mkdir -p /tmp/menu-esp && mount -t vfat -o ro "/dev/$espdev" /tmp/menu-esp 2>/dev/null &&
+		{ [ -f /tmp/menu-esp/fresh-install ] && fresh=yes || fresh=no; umount /tmp/menu-esp; } ;; esac
 	case $espdev in
 	'') echo "Booted from: ? (ESP ${esp:-unknown} not found)" >&2 ;;
 	*' '*) echo "Booted from: ? (ESP $esp on $espdev: a copy of the boot disk?)" >&2 ;;
-	*) echo "Booted from: $espdev (PARTUUID: $esp)" >&2
+	*) echo "Booted from: $espdev (PARTUUID: $esp) (fresh-install: $fresh)" >&2
 		disk=$(readlink -f "/sys/class/block/$espdev/.."); disk=${disk##*/}
 		for p in /sys/class/block/$disk/*/partition; do [ "$(cat "$p")" = 2 ] && { p=${p%/partition}; p2=${p##*/}; }; done ;;
 	esac
@@ -85,12 +88,9 @@ while :; do
 		n=$(op_import "$g" ro 2>/dev/null) && op_close "$n" || t="$t (?corrupt)"
 	fi
 	echo "p2: ${p2:-none}${p2:+ $t}" >&2
-	# the pin, the fresh-install mark on the booted ESP, this build
+	# the pin, this build
 	pin=$(efivar "$PIN")
 	echo "Pinned pool: ${pin:-not set}" >&2
-	fresh=?; case $espdev in ''|*' '*) ;; *) mkdir -p /tmp/menu-esp && mount -t vfat -o ro "/dev/$espdev" /tmp/menu-esp 2>/dev/null &&
-		{ [ -f /tmp/menu-esp/fresh-install ] && fresh=yes || fresh=no; umount /tmp/menu-esp; } ;; esac
-	echo "fresh-install: $fresh" >&2
 	. /etc/openwrt_release 2>/dev/null
 	b=$(grep -ao 'ramroot\.verity=[0-9]*:[0-9a-f]\{12\}' /proc/cmdline | head -n1 | cut -d: -f2)
 	echo "Build: $DISTRIB_RELEASE $DISTRIB_REVISION, dataset build-${b:-? (not the RAM layout)}" >&2
