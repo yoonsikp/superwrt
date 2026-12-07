@@ -40,7 +40,7 @@ op_newest() { op_builds "$1" | tail -n1; }
 op_has_build() { zfs list "$1/overlay/$2" >/dev/null 2>&1; }
 
 # op_carry POOL FROM TO: TO (build-<hash>) gets a copy of FROM's whole overlay: a snapshot of FROM
-# (kept, so FROM stays bootable and the copy can be undone) and a clone of it. Copy-on-write:
+# (kept, so FROM stays bootable; op_destroy TO undoes it) and a clone of it. Copy-on-write:
 # instant, no space until either changes. Unlike sysupgrade, everything comes along (installed
 # packages, changed files), which can break on another build
 op_carry() {
@@ -49,10 +49,39 @@ op_carry() {
 	zfs snapshot "$s" && zfs clone -o mountpoint=legacy "$s" "$1/overlay/$3"
 }
 
-# op_uncarry POOL TO: undoes op_carry (the clone, then its snapshot)
-op_uncarry() {
-	local o; o=$(zfs get -H -o value origin "$1/overlay/$2") && [ "$o" != - ] || return 1
-	zfs destroy "$1/overlay/$2" && zfs destroy "$o"
+# op_is_clone POOL BUILD: that build's dataset is a clone (op_carry); its origin is printed
+op_is_clone() {
+	local o; o=$(zfs get -H -o value origin "$1/overlay/$2" 2>/dev/null) && [ -n "$o" ] && [ "$o" != - ] && echo "$o"
+}
+
+# op_destroy POOL BUILD: removes that build's dataset. A clone takes its origin snapshot along
+# (unless another clone still uses it). Refused: the mounted overlay, and a dataset whose own
+# snapshots have clones (op_promote one of those first)
+op_destroy() {
+	local d="$1/overlay/$2" o s
+	zfs list "$d" >/dev/null 2>&1 || { echo "$d: no such dataset" >&2; return 1; }
+	grep -q "^$d /overlay " /proc/mounts && { echo "$d: the running overlay" >&2; return 1; }
+	for s in $(zfs list -H -o name -t snapshot "$d" 2>/dev/null); do
+		[ "$(zfs get -H -o value clones "$s")" = - ] ||
+			{ echo "$d: $s has clones ($(zfs get -H -o value clones "$s")): op_promote first" >&2; return 1; }
+	done
+	o=$(op_is_clone "$1" "$2")
+	zfs destroy -r "$d" || return 1
+	[ -z "$o" ] || [ "$(zfs get -H -o value clones "$o" 2>/dev/null)" != - ] || zfs destroy "$o"
+}
+
+# op_promote POOL BUILD: a clone stops depending on its origin (zfs promote: the snapshot moves to
+# it), so the build it came from can be destroyed
+op_promote() { op_is_clone "$1" "$2" >/dev/null || { echo "$1/overlay/$2: not a clone" >&2; return 1; }
+	zfs promote "$1/overlay/$2"; }
+
+# op_prune POOL [KEEP]: destroys all but the newest KEEP (default 2) builds; skips the running
+# overlay and builds that others depend on (op_destroy refuses them)
+op_prune() {
+	local d n; n=$(op_builds "$1" | wc -l)
+	for d in $(op_builds "$1" | head -n $((n > ${2:-2} ? n - ${2:-2} : 0))); do
+		op_destroy "$1" "${d##*/}" && echo "destroyed $d" >&2
+	done; return 0
 }
 
 # op_join POOL DEV: DEV (e.g. sda2) becomes a mirror half of the pool's first member; resilvers.
@@ -69,6 +98,6 @@ op_warn_carry() {
 !! Carrying copies $1's WHOLE overlay (not only the settings, as sysupgrade does):
 !! packages installed there and files changed there come along and may break on this build.
 !! An older build than $1 is riskier still. $1 itself is kept, and so is a snapshot:
-!! undo with op_uncarry, or boot $1's build again.
+!! undo with op_destroy, or boot $1's build again.
 EOF
 }
