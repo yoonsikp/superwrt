@@ -25,7 +25,7 @@ pool_page() {
 	while :; do
 		# the pool as the list showed it (its name from the labels, not the temporary op- one)
 		echo >&2; echo "$pools" | awk -v g="$g" '$2 == g { d = $0; sub(/^[^ ]+ [^ ]+ [^ ]+ /, "", d)
-			printf "   %-20s %-20s %s\n", $1, $2, d }' >&2
+			printf "Pool %s (%s) on %s\n", $1, $2, d }' >&2
 		echo "   $(op_free "$p" | awk '{ printf "%.0f MiB", $1 / 1048576 }') free, builds:" >&2
 		set -- $(op_builds "$p"); i=0
 		for d in "$@"; do
