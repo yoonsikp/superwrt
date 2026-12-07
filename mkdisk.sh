@@ -98,7 +98,7 @@ else
 	head -c $fec "$W/p2.img" > "$R/rootfs.img"
 	(cd "$R" && find . | cpio -o -H newc -R 0:0 --quiet) > "$W/initrd.cpio"
 	rm -rf "$R"
-	CMDLINE="console=ttyS0,115200n8 panic=30 ramroot.verity=$((data / 4096)):$ROOTHASH:$SALT${EXTRA:+ $EXTRA}"
+	CMDLINE="console=ttyS0,115200n8 quiet panic=30 ramroot.verity=$((data / 4096)):$ROOTHASH:$SALT${EXTRA:+ $EXTRA}"
 	INITRD=(--initrd "$W/initrd.cpio")
 fi
 ukify build --linux "$KERNEL" "${INITRD[@]}" --cmdline "$CMDLINE" --stub "$STUB" ${SPLASH:+--splash "$SPLASH"} \
