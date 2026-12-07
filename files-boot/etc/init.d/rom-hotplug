@@ -1,11 +1,20 @@
 #!/bin/sh /etc/rc.common
-# superwrt, RAM layout: hotplug.json runs openzfs' block scripts chrooted in /rom, so what resumes the
-# overlay never looks anything up through it; this gives /rom the live /dev /proc /sys /tmp (until then
-# the scripts run the normal way). Not in preinit: procd mounts a new /dev after it (coldplug)
+# superwrt, RAM layout: /usr/libexec/zfs-uevent, chrooted in /rom (the read-only root in RAM), runs
+# openzfs' block hotplug scripts straight from the kernel's events, so what resumes the overlay never
+# waits on procd's hotplug queue or looks anything up through the overlay. /rom gets the live /dev /proc
+# /sys /tmp first; not in preinit: procd mounts a new /dev after it (coldplug). Started through /rom's
+# loader, so a respawn doesn't need the overlay either
 
 START=01
+USE_PROCD=1
 
-boot() {
+start_service() {
 	[ "$(. /lib/upgrade/dm-verity-helper.sh; root_layout)" = ram ] || return 0
-	local p; for p in dev proc sys tmp; do mount --rbind "/$p" "/rom/$p"; done
+	local p; for p in dev proc sys tmp; do
+		grep -q " /rom/$p " /proc/mounts || mount --rbind "/$p" "/rom/$p"
+	done
+	procd_open_instance
+	procd_set_param command /rom/lib/ld-musl-x86_64.so.1 /rom/bin/busybox chroot /rom /usr/bin/python3 /usr/libexec/zfs-uevent
+	procd_set_param respawn
+	procd_close_instance
 }

@@ -1,7 +1,8 @@
 # 90-zfs-resume: a pool's disk is back (pulled and plugged in again, or dropped out): resume or reopen the
 # pool; ZFS decides whether enough of its disks are back.
-# Root on ZFS (superwrt's RAM layout: its rom-hotplug bind-mounts /dev /proc /sys /tmp into /rom): hotplug.json
-# runs this chrooted in /rom instead, so nothing here is looked up through the overlay that it may resume
+# Root on ZFS (superwrt's RAM layout: its rom-hotplug bind-mounts /dev /proc /sys /tmp into /rom): its zfs-uevent
+# runs this chrooted in /rom instead, from the kernel's events: nothing here waits on procd's hotplug queue
+# or is looked up through the overlay that it may resume
 [ "$HOTPLUG_TYPE" = block ] && [ -d /rom/proc/self ] && exit 0
 case $DEVNAME in ''|*[!A-Za-z0-9_-]*) exit 0 ;; esac
 DIR=${ZFS_RESUME_DIR:-/var/run/zfs-resume}

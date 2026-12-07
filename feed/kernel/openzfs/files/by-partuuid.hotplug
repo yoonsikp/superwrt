@@ -1,8 +1,9 @@
 # 20-by-partuuid (README "Pulled disks"): /dev/disk/by-partuuid/<PARTUUID> -> ../../<partition>, as udev makes them
 # The PARTUUID comes with the event (kernel: patches/0004): no disk read, so this runs in place
 
-# Root on ZFS (superwrt's RAM layout: its rom-hotplug bind-mounts /dev /proc /sys /tmp into /rom): hotplug.json
-# runs this chrooted in /rom instead, so nothing here is looked up through the overlay that it may resume
+# Root on ZFS (superwrt's RAM layout: its rom-hotplug bind-mounts /dev /proc /sys /tmp into /rom): its zfs-uevent
+# runs this chrooted in /rom instead, from the kernel's events: nothing here waits on procd's hotplug queue
+# or is looked up through the overlay that it may resume
 [ "$HOTPLUG_TYPE" = block ] && [ -d /rom/proc/self ] && exit 0
 dir=${PARTUUIDS:-/dev/disk/by-partuuid}
 gone=${BY_PARTUUID_DIR:-/var/run/by-partuuid}
