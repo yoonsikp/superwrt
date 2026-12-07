@@ -54,17 +54,18 @@ zfs_overlay() {
 	link=/dev/disk/by-partuuid/$(p2_of "$BOOTDEV")
 	mkdir -p /tmp/esp && mount -t vfat -o ro "/dev/$esp" /tmp/esp && { [ -f /tmp/esp/fresh-install ] && fresh=1; umount /tmp/esp; }
 
-	pool=$(zpool import -d "$link" | sed -n 's/^ *pool: //p')
-	if [ -n "$pool" ] && zpool import -N -f -o cachefile=none -d /dev/disk/by-partuuid "$pool"; then
-		:
+	# every overlay pool is named openwrt-overlay: found and imported by GUID
+	g=$(zpool import -d "$link" | sed -n 's/^ *id: //p') pool=openwrt-overlay
+	if [ -n "$g" ] && zpool import -N -f -o cachefile=none -d /dev/disk/by-partuuid "$g"; then
+		pool=$(zpool list -H -o name,guid | awk -v g="$g" '$2 == g { print $1 }')   # older pools: their own name
 	elif [ -n "$fresh" ]; then
-		pool=$(zpool import -d /dev/disk/by-partuuid | sed -n 's/^ *pool: \(openwrt-.*\)/\1/p' | grep -v -x "${pool:--}")
+		g=$(zpool import -d /dev/disk/by-partuuid | awk -v not="${g:--}" '$1 == "pool:" { n = $2 } $1 == "id:" && n == "openwrt-overlay" && $2 != not { print $2 }')
 		zpool labelclear -f "$link" 2>/dev/null
-		if [ "$(echo "$pool" | grep -c .)" = 1 ] && zpool import -N -f -o cachefile=none -d /dev/disk/by-partuuid "$pool"; then
-			echo "- fresh install: taking over the pool $pool, mirroring it onto /dev/$p2 -"
+		if [ "$(echo "$g" | grep -c .)" = 1 ] && zpool import -N -f -o cachefile=none -d /dev/disk/by-partuuid "$g"; then
+			echo "- fresh install: taking over the pool $g, mirroring it onto /dev/$p2 -"
+			pool=$(zpool list -H -o name,guid | awk -v g="$g" '$2 == g { print $1 }')
 			zpool attach -f "$pool" "$(zpool status -P "$pool" | awk '$1 ~ /^\/dev\// { print $1; exit }')" "$link" || return 1
 		else
-			pool=openwrt-$(p2_of "$BOOTDEV" | cut -c1-8)
 			zpool create -f -o ashift=12 -o failmode=wait -o cachefile=none -o compatibility=openzfs-2.4 \
 				-O compression=lz4 -O atime=off -O canmount=off "$pool" "$link" || return 1
 		fi

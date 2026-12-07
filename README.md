@@ -99,7 +99,7 @@ disk (GPT), one or two of them
 ├── p1  kernel   /boot/ (-r + 64 MiB): ESP (FAT32), \EFI\BOOT\BOOTX64.EFI = UKI:
 │                kernel + command line (verity root hash) + initramfs:
 │                /init and /rootfs.img = the erofs + hash tree, as in p2 above
-└── p2  data     ZFS pool openwrt-<8 hex digits> (a mirror with two disks), made at first boot:
+└── p2  data     ZFS pool openwrt-overlay (a mirror with two disks), made at first boot:
                  <pool>/overlay (encrypted), <pool>/overlay/build-<root hash> per build at /overlay/
 
 / = overlayfs:   /rom/ (the erofs, in RAM) + /overlay/ (ZFS)
