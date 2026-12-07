@@ -1,7 +1,7 @@
 #!/bin/sh
 # overlay-menu (README "RAM layout"): shows the boot disk and its p2, the pin, the fresh-install
-# mark, the build, the ZFS pools and the partitions; asks for a partition, prints its name (e.g.
-# sdb2). The list goes to stderr, the answer is read from stdin (the console).
+# mark, the build, the ZFS pools and the partitions; asks for a pool, prints its GUID. The list
+# goes to stderr, the answer is read from stdin (the console).
 # The kernel lists the partitions; blkid says what the disks claim (type, partition GUID, label);
 # for ZFS, zdb -l reads all 4 label copies and the newest valid one is used (pool name, pool GUID,
 # member GUID; * when the copies differ, are bad or missing). ZFS names are shown only in the pool
@@ -49,32 +49,37 @@ while :; do
 	. /etc/openwrt_release 2>/dev/null
 	b=$(grep -ao 'ramroot\.verity=[0-9]*:[0-9a-f]\{12\}' /proc/cmdline | head -n1 | cut -d: -f2)
 	echo "Build: $DISTRIB_RELEASE $DISTRIB_REVISION, dataset build-${b:-? (not the RAM layout)}" >&2
-	# ZFS pools: the partitions grouped by pool GUID; a member GUID on two partitions is a copy
+	# ZFS pools, the choice: the partitions grouped by pool GUID. A member GUID on two partitions
+	# is a copy: that pool can't be picked (which one is the copy can't be told)
+	pools=$(echo "$info" | awk '$6 != "-" { name[$6] = $5; dev[$6] = dev[$6] " " $1 ($8 == "*" ? "*" : ""); n[$7]++; pg[$7] = $6 }
+		END { for (m in n) if (n[m] > 1) dup[pg[m]] = 1
+			for (g in name) print name[g], g, (g in dup) ? 1 : 0, dev[g] }' | sort)
 	echo "ZFS pools:" >&2
-	echo "$info" | awk -v pin="$pin" '$6 != "-" { name[$6] = $5; dev[$6] = dev[$6] " " $1 ($8 == "*" ? "*" : ""); seen[$7]++; m[$1] = $7 }
-		END { for (g in name) { printf "  %-20s %-20s%s%s\n", name[g], g, dev[g], g == pin ? "   <- pinned" : ""
-			n = split(dev[g], d, " "); for (i = 1; i <= n; i++) { x = d[i]; sub(/\*$/, "", x)
-				if (seen[m[x]] > 1) printf "    %s: duplicate detected\n", x } } }' >&2
-	# the partitions to choose from
-	set -- $parts
+	set --
+	while read -r name g dup devs; do
+		[ -n "$g" ] || continue
+		mark=; [ "$g" = "$pin" ] && mark="   <- pinned"
+		if [ "$dup" = 1 ]; then
+			printf '  --. %-20s %-20s %s%s\n      duplicate detected: unplug one\n' "$name" "$g" "$devs" "$mark" >&2
+		else
+			set -- "$@" "$g"; printf ' %2d. %-20s %-20s %s%s\n' $# "$name" "$g" "$devs" "$mark" >&2
+		fi
+	done <<EOP
+$pools
+EOP
+	[ -n "$pools" ] || echo "  (none yet)" >&2
+	# the partitions, for reference
 	echo "Partitions:" >&2
-	i=0
-	for d in "$@"; do
-		i=$((i + 1))
+	for d in $parts; do
 		size=$(awk '{ s = $1 * 512; split("B K M G T", u); for (n = 1; s >= 1024 && n < 5; n++) s /= 1024
 			printf "%.0f%s", s, u[n] }' "/sys/class/block/$d/size")
 		l=$(f "$d" 4); [ "$(f "$d" 6)" = - ] || l=   # ZFS names only in the pool list
 		[ "$l" = - ] && l=
-		printf ' %2d. %-10s %6s  %-10s %s\n' $i "$d" "$size" "$(f "$d" 2)" "$l" >&2
+		printf '  %-10s %6s  %-10s %s\n' "$d" "$size" "$(f "$d" 2)" "$l" >&2
 	done
-	[ $# -gt 0 ] || echo "  (none yet)" >&2
-	printf 'Choice [1-%d, Enter: list again]: ' $# >&2
+	printf 'Pool [1-%d, Enter: list again]: ' $# >&2
 	read -r c || exit 1
 	case $c in ''|*[!0-9]*) continue ;; esac
 	[ "$c" -ge 1 ] && [ "$c" -le $# ] || continue
-	eval "d=\"\${$c}\""
-	# a member on two partitions: neither can be picked (which is the copy can't be told)
-	m=$(f "$d" 7); [ "$m" != - ] && [ "$(echo "$info" | awk -v m="$m" '$7 == m' | wc -l)" -gt 1 ] &&
-		{ echo "$d: duplicate detected: unplug one" >&2; continue; }
-	echo "$d"; exit 0
+	eval "echo \"\${$c}\""; exit 0
 done
