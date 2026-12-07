@@ -74,6 +74,10 @@ case $pool in *[!A-Za-z0-9_.:-]*) exit 0 ;; esac
 # Anything to do: a suspended pool, or an ONLINE one whose disk really went away (not boot's replayed adds)
 read -r state < "$KSTAT/$pool/state" || exit 0
 [ "$state" = SUSPENDED ] || [ -e "$GONE/gone.$uuid" ] || exit 0
+# The pool really uses this partition, by the path it opened: a label can carry any pool's name, and another
+# pool's reopen would use up this partition's marker
+zpool status -jP "$pool" | jq -e --arg p "$PARTUUIDS/$uuid" \
+	'any(.pools[] | .. | objects | .path? // empty; . == $p)' >/dev/null || exit 0
 mv -f "$GONE/gone.$uuid" "$GONE/held.$uuid"
 [ -b "$PARTUUIDS/$uuid" ] || { mv -f "$GONE/held.$uuid" "$GONE/gone.$uuid"; exit 0; }
 
