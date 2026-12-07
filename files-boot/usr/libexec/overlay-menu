@@ -3,6 +3,8 @@
 # mark, the build and the ZFS pools (the partitions on a page of their own); asks for a pool,
 # then shows its builds (pool_page: use it, carry, destroy, promote, join; overlay-pool.sh),
 # prints its GUID when used. The list goes to stderr, the answer is read from stdin (the console).
+# From preinit: OVERLAY_EXPECT (what it would do: "a" prints auto) and OVERLAY_NEW (fresh install:
+# "n" prints new, for a new pool on that partition)
 # The kernel lists the partitions; blkid says what the disks claim (type, partition GUID, label);
 # for ZFS, zdb -l reads all 4 label copies and the newest valid one is used (pool name, pool GUID,
 # member GUID). ZFS names are shown only in the pool list, each with its newest dataset (zdb -e -d,
@@ -112,8 +114,13 @@ $pools
 EOP
 	[ -n "$pools" ] || echo "  (none yet)" >&2
 	echo "  p. View partitions..." >&2
-	printf 'Pool [1-%d, p, Enter: list again]: ' $# >&2
+	[ -n "$OVERLAY_NEW" ] && echo "  n. New pool on $OVERLAY_NEW (erases it)..." >&2
+	[ -n "$OVERLAY_EXPECT" ] && echo "  a. Expected course of action" >&2
+	[ -n "$OVERLAY_EXPECT" ] && { echo >&2; echo "Expected course of action: $OVERLAY_EXPECT" >&2; }
+	printf 'Pool [1-%d, p%s%s, Enter: list again]: ' $# "${OVERLAY_NEW:+, n}" "${OVERLAY_EXPECT:+, a}" >&2
 	read -r c || exit 1
+	[ "$c" = a ] && [ -n "$OVERLAY_EXPECT" ] && { echo auto; exit 0; }
+	[ "$c" = n ] && [ -n "$OVERLAY_NEW" ] && confirm "New pool on $OVERLAY_NEW?" && { echo new; exit 0; }
 	if [ "$c" = p ]; then   # the partitions, on their own page
 		echo "Partitions:" >&2
 		for d in $parts; do
