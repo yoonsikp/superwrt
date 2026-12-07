@@ -77,12 +77,12 @@ while :; do
 		disk=$(readlink -f "/sys/class/block/$espdev/.."); disk=${disk##*/}
 		for p in /sys/class/block/$disk/*/partition; do [ "$(cat "$p")" = 2 ] && { p=${p%/partition}; p2=${p##*/}; }; done ;;
 	esac
-	# p2: (empty), or a pool whose metadata zdb can't read from its partitions: (?corrupt)
+	# p2: (empty), or a pool that won't import (read-only, under a temporary name, then exported
+	# again: the boot disk's own pool, which preinit imports anyway): (?corrupt)
 	t=$(f "$p2" 2); [ "$t" != - ] || t="(empty)"
 	g=$(f "$p2" 6)
 	if [ -n "$p2" ] && [ "$g" != - ]; then
-		o=; for d in $(echo "$info" | awk -v g="$g" '$6 == g { print $1 }'); do o="$o -p /dev/$d"; done
-		zdb -e $o -d "$g" 2>/dev/null | grep -q '^Dataset mos ' || t="$t (?corrupt)"
+		n=$(op_import "$g" ro 2>/dev/null) && op_close "$n" || t="$t (?corrupt)"
 	fi
 	echo "p2: ${p2:-none}${p2:+ $t}" >&2
 	# the pin, the fresh-install mark on the booted ESP, this build
