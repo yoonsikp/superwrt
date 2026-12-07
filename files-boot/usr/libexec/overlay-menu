@@ -1,7 +1,7 @@
 #!/bin/sh
 # overlay-menu (README "RAM layout"): shows the boot disk and its p2, the pin, the fresh-install
 # mark, the build and the ZFS pools (the partitions on a page of their own); asks for a pool,
-# then shows its builds (pool_page: use it, carry, destroy, promote, prune, join; overlay-pool.sh),
+# then shows its builds (pool_page: use it, carry, destroy, promote, join; overlay-pool.sh),
 # prints its GUID when used. The list goes to stderr, the answer is read from stdin (the console).
 # The kernel lists the partitions; blkid says what the disks claim (type, partition GUID, label);
 # for ZFS, zdb -l reads all 4 label copies and the newest valid one is used (pool name, pool GUID,
@@ -35,7 +35,7 @@ pool_page() {
 		[ $# -gt 0 ] || echo "  (no builds)" >&2
 		{ [ -z "$b" ] || op_has_build "$p" "$this"; } && echo "  u. Use this pool" >&2
 		[ -n "$b" ] && [ $# -gt 0 ] && ! op_has_build "$p" "$this" && echo "  c. Carry ${d##*/} to $this..." >&2
-		[ $# -gt 0 ] && echo "  dN. Destroy build N...   pN. Promote build N   k. Keep the newest 2..." >&2
+		[ $# -gt 0 ] && echo "  dN. Destroy build N...   pN. Promote build N" >&2
 		[ -n "$p2" ] && op_blank "$p2" && echo "  j. Join: mirror onto $p2..." >&2
 		printf 'Choice [b: back]: ' >&2; read -r c || return 1
 		case $c in
@@ -47,7 +47,6 @@ pool_page() {
 			[ "$i" -ge 1 ] && [ "$i" -le $# ] || continue
 			eval "d=\"\${$i}\""; d=${d##*/}
 			case $c in d*) confirm "Destroy $d?" && rw op_destroy "$p" "$d" ;; p*) rw op_promote "$p" "$d" ;; esac ;;
-		k) confirm "Destroy all builds but the newest 2?" && rw op_prune "$p" 2 ;;
 		j) [ -n "$p2" ] && op_blank "$p2" && confirm "Mirror pool $p onto $p2 (erases $p2)?" && rw op_join "$p" "$p2" ;;
 		esac
 	done
