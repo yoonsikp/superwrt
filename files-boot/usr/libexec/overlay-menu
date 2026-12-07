@@ -87,10 +87,9 @@ while :; do
 	if [ -n "$p2" ] && [ "$g" != - ]; then
 		n=$(op_import "$g" ro 2>/dev/null) && op_close "$n" || t="$t (?corrupt)"
 	fi
-	echo "p2: ${p2:-none}${p2:+ $t}" >&2
-	# the pin, this build
-	pin=$(efivar "$PIN")
-	echo "Pinned pool: ${pin:-not set}" >&2
+	pin=$(efivar "$PIN")   # the pinned pool
+	echo "Pinned pool: ${pin:-not set}, p2: ${p2:-none}${p2:+ $t}" >&2
+	# this build
 	. /etc/openwrt_release 2>/dev/null
 	b=$(grep -ao 'ramroot\.verity=[0-9]*:[0-9a-f]\{12\}' /proc/cmdline | head -n1 | cut -d: -f2)
 	echo "Build: $DISTRIB_RELEASE $DISTRIB_REVISION, dataset build-${b:-? (not the RAM layout)}" >&2
