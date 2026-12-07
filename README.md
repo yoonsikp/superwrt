@@ -146,7 +146,7 @@ disk (GPT)
   file, but not the command line it passes. The command line carries the root hash,
   so the command line is instead placed inside a signed UKI. The command line is:
   ```
-  root=/dev/dm-0 rootwait noinitrd panic=30 console=ttyS0,115200n8 video=efifb:1920x1080
+  root=/dev/dm-0 rootwait noinitrd panic=30 console=ttyS0,115200n8
   dm-mod.waitfor=PARTUUID=<p2 GUID>
   dm-mod.create="vroot,,,ro,0 <blocks * 8> verity 1 PARTUUID=<p2 GUID> PARTUUID=<p2 GUID>
   4096 4096 <blocks> <blocks> sha256 <root hash> <salt>

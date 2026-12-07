@@ -56,14 +56,11 @@ ROOTHASH=$(sed -n 's/^Root hash:[[:space:]]*//p' "$W/verity.txt") SALT=$(sed -n 
 table="vroot,,,ro,0 $((data / 512)) verity 1 PARTUUID=$SW_ROOTFS_GUID PARTUUID=$SW_ROOTFS_GUID 4096 4096 $((data / 4096)) $((data / 4096)) sha256 $ROOTHASH $SALT"
 table+=" 8 use_fec_from_device PARTUUID=$SW_ROOTFS_GUID fec_roots $FEC_ROOTS fec_blocks $((fec / 4096)) fec_start $((fec / 4096))"
 # panic=30: after a kernel panic, wait 30 s (time to read it on the serial console), then reboot
-# video=efifb:1920x1080: the kernel's EFI stub sets that firmware (GOP) mode before handing over, so
-# simpledrm runs at 1080p (it can't change modes itself). Not auto: that takes the biggest mode, maybe
-# 4K at 30 Hz or one the monitor can't show. A firmware without 1920x1080 keeps its own mode
-CMDLINE="root=/dev/dm-0 rootwait noinitrd panic=30 console=ttyS0,115200n8 video=efifb:1920x1080 dm-mod.waitfor=PARTUUID=$SW_ROOTFS_GUID dm-mod.create=\"$table\"${EXTRA:+ $EXTRA}"
+CMDLINE="root=/dev/dm-0 rootwait noinitrd panic=30 console=ttyS0,115200n8 dm-mod.waitfor=PARTUUID=$SW_ROOTFS_GUID dm-mod.create=\"$table\"${EXTRA:+ $EXTRA}"
 ukify build --linux "$KERNEL" --cmdline "$CMDLINE" --stub "$STUB" ${SPLASH:+--splash "$SPLASH"} \
 	${KEYDIR:+--secureboot-private-key "$KEYDIR/db.key" --secureboot-certificate "$KEYDIR/db.crt"} --output "$W/superwrt.efi" >/dev/null
 # BOOTX64.EFI: GRUB chainloads the UKI with no options (firmware that passes its own), no menu; reboots if it fails (no prompt)
-printf '%s\n' 'set gfxmode=1920x1080' 'terminal_output gfxterm' 'chainloader $prefix/superwrt.efi' 'boot' 'reboot' > "$W/grub.cfg"
+printf '%s\n' 'set gfxmode=1920x1080,1280x720' 'terminal_output gfxterm' 'chainloader $prefix/superwrt.efi' 'boot' 'reboot' > "$W/grub.cfg"
 grub-mkimage -O x86_64-efi -d "$GRUB_DIR" -p /EFI/BOOT -c "$W/grub.cfg" -o "$W/BOOTX64.EFI" part_gpt fat chain reboot \
 	efi_gop gfxterm terminal
 [[ -z $KEYDIR ]] || sbsign --key "$KEYDIR/db.key" --cert "$KEYDIR/db.crt" --output "$W/BOOTX64.EFI" "$W/BOOTX64.EFI" >/dev/null 2>&1
