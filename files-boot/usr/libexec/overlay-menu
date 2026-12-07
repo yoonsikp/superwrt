@@ -1,7 +1,7 @@
 #!/bin/sh
 # overlay-menu (README "RAM layout"): shows the boot disk and its p2, the pin, the fresh-install
 # mark, the build and the ZFS pools (the partitions on a page of their own); asks for a pool,
-# then shows its builds (pool_page: use it, carry, destroy, promote, join; overlay-pool.sh),
+# then shows its builds from zdb (pool_page: use it, carry, destroy, promote, join; overlay-pool.sh),
 # prints its GUID when used. The list goes to stderr, the answer is read from stdin (the console).
 # From preinit: OVERLAY_EXPECT (what it would do: "a" prints auto) and OVERLAY_NEW (fresh install:
 # "n" prints new, for a new pool on that partition)
@@ -19,39 +19,48 @@ op_lock || exit 1
 confirm() { printf '%s Type yes: ' "$1" >&2; read -r c && [ "$c" = yes ]; }
 
 # pool_page GUID: the chosen pool's builds and what can be done with them; 0: use it, 1: back.
-# Opened read-only; read-write only for a change, confirmed first
+# Viewing reads the pool with zdb (userspace, nothing imported); a change, confirmed first, imports
+# it read-write (temporary name) for that change only
 pool_page() {
-	local g=$1 p d i c o name this=build-$b
+	local g=$1 c d i o name builds this=build-$b
 	name=$(echo "$pools" | awk -v g="$g" '$2 == g { print $1; exit }')
-	p=$(op_import "$g" ro) || { echo "can't open pool $g" >&2; return 1; }
-	rw() { p=$(op_reopen "$g" "$p" rw) && "$@"; p=$(op_reopen "$g" "$p" ro); }   # rw CMD ARGS: with the pool rw
+	rw() { local f=$1 p r; shift; p=$(op_import "$g" rw) || return 1; "$f" "$p" "$@"; r=$?; op_close "$p"; return $r; }
+	has() { echo "$builds" | awk -v b="$1" '$2 == b { f = 1 } END { exit !f }'; }   # has BUILD
 	while :; do
-		# the pool as the list named it (from the labels, not the temporary op- name), on the
-		# partitions its labels are on now (a join adds one)
+		# "createtxg build carried-from" oldest first: build-<hex> datasets, and the @carry-<build>
+		# snapshots op_carry left (on the source; on the carried build itself once promoted)
+		o=; for d in $(op_devs "$g" 2>/dev/null); do o="$o -p /dev/$d"; done
+		builds=$(zdb -e $o -d "$g" 2>/dev/null | awk '
+			$1 == "Dataset" { n = $2; sub(/^[^\/]*/, "", n); t = $0; sub(/.*cr_txg /, "", t); t += 0 }
+			$1 == "Dataset" && n ~ /^\/overlay\/build-[0-9a-f]+$/ { sub(/^\/overlay\//, "", n); txg[n] = t }
+			$1 == "Dataset" && n ~ /^\/overlay\/build-[0-9a-f]+@carry-build-[0-9a-f]+$/ {
+				split(n, a, "@"); f = a[1]; sub(/^\/overlay\//, "", f); sub(/^carry-/, "", a[2]); from[a[2]] = f }
+			END { for (x in txg) print txg[x], x, (x in from && from[x] != x) ? from[x] : "-" }' | sort -n)
+		# the pool as the list named it, on the partitions its labels are on now (a join adds one)
 		echo >&2; echo "Pool $name ($g) on $(op_devs "$g" 2>/dev/null | tr '\n' ' ')" >&2
-		op_resilver "$p" | sed 's/^/   resilvering: /' >&2
-		echo "   $(op_free "$p" | awk '{ printf "%.0f MiB", $1 / 1048576 }') free, builds:" >&2
-		set -- $(op_builds "$p"); i=0
+		echo "   builds:" >&2
+		set -- $(echo "$builds" | awk '{ print $2 }'); i=0
 		for d in "$@"; do
-			i=$((i + 1)); d=${d##*/}; o=$(op_is_clone "$p" "$d") && { o=${o##*/}; o="   (carried from ${o%%@*})"; }
+			i=$((i + 1)); o=$(echo "$builds" | awk -v b="$d" '$2 == b && $3 != "-" { print "   (carried from " $3 ")" }')
 			printf '  %d. %s%s%s\n' $i "$d" "$([ "$d" = "$this" ] && echo '   <- this build')" "$o" >&2
 		done
 		[ $# -gt 0 ] || echo "  (no builds)" >&2
-		{ [ -z "$b" ] || op_has_build "$p" "$this"; } && echo "  u. Use this pool" >&2
-		[ -n "$b" ] && [ $# -gt 0 ] && ! op_has_build "$p" "$this" && echo "  c. Carry ${d##*/} to $this..." >&2
+		{ [ -z "$b" ] || has "$this"; } && echo "  u. Use this pool" >&2
+		[ -n "$b" ] && [ $# -gt 0 ] && ! has "$this" && echo "  c. Carry $d to $this..." >&2
 		[ $# -gt 0 ] && echo "  dN. Destroy build N...   pN. Promote build N" >&2
 		[ -n "$p2" ] && op_blank "$p2" && echo "  j. Join: mirror onto $p2..." >&2
 		printf 'Choice [b: back]: ' >&2; read -r c || return 1
 		case $c in
-		b) op_close "$p"; return 1 ;;
-		u) { [ -z "$b" ] || op_has_build "$p" "$this"; } && { op_close "$p"; return 0; } ;;
-		c) [ $# -gt 0 ] && ! op_has_build "$p" "$this" && op_warn_carry "${d##*/}" "$this" &&
-			confirm "Carry ${d##*/} to $this?" && rw op_carry "$p" "${d##*/}" "$this" ;;
+		b) return 1 ;;
+		u) { [ -z "$b" ] || has "$this"; } && return 0 ;;
+		c) [ $# -gt 0 ] && ! has "$this" && op_warn_carry "$d" "$this" &&
+			confirm "Carry $d to $this?" && rw op_carry "$d" "$this" ;;
 		d[0-9]*|p[0-9]*) i=${c#?}; case $i in ''|*[!0-9]*) continue ;; esac
 			[ "$i" -ge 1 ] && [ "$i" -le $# ] || continue
-			eval "d=\"\${$i}\""; d=${d##*/}
-			case $c in d*) confirm "Destroy $d?" && rw op_destroy "$p" "$d" ;; p*) rw op_promote "$p" "$d" ;; esac ;;
-		j) [ -n "$p2" ] && op_blank "$p2" && confirm "Mirror pool $name ($g) onto $p2 (erases $p2)?" && rw op_join "$p" "$p2" ;;
+			eval "d=\"\${$i}\""
+			case $c in d*) confirm "Destroy $d?" && rw op_destroy "$d" ;; p*) rw op_promote "$d" ;; esac ;;
+		j) [ -n "$p2" ] && op_blank "$p2" && confirm "Mirror pool $name ($g) onto $p2 (erases $p2)?" &&
+			rw op_join "$p2" && echo "Joined: the copy (resilver) runs once the pool is in use (u)" >&2 ;;
 		esac
 	done
 }
