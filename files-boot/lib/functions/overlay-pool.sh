@@ -60,11 +60,13 @@ op_reopen() { op_close "$2" && op_import "$1" "$3"; }
 # op_free POOL: bytes free for the overlay
 op_free() { zfs get -Hp -o value available "$1/overlay"; }
 
-# op_resilver POOL: how far a resilver (after op_join) has got, e.g. "1.2G resilvered, 37.50% done,
-# 00:02:13 to go"; nothing when none runs. It only moves while the pool is imported read-write
+# op_resilver POOL: how far a resilver (after op_join) has got, e.g. "380 MiB resilvered, 37% done";
+# nothing when none runs. From zpool status's JSON (scan_stats; as zpool prints it: issued out of
+# to_examine less skipped). It only moves while the pool is imported read-write
 op_resilver() {
-	zpool status "$1" 2>/dev/null | awk '/resilver in progress/ { r = 1; next }
-		r && /done/ { sub(/^[ \t]+/, ""); gsub(/[^A-Za-z0-9.,:% -]/, ""); print; exit }'
+	zpool status -jp --json-int "$1" 2>/dev/null | jq -r '.pools[].scan_stats // empty
+		| select(.function == "RESILVER" and .state == "SCANNING")
+		| "\(.processed / 1048576 | floor) MiB resilvered, \(.issued * 100 / ([.to_examine - .skipped, 1] | max) | floor)% done"'
 }
 
 # op_blank DEV: DEV holds no ZFS label (it may be joined)
