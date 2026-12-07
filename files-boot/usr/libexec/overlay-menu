@@ -5,7 +5,7 @@
 # The kernel lists the partitions; blkid says what the disks claim (type, partition GUID, label);
 # for ZFS, zdb -l reads all 4 label copies and the newest valid one is used (pool name, pool GUID,
 # member GUID). ZFS names are shown only in the pool list, each with its newest dataset (zdb -e -d,
-# userspace, read-only). Disks can claim anything: only [A-Za-z0-9._-] (and / between dataset names) is
+# userspace, read-only). Disks can claim anything: only [A-Za-z0-9._:-] (and / between dataset names) is
 # shown, and duplicates are flagged
 PIN=/sys/firmware/efi/efivars/OverlayPool-b5c36acc-928a-42b5-9ba5-77e325cdceeb   # the pinned pool's GUID
 LOADER=/sys/firmware/efi/efivars/LoaderDevicePartUUID-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
@@ -15,14 +15,14 @@ while :; do
 	# info: one line per partition: dev type partuuid label poolname poolguid memberguid ("-": none)
 	parts=; for p in /sys/class/block/*/partition; do [ -e "$p" ] && { p=${p%/partition}; parts="$parts ${p##*/}"; }; done
 	info=$(blkid -c /dev/null -o export 2>/dev/null | awk -F= -v parts="$parts" '
-		function c(x) { gsub(/[^A-Za-z0-9._-]/, "", x); x = substr(x, 1, 40); return x == "" ? "-" : x }
+		function c(x) { gsub(/[^A-Za-z0-9._:-]/, "", x); x = substr(x, 1, 40); return x == "" ? "-" : x }
 		$1 == "DEVNAME" { d = $2; sub("^/dev/", "", d) }
 		{ v[d, $1] = $2 }
 		END { n = split(parts, p, " "); for (i = 1; i <= n; i++) { d = p[i]
 			print d, c(v[d, "TYPE"]), tolower(c(v[d, "PARTUUID"])), c(v[d, "LABEL"]) } }' | while read -r d t u l; do
 		# the newest of the label copies with a good checksum
 		z=$(zdb -l "/dev/$d" 2>&1 | awk '
-			function c(x) { gsub(/[^A-Za-z0-9._-]/, "", x); x = substr(x, 1, 40); return x == "" ? "-" : x }
+			function c(x) { gsub(/[^A-Za-z0-9._:-]/, "", x); x = substr(x, 1, 40); return x == "" ? "-" : x }
 			/^LABEL [0-9]/ { i++; bad[i] = /Bad label cksum/ }
 			/^    name: / { name[i] = $2 } /^    txg: / { txg[i] = $2 } /^    pool_guid: / { pg[i] = $2 } /^    guid: / { g[i] = $2 }
 			END { for (j = 1; j <= i; j++) if (!bad[j] && (b == "" || txg[j] + 0 > txg[b] + 0)) b = j
@@ -65,7 +65,7 @@ while :; do
 		set -f; o=; for d in $devs; do o="$o -p /dev/$d"; done; set +f
 		zdb -e $o -d "$g" 2>/dev/null | awk '
 			function c(x,  p, n, i, r) { n = split(x, p, "/")   # each part of the name, joined by /
-				for (i = 1; i <= n; i++) { gsub(/[^A-Za-z0-9._-]/, "", p[i]); r = r (i > 1 ? "/" : "") p[i] }
+				for (i = 1; i <= n; i++) { gsub(/[^A-Za-z0-9._:-]/, "", p[i]); r = r (i > 1 ? "/" : "") p[i] }
 				return substr(r, 1, 60) }
 			$1 == "Dataset" && $2 ~ /\// && $2 !~ /[@$%]/ { n++; t = $0; sub(/.*cr_txg /, "", t); t += 0
 				if (t >= best) { best = t; name = $2 } }
