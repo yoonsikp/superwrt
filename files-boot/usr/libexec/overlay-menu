@@ -54,7 +54,7 @@ while :; do
 	pools=$(echo "$info" | awk '$6 != "-" { name[$6] = $5; dev[$6] = dev[$6] " " $1; n[$7]++; pg[$7] = $6 }
 		END { for (m in n) if (n[m] > 1) dup[pg[m]] = 1
 			for (g in name) print name[g], g, (g in dup) ? 1 : 0, dev[g] }' | sort)
-	echo "Select Data Partition:" >&2
+	echo >&2; echo "Select Data Partition:" >&2
 	set --
 	while read -r name g dup devs; do
 		[ -n "$g" ] || continue
