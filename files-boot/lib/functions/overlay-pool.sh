@@ -60,8 +60,15 @@ op_create() {
 		-O compression=lz4 -O atime=off -O canmount=off openwrt-overlay "$(op_link "$1")" >&2 && echo openwrt-overlay
 }
 
+# op_dir: /tmp/overlay-pool, made by root for root only (nothing in it can be planted); fails otherwise
+op_dir() {
+	mkdir -m 700 /tmp/overlay-pool 2>/dev/null
+	[ -n "$(ls -ldn /tmp/overlay-pool | awk '$1 == "drwx------" && $3 == 0')" ] ||
+		{ echo "overlay-pool: /tmp/overlay-pool isn't root's own directory" >&2; return 1; }
+}
+
 # op_lock: one user of this library at a time (the menu, or by hand): fails if another holds it
-op_lock() { exec 9>/tmp/overlay-pool.lock && flock -n 9 || { echo "overlay-pool: in use (/tmp/overlay-pool.lock)" >&2; return 1; }; }
+op_lock() { op_dir && { exec 9<>/tmp/overlay-pool/lock && flock -n 9 || { echo "overlay-pool: in use (/tmp/overlay-pool/lock)" >&2; return 1; }; }; }
 
 # op_import GUID ro|rw [keep]: imports that pool from its own partitions only (their by-partuuid
 # links), not mounted (-N), no cachefile; never with a member collision (op_devs). Under a temporary

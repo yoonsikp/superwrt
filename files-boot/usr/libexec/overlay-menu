@@ -25,10 +25,12 @@ import fcntl
 import glob
 import os
 import re
+import stat
 import subprocess
 import sys
 
 LIB = "/lib/functions/overlay-pool.sh"
+DIR = "/tmp/overlay-pool"   # the lock and the ESP's mount point (own_dir)
 PIN = "/sys/firmware/efi/efivars/OverlayPool-b5c36acc-928a-42b5-9ba5-77e325cdceeb"   # the pinned pool's GUID
 LOADER = "/sys/firmware/efi/efivars/LoaderDevicePartUUID-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
 EXPECT = os.environ.get("OVERLAY_EXPECT", "")
@@ -81,9 +83,24 @@ def run(*cmd):
 
 
 def op(fn, *args):
-    """An overlay-pool.sh function: (exit status, output). Its messages go to the console."""
-    r = subprocess.run(["sh", "-c", '. "$0"; "$@"', LIB, fn, *args], stdout=subprocess.PIPE, text=True)
+    """An overlay-pool.sh function: (exit status, output). Its messages go to the console, only
+    printable characters (they may quote what a disk says)."""
+    r = subprocess.run(["sh", "-c", '. "$0"; "$@"', LIB, fn, *args],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace")
+    sys.stderr.write(re.sub(r"[^\x20-\x7e\n]", "", r.stderr))
     return r.returncode, r.stdout.strip()
+
+
+def own_dir():
+    """DIR (as op_dir): made by root, for root only, so nothing in it can be planted."""
+    try:
+        os.mkdir(DIR, 0o700)
+    except FileExistsError:
+        pass
+    st = os.lstat(DIR)
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != 0 or stat.S_IMODE(st.st_mode) != 0o700:
+        say(f"overlay-pool: {DIR} isn't root's own directory")
+        sys.exit(1)
 
 
 def efivar(path):
@@ -217,14 +234,15 @@ def boot_disk(parts):
 
 def fresh_install(esp_dev):
     """The fresh-install mark on the booted ESP (mounted read-only for a moment)."""
-    os.makedirs("/tmp/menu-esp", exist_ok=True)
-    if subprocess.run(["mount", "-t", "vfat", "-o", "ro", "/dev/" + esp_dev, "/tmp/menu-esp"],
+    mnt = DIR + "/esp"
+    os.makedirs(mnt, exist_ok=True)
+    if subprocess.run(["mount", "-t", "vfat", "-o", "ro", "/dev/" + esp_dev, mnt],
                       stderr=subprocess.DEVNULL).returncode != 0:
         return False
     try:
-        return os.path.exists("/tmp/menu-esp/fresh-install")
+        return os.path.exists(mnt + "/fresh-install")
     finally:
-        subprocess.run(["umount", "/tmp/menu-esp"])
+        subprocess.run(["umount", mnt])
 
 
 def build():
@@ -354,7 +372,7 @@ def page_pool(pool, this, p2):
                 op("op_close", imported)
             return c == "u"
         if c == "c" and this and builds and not has_this:
-            subprocess.run(["sh", "-c", '. "$0"; op_warn_carry "$1" "$2"', LIB, builds[-1], this])
+            op("op_warn_carry", builds[-1], this)
             if confirm(f"Carry {builds[-1]} to {this}?"):
                 rw("op_carry", builds[-1], this)
         elif c == "i" and not imported and not bad:
@@ -373,11 +391,12 @@ def page_pool(pool, this, p2):
 
 
 def main():
-    lock = open("/tmp/overlay-pool.lock", "w")   # one user of overlay-pool.sh at a time (as op_lock)
+    own_dir()
+    lock = os.open(DIR + "/lock", os.O_RDWR | os.O_CREAT, 0o600)   # one user of overlay-pool.sh at a time (as op_lock)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
-        say("overlay-pool: in use (/tmp/overlay-pool.lock)")
+        say(f"overlay-pool: in use ({DIR}/lock)")
         sys.exit(1)
     version, this = build()
     pin = efivar(PIN)
