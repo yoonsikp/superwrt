@@ -99,34 +99,52 @@ while :; do
 		END { for (m in n) if (n[m] > 1) dup[pg[m]] = 1
 			for (g in name) print name[g], g, (g in dup) ? 1 : 0, dev[g] }' | sort)
 	echo >&2; echo "Select Data Partition:" >&2
+	rm -f /tmp/menu-ds.*
 	set --
 	while read -r name g dup devs; do
 		[ -n "$g" ] || continue
+		# its datasets, newest first (cr_txg), without the pool's name: read by zdb in userspace from
+		# this pool's partitions only (opened by GUID, zdb names the pool by that); none on a collision
+		: > "/tmp/menu-ds.$g"
+		if [ "$dup" != 1 ]; then
+			set -f; o=; for d in $devs; do o="$o -p /dev/$d"; done; set +f
+			zdb -e $o -d "$g" 2>/dev/null | awk '
+				function c(x,  p, n, i, r) { n = split(x, p, "/")   # each part of the name, joined by /
+					for (i = 1; i <= n; i++) { gsub(/[^A-Za-z0-9._:-]/, "", p[i]); r = r (i > 1 ? "/" : "") p[i] }
+					return substr(r, 1, 60) }
+				$1 == "Dataset" && $2 ~ /\// && $2 !~ /[@$%]/ { t = $0; sub(/.*cr_txg /, "", t); n = $2
+					sub(/^[^\/]*/, "", n); print t + 0, c(n) }' | sort -rn | cut -d' ' -f2- > "/tmp/menu-ds.$g"
+		fi
+		# here only overlay pools (named openwrt-overlay, or with an /overlay dataset); all: v
+		[ "$name" = openwrt-overlay ] || grep -q '^/overlay\(/\|$\)' "/tmp/menu-ds.$g" || continue
 		mark=" "; [ "$g" = "$pin" ] && mark="*"   # the pinned pool
 		set -- "$@" "$g:$dup"; printf '%s%2d. %-20s %-20s %s\n' "$mark" $# "$name" "$g" "$devs" >&2
 		if [ "$dup" = 1 ]; then echo "       ZFS member collision: unplug one" >&2; continue; fi
-		# its newest dataset (cr_txg), read by zdb in userspace from this pool's partitions only
-		set -f; o=; for d in $devs; do o="$o -p /dev/$d"; done; set +f
-		zdb -e $o -d "$g" 2>/dev/null | awk '
-			function c(x,  p, n, i, r) { n = split(x, p, "/")   # each part of the name, joined by /
-				for (i = 1; i <= n; i++) { gsub(/[^A-Za-z0-9._:-]/, "", p[i]); r = r (i > 1 ? "/" : "") p[i] }
-				return substr(r, 1, 60) }
-			$1 == "Dataset" && $2 ~ /\// && $2 !~ /[@$%]/ { n++; t = $0; sub(/.*cr_txg /, "", t); t += 0
-				if (t >= best) { best = t; name = $2 } }
-			END { if (!n) exit; sub(/^[^\/]*/, "", name)   # without the pool (opened by GUID: zdb names it by that)
-				printf "       %s\n%s", c(name), (n > 1 ? "       ...\n" : "") }' >&2
+		head -n1 "/tmp/menu-ds.$g" | sed 's/^/       /' >&2
+		[ "$(wc -l < "/tmp/menu-ds.$g")" -le 1 ] || echo "       ..." >&2
 	done <<EOP
 $pools
 EOP
-	[ -n "$pools" ] || echo "  (none yet)" >&2
+	[ $# -gt 0 ] || echo "  (none yet)" >&2
+	echo "  v. View all datasets..." >&2
 	echo "  p. View partitions..." >&2
 	[ -n "$OVERLAY_NEW" ] && echo "  n. New pool on $OVERLAY_NEW (erases it)..." >&2
 	[ -n "$OVERLAY_EXPECT" ] && echo "  a. Expected course of action" >&2
 	[ -n "$OVERLAY_EXPECT" ] && { echo >&2; echo "Expected course of action: $OVERLAY_EXPECT" >&2; }
-	printf 'Pool [%sp%s%s, Enter: list again]: ' "$([ $# -gt 0 ] && echo "1-$#, ")" "${OVERLAY_NEW:+, n}" "${OVERLAY_EXPECT:+, a}" >&2
+	printf 'Pool [%sv, p%s%s, Enter: list again]: ' "$([ $# -gt 0 ] && echo "1-$#, ")" "${OVERLAY_NEW:+, n}" "${OVERLAY_EXPECT:+, a}" >&2
 	read -r c || exit 1
 	[ "$c" = a ] && [ -n "$OVERLAY_EXPECT" ] && { echo auto; exit 0; }
 	[ "$c" = n ] && [ -n "$OVERLAY_NEW" ] && confirm "New pool on $OVERLAY_NEW?" && { echo new; exit 0; }
+	if [ "$c" = v ]; then   # every pool and all its datasets, on their own page
+		echo "All datasets:" >&2
+		echo "$pools" | while read -r name g dup devs; do
+			[ -n "$g" ] || continue
+			printf '  %-20s %-20s %s\n' "$name" "$g" "$devs" >&2
+			[ "$dup" = 1 ] && echo "       ZFS member collision: unplug one" >&2
+			sed 's/^/       /' "/tmp/menu-ds.$g" >&2
+		done
+		printf 'Back [Enter]: ' >&2; read -r c || exit 1; continue
+	fi
 	if [ "$c" = p ]; then   # the partitions, on their own page
 		echo "Partitions:" >&2
 		for d in $parts; do
