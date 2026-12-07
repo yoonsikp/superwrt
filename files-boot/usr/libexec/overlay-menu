@@ -7,11 +7,12 @@ prompts go to stderr, answers are read from stdin (the console).
 
 Where the information comes from:
 - the kernel lists the partitions (/sys/class/block/*/partition);
-- blkid says what each one claims to be (type, partition GUID, label);
-- for ZFS, op_label (overlay-pool.sh: zdb -l, all 4 label copies, the newest good one) gives the
-  pool's name and GUID, the member's GUID, its top-level vdev's members, the number of top-level
-  vdevs and the label's txg; between a pool's members, the highest txg wins, as in ZFS;
-- each pool's datasets come from zdb -e -d (userspace, read-only, from its own partitions only).
+- blkid says what each one claims to be (type, partition GUID, label; for ZFS: the pool's name and
+  GUID and the member's GUID). The main list is made from that alone (quick);
+- a pool's page and the v page read more (slow): op_label (overlay-pool.sh: zdb -l, all 4 label
+  copies, the newest good one) gives each member's top-level vdev's members, the number of
+  top-level vdevs and the label's txg (between a pool's members, the highest txg wins, as in ZFS),
+  and each pool's datasets come from zdb -e -d (userspace, read-only, from its own partitions only).
 Nothing is imported to show this, except p2's pool: a read-only test import (temporary name).
 Changes to a pool (carry, destroy, promote, join) are done by overlay-pool.sh's op_ functions.
 
@@ -130,12 +131,17 @@ def size(dev):
 
 class Part:
     """A partition: what blkid and its ZFS label say."""
-    def __init__(self, dev, blk):
+    def __init__(self, dev, blk, full):
         self.dev = dev
         self.type = clean(blk.get("TYPE"))
         self.partuuid = clean(blk.get("PARTUUID"), "A-Za-z0-9-").lower()
         self.label = clean(blk.get("LABEL"))
-        f = op("op_label", dev)[1].split()
+        if full:
+            f = op("op_label", dev)[1].split()
+        elif self.type == "zfs_member":   # blkid: LABEL the pool's name, UUID its GUID, UUID_SUB the member's
+            f = [self.label or "-", clean(blk.get("UUID"), "0-9") or "-", clean(blk.get("UUID_SUB"), "0-9") or "-"]
+        else:
+            f = []
         f += ["-"] * (7 - len(f))
         self.pool_name, self.pool, self.member, leaves, self.top, nch, txg = f[:7]
         self.leaves = [x for x in leaves.split(",") if x != "-"]
@@ -145,14 +151,17 @@ class Part:
 
 class Pool:
     """A pool, from its members' labels: name, partitions, copies, missing and stale members."""
-    def __init__(self, guid):
-        self.guid, self.name, self.parts = guid, "", []
+    def __init__(self, guid, full):
+        self.guid, self.name, self.parts, self.full = guid, "", [], full
         self.collision, self.missing, self.total, self.stale = False, 0, 0, set()
         self.datasets, self.readable = [], True
 
     def finish(self):
         members = [p.member for p in self.parts]
         self.collision = len(members) != len(set(members))
+        if not self.full:   # blkid only: the name; no member lists to compare
+            self.name = self.parts[0].pool_name
+            return
         # the pool's latest config, as ZFS: per top-level vdev, its members from the newest label;
         # the number of top-level vdevs from the newest label of all
         newest = {}
@@ -194,14 +203,17 @@ class Pool:
         """What's said under the pool: a collision, missing members, its datasets."""
         if self.collision:
             return ["ZFS member collision: unplug one"], []
+        if not self.full:
+            return [], []
         head = [f"missing: {self.missing} of {self.total} members"] if self.missing else []
         if not self.readable:
             return head + ["(?corrupt)"], []
         return head, self.datasets or ["(empty)"]
 
 
-def scan():
-    """Every partition (kernel), what it claims (blkid, op_label), and the pools they make up."""
+def scan(full=False):
+    """Every partition (kernel), what it claims (blkid), and the pools they make up. full: also each
+    member's label (op_label) and each pool's datasets (zdb): missing and stale members, (?corrupt)."""
     blk, cur = {}, None
     for line in run("blkid", "-c", "/dev/null", "-o", "export").splitlines():
         k, _, v = line.partition("=")
@@ -210,14 +222,15 @@ def scan():
         elif cur is not None:
             cur[k] = v
     devs = [p.split("/")[-2] for p in sorted(glob.glob("/sys/class/block/*/partition"))]
-    parts = [Part(d, blk.get(d, {})) for d in devs]
+    parts = [Part(d, blk.get(d, {}), full) for d in devs]
     pools = {}
     for p in parts:
         if p.pool != "-":
-            pools.setdefault(p.pool, Pool(p.pool)).parts.append(p)
+            pools.setdefault(p.pool, Pool(p.pool, full)).parts.append(p)
     for pool in pools.values():
         pool.finish()
-        pool.read_datasets()
+        if full:
+            pool.read_datasets()
     return parts, sorted(pools.values(), key=lambda x: (x.name, x.guid))
 
 
@@ -348,6 +361,10 @@ def page_pool(pool, this, p2):
 
         say(f"Pool {pool.name} ({pool.guid}) on {' '.join(op('op_devs', pool.guid)[1].split())}" +
             (" (imported)" if imported else ""))
+        if pool.missing:
+            say(f"   missing: {pool.missing} of {pool.total} members")
+        if pool.stale:
+            say("   stale: " + " ".join(sorted(pool.stale)))
         if imported:
             resilver, free = op("op_resilver", imported)[1], op("op_free", imported)[1]
             if resilver:
@@ -465,11 +482,14 @@ def main():
             done("new")
             return
         if c == "v":
-            page_datasets(pools)
+            page_datasets(scan(True)[1])
         elif c == "p":
             page_partitions(parts)
         elif c.isdigit() and 1 <= int(c) <= len(shown):
-            pool = shown[int(c) - 1]
+            # read in full now: its members' labels and its datasets
+            pool = next((x for x in scan(True)[1] if x.guid == shown[int(c) - 1].guid), None)
+            if pool is None:
+                continue
             if pool.collision:
                 ask("ZFS member collision: unplug one. [Enter]: ")
             elif page_pool(pool, this, p2):
