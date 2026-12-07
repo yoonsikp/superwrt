@@ -119,14 +119,18 @@ while :; do
 	# missing: the members the pool's latest config lists that no partition holds. As ZFS, from the
 	# label with the highest txg: per top-level vdev its members, and the count of top-level vdevs
 	# (one none of the partitions belongs to counts as one)
-	pools=$(echo "$info" | awk '$6 != "-" { name[$6] = $5; dev[$6] = dev[$6] " " $1; n[$7]++; pg[$7] = $6; have[$6, $7] = 1
+	# A partition whose member that config doesn't list any more is shown (stale)
+	pools=$(echo "$info" | awk '$6 != "-" { name[$6] = $5; rec[$6] = rec[$6] " " $1 SUBSEP $7 SUBSEP $9; n[$7]++; pg[$7] = $6; have[$6, $7] = 1
 			t = $11 + 0; if (!(($6, $9) in bt) || t > bt[$6, $9]) { bt[$6, $9] = t; lv[$6, $9] = $8 }
 			if (!($6 in nt) || t > nt[$6]) { nt[$6] = t; nch[$6] = $10 } }
 		END { for (m in n) if (n[m] > 1) dup[pg[m]] = 1
 			for (k in lv) { split(k, p, SUBSEP); ntop[p[1]]++; c = split(lv[k], l, ",")
 				for (x = 1; x <= c; x++) if (l[x] != "-") { tot[p[1]]++; if (!((p[1], l[x]) in have)) miss[p[1]]++ } }
 			for (g in name) { x = nch[g] - ntop[g]; if (x > 0) { miss[g] += x; tot[g] += x }
-				print name[g], g, (g in dup) ? 1 : 0, miss[g] + 0, tot[g] + 0, dev[g] } }' | sort)
+				d = ""; c = split(rec[g], r, " ")
+				for (x = 1; x <= c; x++) { split(r[x], f, SUBSEP)
+					d = d " " f[1] ((("," lv[g, f[3]] ",") ~ ("," f[2] ",")) ? "" : "(stale)") }
+				print name[g], g, (g in dup) ? 1 : 0, miss[g] + 0, tot[g] + 0, d } }' | sort)
 	echo >&2; echo "Select Data Partition:" >&2
 	rm -f /tmp/menu-ds.*
 	set --
