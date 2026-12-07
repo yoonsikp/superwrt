@@ -1,0 +1,26 @@
+#!/bin/sh
+# overlay-menu (README "RAM layout"): lists the partitions, asks for one, prints its name (e.g. sdb2).
+# The list goes to stderr, the answer is read from stdin (the console). Types and labels come
+# from the disks: only [A-Za-z0-9._-] of them is shown
+clean() { tr -cd 'A-Za-z0-9._-' | cut -c1-32; }
+while :; do
+	set --
+	for p in /sys/class/block/*/partition; do
+		[ -e "$p" ] || continue; p=${p%/partition}; set -- "$@" "${p##*/}"
+	done
+	echo "Partitions:" >&2
+	i=0
+	for d in "$@"; do
+		i=$((i + 1))
+		size=$(awk '{ s = $1 * 512; split("B K M G T", u); for (n = 1; s >= 1024 && n < 5; n++) s /= 1024
+			printf "%.0f%s", s, u[n] }' "/sys/class/block/$d/size")
+		type=$(blkid -s TYPE -o value "/dev/$d" | clean)
+		label=$(blkid -s LABEL -o value "/dev/$d" | clean)
+		printf ' %2d. %-10s %6s  %-10s %s\n' $i "$d" "$size" "$type" "$label" >&2
+	done
+	[ $# -gt 0 ] || echo "  (none yet)" >&2
+	printf 'Choice [1-%d, Enter: list again]: ' $# >&2
+	read -r c || exit 1
+	case $c in ''|*[!0-9]*) continue ;; esac
+	[ "$c" -ge 1 ] && [ "$c" -le $# ] && { eval "echo \"\${$c}\""; exit 0; }
+done
