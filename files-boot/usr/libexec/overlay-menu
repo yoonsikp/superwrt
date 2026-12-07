@@ -46,7 +46,7 @@ pool_page() {
 		set -- $(echo "$builds" | awk '{ print $2 }'); i=0
 		for d in "$@"; do
 			i=$((i + 1)); o=$(echo "$builds" | awk -v b="$d" '$2 == b && $3 != "-" { print "   (carried from " $3 ")" }')
-			printf '  %d. %s%s%s\n' $i "$d" "$([ "$d" = "$this" ] && echo '   <- this build')" "$o" >&2
+			printf '  %d. %s%s%s\n' $i "$d" "$([ "$d" = "$this" ] && echo '   <- matching build')" "$o" >&2
 		done
 		[ $# -gt 0 ] || echo "  (no builds)" >&2
 		{ [ -z "$b" ] || has "$this"; } && echo "  u. Boot from this pool" >&2
