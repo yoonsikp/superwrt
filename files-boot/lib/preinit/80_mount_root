@@ -125,10 +125,19 @@ ask_key() {
 	kill $k 2>/dev/null
 }
 
-# screen_up: desktop0 on the screen, for preinit's prompts (screen_on: open at start, SHOW_SYSTEM);
-# screen_down stops it
+# screen_up: desktop0 on the screen, for preinit's prompts: its terminal (open at start, SHOW_SYSTEM;
+# Ctrl+Alt+0 if closed) runs one after the other, as screen_on names them. screen_down stops it
 screen_up() {
 	local d n
+	op_dir || return 1
+	: > /tmp/overlay-pool/screen
+	# the terminal (and each reopened one) runs the current prompt, then waits for the next
+	cat > /tmp/overlay-pool/screen.sh <<-'EOF'
+		while sleep 1; do
+			read -r c < /tmp/overlay-pool/screen
+			[ "$c" = "$l" ] || { l=$c; $c; }
+		done
+	EOF
 	kmodloader   # then up to 10 s for a keyboard (desktop0 has no input hotplug)
 	for d in 1 2 3 4 5 6 7 8 9 10; do grep -qsx 120013 /sys/class/input/input*/capabilities/ev && break; sleep 1; done
 	for d in /sys/class/drm/card* /sys/class/drm/renderD* /sys/class/input/event*; do
@@ -149,17 +158,15 @@ screen_up() {
 	mount --bind / /rom
 	. /lib/functions/desktop0.sh
 	desktop0_up
+	# desktop0's login socket (as /etc/init.d/login_sock)
+	socat "UNIX-LISTEN:/run/desktop/login/login.sock,fork,max-children=1,unlink-early,mode=0600,user=65000" \
+		"EXEC:sh /tmp/overlay-pool/screen.sh,pty,setsid,ctty,stderr,sane,ixon=0" & sock=$!
 	lxc-start -P $SYSPATH -n desktop0 -s lxc.environment=UDEV_SEAT_ALL=1 -s lxc.environment=SHOW_SYSTEM=1
 	screen=1
 }
 
-# screen_on CMD...: Ctrl+Alt+0 on the screen runs CMD in a terminal (desktop0's login socket, as
-# /etc/init.d/login_sock), instead of what it ran before
-screen_on() {
-	[ -z "$sock" ] || kill $sock 2>/dev/null
-	socat "UNIX-LISTEN:/run/desktop/login/login.sock,fork,max-children=1,unlink-early,mode=0600,user=65000" \
-		"EXEC:$*,pty,setsid,ctty,stderr,sane,ixon=0" & sock=$!
-}
+# screen_on CMD...: the prompt for the screen's terminal (screen_up)
+screen_on() { echo "$*" > /tmp/overlay-pool/screen; }
 
 screen_down() {
 	[ -n "$screen" ] || return 0
