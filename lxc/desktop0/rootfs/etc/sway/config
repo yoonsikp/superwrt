@@ -77,6 +77,8 @@ client.unfocused #0f0f0fd6 #0f0f0fd6 #ffffffff #0f0f0fd6 #0f0f0fd6
 # One tagged socket per slot: /run/display/N/wayland-0
 exec /usr/local/bin/slot-socket 1 2 3 4 5 6
 
+exec [ "$SHOW_SYSTEM" = 1 ] && /usr/local/bin/login-shell
+
 # All desktopN windows are tagged by <sandbox_engine> = "lxc.untrusted"
 # <sandbox_app_id> describes their assigned workspace, e.g. "desktop1"
 # <sandbox_instance_id> is a random UUID per socket (new each time slot-socket

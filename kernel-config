@@ -29,6 +29,14 @@
 CONFIG_SYSFB_SIMPLEFB=y
 CONFIG_DRM_SIMPLEDRM=y
 
+# No radeon (pre-GCN AMD GPUs; no superwrt image installs it). With radeon
+# enabled, amdgpu leaves SI and CIK GPUs (GCN 1.0 and 1.1, e.g. the
+# GX-424CC's Radeon R5E) to it by default (si_support, cik_support), so
+# nothing drives them: no render node, no acceleration. Off, amdgpu takes
+# them. Also deselected in diffconfig: with ALL_KMODS, kmod-drm-radeon's
+# KCONFIG would turn it on again after this file.
+# CONFIG_DRM_RADEON is not set
+
 # Kernel lockdown, confidentiality mode, from early boot: root (including
 # root in a privileged desktop container) can't change the running kernel:
 # no /dev/mem, /dev/kmem, /dev/port, iopl/ioperm, MSR writes, unsigned kexec,
@@ -95,10 +103,15 @@ CONFIG_MODULE_SIG_KEY_TYPE_RSA=y
 # CONFIG_PKCS7_TEST_KEY is not set
 # CONFIG_FIPS_SIGNATURE_SELFTEST is not set
 # dm-verity: the root hash is trusted because it is inside the signed UKI's
-# command line, so no separate root hash signature; no forward error
-# correction (FEC) data in the image.
+# command line, so no separate root hash signature.
 # CONFIG_DM_VERITY_VERIFY_ROOTHASH_SIG is not set
-# CONFIG_DM_VERITY_FEC is not set
+# Forward error correction: Reed-Solomon parity in p2 after the hash tree
+# (mkdisk.sh), so blocks of the rootfs that read back wrong are rebuilt
+# instead of failing. Corrected data still has to match its hash, so FEC
+# can't be used to change the rootfs. Selects REED_SOLOMON (and DEC8), built
+# in with dm-verity: kmod-reed-solomon is then empty. kmod-zram-ecc
+# (feed/kernel/zram-ecc) uses the same library.
+CONFIG_DM_VERITY_FEC=y
 # CONFIG_DM_DEBUG_BLOCK_MANAGER_LOCKING is not set
 # Intel SGX enclaves: not used
 # CONFIG_X86_SGX is not set

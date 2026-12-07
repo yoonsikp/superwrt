@@ -1,0 +1,5 @@
+# Drives with removable media (card readers, USB floppy and optical drives) are asked every 500 ms whether
+# their medium changed; fstools' 00-media-change, just before, sets 2 s. A card out for that long is seen as
+# gone, so its holder can stop using the disk before another card is in (feed/kernel/openzfs/SCENARIOS.md
+# "Card readers"). Other disks don't poll, whatever the value.
+[ "$ACTION" = add ] && [ "$DEVTYPE" = disk ] && { echo 500 > "/sys/block/$DEVNAME/events_poll_msecs"; } 2>/dev/null

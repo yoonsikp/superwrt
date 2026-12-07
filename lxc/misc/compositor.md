@@ -34,8 +34,8 @@ OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  /rom/usr/share/lx
 
    Alpine 3.23 (sway ≥ 1.11 is required for the tag rules), sway rebuilt
    from Alpine's source (same archive and checksum) with
-   `sway-sandboxed-placement.patch`, `sway-bind-passthrough.patch` and
-   `sway-title-overlay.patch`: a few minutes on x86_64, much longer
+   `sway-sandboxed-placement.patch`, `sway-bind-passthrough.patch`,
+   `sway-title-overlay.patch` and `sway-xdg-shell-v6.patch`: a few minutes on x86_64, much longer
    under qemu-user (e.g. on an aarch64 build host). Checked
    against the release checksum; ~294 MB, ~88 MB in the squashfs.
    `/etc/desktop0.packages` inside lists every package version.
@@ -78,12 +78,13 @@ does the reverse.
 | `lxc/patches/sway/sway-sandboxed-placement.patch` | sway 1.11: tagged clients can't move their windows (fullscreen on and off only where the window is: the output they name is ignored) or put popups outside their window |
 | `lxc/patches/sway/sway-bind-passthrough.patch` | sway 1.11: `bindsym --passthrough`: the binding runs and the key still goes to the focused window (for the label's Ctrl+Alt bindings) |
 | `lxc/patches/sway/sway-title-overlay.patch` | sway 1.11: `title_overlay <seconds>`: the window's title bar drawn over its top (fullscreen, or no title bar of its own), the window keeps its size; sway's own timer hides it. With `workspace` in the same command list, the switch and the label reach the screen in the same frame (the desktop label); the label takes no clicks, they go to the window under it. Also centres titles on the whole bar, not in what the marks leave |
+| `lxc/patches/sway/sway-xdg-shell-v6.patch` | sway 1.11: `xdg_wm_base` version 6 instead of 5 (wlroots 0.19 supports it); nested Hyprland (Aquamarine) binds version 6 unconditionally and aborts on 5 |
 | `lxc/desktop0/bugs.md` | display bugs found on i915 (broken frames with direct scan-out, refused frames with a hidden cursor): findings, causes, fixes |
 | `lxc/desktop0/rootfs/` | desktop0's own files (copied in by the build) |
 | `…/usr/local/sbin/display-init` | desktop0's PID 1 (under `tini`): `udev-seat.sh`, seatd (`SEATD_VTBOUND=0`), sway as `display`; restarts sway, each time after stopping the old session's processes (everything running as `display`), recreating its runtime folder, and restarting seatd if it died |
 | `…/etc/sway/config` | built-in sway config: keys, slot sockets, tag rules, the desktop label (title bars, `title_overlay` in the key bindings) |
 | `…/usr/local/bin/slot-socket` | one `secctx` per slot, restarted if it exits, stops with sway |
-| `…/usr/local/bin/login-shell` | Ctrl+Alt+0: switch to `SYSTEM`, focus the root shell there or start one (app id `system-login-shell`, assigned to `SYSTEM`); one start at a time (`flock`); foot with JetBrains Mono 11 (`monospace` for what it lacks), no middle-click paste; connects to the login 1 s after the window opens (sized by then, for `resize`) |
+| `…/usr/local/bin/login-shell` | Ctrl+Alt+0: switch to `SYSTEM`, focus the root shell there or start one (app id `system-login-shell`, assigned to `SYSTEM`); one start at a time (`flock`); foot with JetBrains Mono 11 (`monospace` for what it lacks), no middle-click paste |
 | `lxc/desktop0/secctx.c` | creates a tagged socket (see below) |
 | `lxc/desktop0/sec_pulse.c` | PulseAudio proxy per slot: playback yes, recording no ([audio.md](audio.md)) |
 | `lxc/desktop0/Makefile` | builds `secctx` and `sec_pulse` (inside the build) |

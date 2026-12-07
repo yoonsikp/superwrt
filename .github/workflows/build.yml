@@ -1,0 +1,170 @@
+# Manual build: OpenWrt (build.sh) + desktop0 rootfs + bootable image (image.sh),
+# uploaded as a workflow artifact and, optionally, published as a GitHub Release.
+# Run it from Actions -> "Build image" -> "Run workflow".
+#
+# Optional Secure Boot signing: add repository secrets SB_DB_KEY and SB_DB_CRT
+# (contents of db.key / db.crt); without them the UKI is unsigned.
+name: Build image
+
+on:
+  workflow_dispatch:
+    inputs:
+      openwrt_tag:
+        description: OpenWrt tag or branch (TAG for build.sh)
+        default: v25.12.6
+      firstboot:
+        description: First-boot script (empty for none)
+        default: firstboot/ec25.sh
+      name:
+        description: Variant name (image.sh -n)
+        default: default
+      mesa_llvm:
+        description: Keep Alpine's Mesa with LLVM in desktop0 (faster build, bigger)
+        type: boolean
+        default: true
+      release:
+        description: Publish a GitHub Release with the image
+        type: boolean
+        default: true
+      release_tag:
+        description: Release tag (empty = build-YYYYMMDD-<run number>)
+        default: ""
+      draft:
+        description: Create the release as a draft
+        type: boolean
+        default: false
+      runner:
+        description: Runner label (e.g. a larger or self-hosted runner)
+        default: ubuntu-24.04
+
+permissions:
+  contents: write   # create the release
+
+concurrency:
+  group: build-image
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 360
+    env:
+      TAG: ${{ inputs.openwrt_tag }}
+      TREE: ${{ github.workspace }}/openwrt
+    steps:
+      - name: Free disk space
+        if: startsWith(inputs.runner, 'ubuntu-')
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache \
+            /usr/local/share/boost /usr/share/swift /usr/local/.ghcup /usr/local/share/powershell \
+            /usr/local/lib/node_modules /opt/microsoft /opt/google /usr/lib/jvm || true
+          sudo docker image prune --all --force || true
+          sudo apt-get clean
+          df -h /
+
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential clang flex bison g++ gawk gcc-multilib g++-multilib gettext \
+            git libncurses-dev libssl-dev python3-setuptools rsync swig unzip zlib1g-dev file wget zstd \
+            gdisk dosfstools mtools f2fs-tools cryptsetup-bin systemd-ukify systemd-boot-efi uidmap \
+            grub-efi-amd64-bin curl
+
+      - name: Cache OpenWrt downloads
+        uses: actions/cache@v4
+        with:
+          path: openwrt/dl
+          key: openwrt-dl-${{ inputs.openwrt_tag }}-${{ hashFiles('diffconfig', 'feed/**') }}
+          restore-keys: |
+            openwrt-dl-${{ inputs.openwrt_tag }}-
+            openwrt-dl-
+
+      # ccache: OpenWrt's CONFIG_CCACHE, kept outside the tree. A new cache is saved after every
+      # run (even a failed or timed-out one, so the next run picks up where it stopped)
+      - name: Restore ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: ccache-${{ inputs.openwrt_tag }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-${{ inputs.openwrt_tag }}-
+            ccache-
+
+      - name: Build OpenWrt
+        timeout-minutes: 320   # under the job's 360, so the ccache still gets saved
+        env:
+          CCACHE_COMPILERCHECK: content   # the toolchain is rebuilt every run: compare compilers by content, not mtime
+          CCACHE_MAXSIZE: 4G
+        run: |
+          # the dl cache creates openwrt/ before the clone; build.sh needs a git tree there
+          if [ -d "$TREE" ] && [ ! -d "$TREE/.git" ]; then mv "$TREE/dl" "$RUNNER_TEMP/dl"; rm -rf "$TREE"; fi
+          git clone https://git.openwrt.org/openwrt/openwrt.git "$TREE"
+          [ ! -d "$RUNNER_TEMP/dl" ] || mv "$RUNNER_TEMP/dl" "$TREE/dl"
+          # this checkout only (not committed): build.sh copies diffconfig to .config
+          printf 'CONFIG_CCACHE=y\nCONFIG_CCACHE_DIR="%s"\n' "$GITHUB_WORKSPACE/.ccache" >> diffconfig
+          ./build.sh "$TREE"
+          df -h /
+
+      - name: ccache stats
+        if: always()
+        run: |
+          c=$(ls "$TREE"/staging_dir/host/bin/ccache 2>/dev/null) || exit 0
+          CCACHE_DIR=$GITHUB_WORKSPACE/.ccache "$c" -s
+
+      - name: Save ccache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .ccache
+          key: ccache-${{ inputs.openwrt_tag }}-${{ github.run_id }}
+
+      - name: Build desktop0 rootfs
+        run: |
+          sudo MESA_LLVM=${{ inputs.mesa_llvm && '1' || '' }} lxc/desktop0/build-rootfs.sh "$RUNNER_TEMP/desktop0-out"
+
+      - name: Secure Boot keys
+        id: keys
+        env:
+          SB_DB_KEY: ${{ secrets.SB_DB_KEY }}
+          SB_DB_CRT: ${{ secrets.SB_DB_CRT }}
+        run: |
+          if [ -n "$SB_DB_KEY" ] && [ -n "$SB_DB_CRT" ]; then
+            d=$RUNNER_TEMP/sb-keys; mkdir -m 700 "$d"
+            printf '%s\n' "$SB_DB_KEY" > "$d/db.key"; printf '%s\n' "$SB_DB_CRT" > "$d/db.crt"
+            echo "dir=$d" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build image
+        env:
+          FIRSTBOOT: ${{ inputs.firstboot }}
+          NAME: ${{ inputs.name }}
+          KEYDIR: ${{ steps.keys.outputs.dir }}
+        run: |
+          ./image.sh -n "$NAME" -F ./files-boot -F ./files-desktop -F "$RUNNER_TEMP/desktop0-out" \
+            ${FIRSTBOOT:+-f "$FIRSTBOOT"} ${KEYDIR:+-k "$KEYDIR"} -p ./packages.txt -s splash.bmp "$TREE"
+          rm -rf "$RUNNER_TEMP/sb-keys"
+          mkdir -p out
+          cp "$TREE"/ib-work/images/"$NAME"/*-uki-efi.img.gz out/
+          (cd out && sha256sum *.img.gz > sha256sums.txt && cat sha256sums.txt)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: superwrt-${{ inputs.name }}-${{ github.run_number }}
+          path: out/
+          compression-level: 0
+
+      - name: Publish release
+        if: inputs.release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          DRAFT: ${{ inputs.draft }}
+        run: |
+          tag=${RELEASE_TAG:-build-$(date -u +%Y%m%d)-${{ github.run_number }}}
+          notes="OpenWrt $TAG, superwrt ${GITHUB_SHA::7}, variant ${{ inputs.name }}, first boot: ${{ inputs.firstboot || 'none' }}, Secure Boot signed: ${{ steps.keys.outputs.dir && 'yes' || 'no' }}"
+          gh release create "$tag" out/* --target "$GITHUB_SHA" --title "superwrt $tag" \
+            --notes "$notes" $([ "$DRAFT" = true ] && echo --draft)

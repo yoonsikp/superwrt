@@ -1,0 +1,266 @@
+A running pool doesn't write to a disk whose medium changed
+
+A disk's medium can change under a pool that keeps it open: a card swapped
+in a USB card reader (the kernel can't drop a partition while it is held, so
+the pool keeps the old one), a reader that reports nothing. ZFS's next txg
+then goes, at the old partition's offsets, to whatever medium is in: another
+card is overwritten, and the pool loses that txg (its own disk never gets
+it). Seen in QEMU: a foreign card swapped in, the kernel's media poll, a
+write: the foreign card changed, the pool ONLINE with no errors.
+
+Before each sync writes, every leaf that took part in the last sync (the
+ones vdev_uberblock_sync() wrote, not knowingly behind: DTL_MISSING empty,
+and labeled before it: a leaf just created or added only has the ring
+vdev_label_init() wrote as one I/O, whose slots fail their own checksum)
+must still hold one of this pool's uberblocks (its guid_sum, a txg no newer
+than the last sync) in its label's ring (128 KiB). An older one is
+enough: a disk whose last uberblock write failed, or that is behind, is
+still this pool's. One with none (no ZFS, another pool) or with a newer one
+(written elsewhere) is taken out before any write reaches it, the way a
+failed probe marks a disk (vdev_cant_read/write): vdev_accessible() fails
+its I/O and vdev_allocatable() skips it, so a pool without another copy
+suspends. No async remove or fault: in QEMU spa_async_thread blocked on the
+suspended pool holding spa_namespace_lock, and every zpool command, clear
+included, hung. The right medium back, a reopen or clear takes it again; a
+foreign one fails vdev_open()'s label check.
+All disks are checked at once (one read each, one wait per sync); the last
+label is asked before refusing one, in case its label 0 alone is damaged.
+The ring is one read, checksum off, each slot then checked against its own
+label checksum: zio_done() counts and reports every failed read, and a medium
+being swapped should cost one, not one per slot (128 on 512-byte sectors). A
+ring that can't be read is left alone (a medium missing or just put back,
+whose writes fail anyway). The read doesn't probe the disk (ZIO_FLAG_PROBE): a
+failed probe would fault it and suspend a pool without redundancy.
+
+Not caught: writes outside a sync before its check (the ZIL's log blocks
+and indirect dmu_sync() writes for fsync, O_SYNC and zvol flushes, seen in
+QEMU: 8 KiB on a swapped-in card; at most the card's speed times
+zfs_txg_timeout), multihost heartbeats (multihost=on: one uberblock slot
+about every zfs_multihost_interval; mmp_next_leaf() skips a leaf once it is
+taken out), the rest of a sync whose check passed before the swap, and an
+older copy of the same disk (a clone) put back in.
+
+Off by default: zfs_vdev_verify_uberblock=1 turns it on (also at runtime).
+
+diff --git a/include/sys/vdev.h b/include/sys/vdev.h
+--- a/include/sys/vdev.h
++++ b/include/sys/vdev.h
+@@ -226,6 +226,7 @@ extern uint64_t vdev_label_offset(uint64_t psize, int l, uint64_t offset);
+ extern int vdev_label_number(uint64_t psise, uint64_t offset);
+ extern nvlist_t *vdev_label_read_config(vdev_t *vd, uint64_t txg);
+ extern void vdev_uberblock_load(vdev_t *, struct uberblock *, nvlist_t **);
++extern void vdev_uberblock_verify(spa_t *);
+ extern void vdev_config_generate_stats(vdev_t *vd, nvlist_t *nv);
+ extern void vdev_label_write(zio_t *zio, vdev_t *vd, int l, abd_t *buf, uint64_t
+     offset, uint64_t size, zio_done_func_t *done, void *priv, int flags);
+diff --git a/module/zfs/spa.c b/module/zfs/spa.c
+--- a/module/zfs/spa.c
++++ b/module/zfs/spa.c
+@@ -11031,6 +11031,9 @@ spa_sync(spa_t *spa, uint64_t txg)
+ 	}
+ 	spa_config_exit(spa, SCL_STATE, FTAG);
+ 
++	/* No write to a disk whose medium changed since the last sync */
++	vdev_uberblock_verify(spa);
++
+ 	dsl_pool_t *dp = spa->spa_dsl_pool;
+ 	dmu_tx_t *tx = dmu_tx_create_assigned(dp, txg);
+ 
+diff --git a/module/zfs/vdev_label.c b/module/zfs/vdev_label.c
+--- a/module/zfs/vdev_label.c
++++ b/module/zfs/vdev_label.c
+@@ -149,6 +149,7 @@
+ #include <sys/metaslab.h>
+ #include <sys/metaslab_impl.h>
+ #include <sys/zio.h>
++#include <sys/zio_checksum.h>
+ #include <sys/dsl_scan.h>
+ #include <sys/abd.h>
+ #include <sys/fs/zfs.h>
+@@ -1587,6 +1588,177 @@ vdev_uberblock_load_impl(zio_t *zio, vdev_t *vd, int flags,
+ 	}
+ }
+ 
++/*
++ * Before a sync writes, each leaf that took part in the last sync must still
++ * hold one of this pool's uberblocks: otherwise its medium changed under the
++ * open device (a card swapped in a card reader, whose partition the kernel
++ * keeps while it is held), and the txg would go, at the old offsets, to
++ * whatever medium is in. Such a leaf is taken out like one that failed a
++ * probe, before any write reaches it. Off by default:
++ * zfs_vdev_verify_uberblock=1 turns it on.
++ */
++static int zfs_vdev_verify_uberblock = 0;
++
++typedef struct ubv_disk {
++	vdev_t		*ud_vd;
++	uint64_t	ud_offset;	/* of the ring being read */
++	abd_t		*ud_ring;
++	int		ud_read_error;
++	int		ud_verdict;	/* 0: the pool's, EXDEV: not, EIO: */
++					/* unreadable */
++} ubv_disk_t;
++
++/*
++ * With disks NULL, counts every leaf. Otherwise fills disks[] with the leaves
++ * to check: the ones vdev_uberblock_sync() wrote, not knowingly behind, and
++ * labeled before the last sync (vdev_label_init() writes the ring as one I/O,
++ * its placeholder uberblock fails a slot's own label checksum, so a leaf
++ * created or added since has no uberblock to check yet).
++ */
++static int
++vdev_uberblock_verify_leaves(vdev_t *vd, const uberblock_t *synced,
++    ubv_disk_t *disks, int n)
++{
++	for (uint64_t c = 0; c < vd->vdev_children; c++)
++		n = vdev_uberblock_verify_leaves(vd->vdev_child[c], synced,
++		    disks, n);
++
++	if (!vd->vdev_ops->vdev_op_leaf)
++		return (n);
++	if (disks == NULL)
++		return (n + 1);
++	if (!vdev_writeable(vd) || vd->vdev_ops == &vdev_draid_spare_ops ||
++	    vd->vdev_remove_wanted || vd->vdev_copy_uberblocks ||
++	    !vdev_dtl_empty(vd, DTL_MISSING) || vd->vdev_crtxg > synced->ub_txg)
++		return (n);
++	disks[n] = (ubv_disk_t){ .ud_vd = vd, .ud_verdict = EXDEV };
++	return (n + 1);
++}
++
++static void
++vdev_uberblock_verify_done(zio_t *zio)
++{
++	ubv_disk_t *ud = zio->io_private;
++
++	ud->ud_read_error = zio->io_error;
++}
++
++/*
++ * Reads label l's uberblock ring of each disk still in question (EXDEV), all
++ * at once, and decides: 0 if it holds one of this pool's uberblocks (an older
++ * one too: a disk behind, or whose last uberblock write failed), EXDEV if one
++ * is newer than the last sync (written elsewhere) or if none is the pool's (no
++ * ZFS, another pool), EIO if it can't be read (a medium missing or just put
++ * back; its writes fail on their own).
++ */
++static void
++vdev_uberblock_verify_rings(spa_t *spa, ubv_disk_t *disks, int count,
++    const uberblock_t *synced, int l)
++{
++	/*
++	 * One read per ring, checksum off (each slot carries its own, checked
++	 * below): zio_done() counts and reports every failed read, and a
++	 * medium being swapped should cost one, not one per slot. PROBE: a
++	 * failed read must not probe and fault the disk.
++	 */
++	int flags = ZIO_FLAG_CONFIG_WRITER | ZIO_FLAG_CANFAIL |
++	    ZIO_FLAG_SPECULATIVE | ZIO_FLAG_DONT_RETRY | ZIO_FLAG_PROBE;
++	zio_t *rio = zio_root(spa, NULL, NULL, flags);
++
++	for (int i = 0; i < count; i++) {
++		ubv_disk_t *ud = &disks[i];
++
++		if (ud->ud_verdict != EXDEV)
++			continue;
++		ud->ud_offset = vdev_label_offset(ud->ud_vd->vdev_psize, l,
++		    VDEV_UBERBLOCK_OFFSET(ud->ud_vd, 0));
++		ud->ud_ring = abd_alloc_linear(VDEV_UBERBLOCK_RING, B_TRUE);
++		zio_nowait(zio_read_phys(rio, ud->ud_vd, ud->ud_offset,
++		    VDEV_UBERBLOCK_RING, ud->ud_ring, ZIO_CHECKSUM_OFF,
++		    vdev_uberblock_verify_done, ud, ZIO_PRIORITY_SYNC_READ,
++		    flags, B_TRUE));
++	}
++	(void) zio_wait(rio);
++
++	for (int i = 0; i < count; i++) {
++		ubv_disk_t *ud = &disks[i];
++		uint64_t size = VDEV_UBERBLOCK_SIZE(ud->ud_vd);
++		int found = 0;	/* 1: one of the pool's, 2: one newer */
++
++		if (ud->ud_verdict != EXDEV)
++			continue;
++		for (int n = 0; ud->ud_read_error == 0 &&
++		    n < VDEV_UBERBLOCK_COUNT(ud->ud_vd); n++) {
++			abd_t *slot = abd_get_offset_size(ud->ud_ring,
++			    n * size, size);
++			uberblock_t *ub = abd_to_buf(slot);
++
++			/* a slot failing its label checksum isn't ZFS's */
++			if (zio_checksum_error_impl(spa, NULL,
++			    ZIO_CHECKSUM_LABEL, slot, size,
++			    ud->ud_offset + n * size, NULL) == 0 &&
++			    uberblock_verify(ub) == 0 &&
++			    ub->ub_guid_sum == synced->ub_guid_sum)
++				found = MAX(found,
++				    ub->ub_txg > synced->ub_txg ? 2 : 1);
++			abd_free(slot);
++		}
++		abd_free(ud->ud_ring);
++		ud->ud_verdict = ud->ud_read_error != 0 ? SET_ERROR(EIO) :
++		    found == 1 ? 0 : SET_ERROR(EXDEV);
++	}
++}
++
++void
++vdev_uberblock_verify(spa_t *spa)
++{
++	const uberblock_t *synced = &spa->spa_ubsync;
++
++	if (!zfs_vdev_verify_uberblock || !spa_writeable(spa))
++		return;
++	spa_config_enter(spa, SCL_STATE, FTAG, RW_READER);
++
++	int leaves = vdev_uberblock_verify_leaves(spa->spa_root_vdev, synced,
++	    NULL, 0);
++	ubv_disk_t *disks = kmem_alloc(MAX(leaves, 1) * sizeof (ubv_disk_t),
++	    KM_SLEEP);
++	int count = vdev_uberblock_verify_leaves(spa->spa_root_vdev, synced,
++	    disks, 0);
++
++	/*
++	 * Label 0 of every disk; the last label before refusing one, in case
++	 * its label 0 alone is damaged.
++	 */
++	vdev_uberblock_verify_rings(spa, disks, count, synced, 0);
++	vdev_uberblock_verify_rings(spa, disks, count, synced, VDEV_LABELS - 1);
++
++	for (int i = 0; i < count; i++) {
++		vdev_t *vd = disks[i].ud_vd;
++
++		if (disks[i].ud_verdict != EXDEV)
++			continue;
++		cmn_err(CE_WARN, "pool '%s': %s: medium changed (none of the "
++		    "pool's uberblocks, or one newer than txg %llu): taken out "
++		    "before writing", spa_name(spa),
++		    vd->vdev_path != NULL ? vd->vdev_path : "?",
++		    (u_longlong_t)synced->ub_txg);
++		/*
++		 * As vdev_probe_done() marks a disk that stopped answering:
++		 * vdev_accessible() fails its I/O and vdev_allocatable() skips
++		 * it, so a pool without another copy suspends. A reopen clears
++		 * both. No async state change (remove, fault): spa_async_thread
++		 * can block on the suspended pool holding spa_namespace_lock
++		 * (seen in QEMU), and then no zpool command, clear included,
++		 * can run.
++		 */
++		vd->vdev_cant_read = B_TRUE;
++		vd->vdev_cant_write = B_TRUE;
++	}
++
++	kmem_free(disks, MAX(leaves, 1) * sizeof (ubv_disk_t));
++	spa_config_exit(spa, SCL_STATE, FTAG);
++}
++
+ /*
+  * Reads the 'best' uberblock from disk along with its associated
+  * configuration. First, we read the uberblock array of each label of each
+@@ -2162,3 +2334,8 @@ retry:
+ 
+ 	return (0);
+ }
++
++ZFS_MODULE_PARAM(zfs_vdev, zfs_vdev_, verify_uberblock, INT, ZMOD_RW,
++	"Before each sync, check that every disk still holds one of the pool's "
++	"uberblocks (a changed medium is taken out before writing); off by "
++	"default");

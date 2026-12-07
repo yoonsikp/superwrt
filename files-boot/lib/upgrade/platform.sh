@@ -1,7 +1,7 @@
 # superwrt sysupgrade (README "Disk layout"): same layout writes p1-p3 (p4+ kept), else the whole disk (asks first)
 # RAM layout: p1 of another boot disk (or of this one, with one disk), tried once with BootNext;
 # p2 (the overlay pool) is kept, the settings backup goes into the new build's dataset
-# No GRUB (the firmware starts the UKI on p1), no fallback
+# No fallback
 
 RAMFS_COPY_BIN='sfdisk efibootmgr zfs zpool mount.zfs tr readlink head'   # stage 2's RAM root has none of these
 

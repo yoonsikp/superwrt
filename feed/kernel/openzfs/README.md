@@ -112,11 +112,12 @@ machine), what you notice and what to do: [SCENARIOS.md](SCENARIOS.md).**
 |---|---|---|
 | `/etc/hotplug.d/block/20-by-partuuid` | a partition appears / goes | keeps `/dev/disk/by-partuuid/<PARTUUID>` pointing at it (OpenWrt has no udev to make these); records which ones went away. The PARTUUID comes with the kernel's event (superwrt's `patches/0004`, upstream since Linux 6.13): no disk read, so it runs right away. A second partition with the same PARTUUID (a `dd` copy) doesn't take over the link. |
 | `/etc/init.d/zfs` (S45) | boot | makes the links for the partitions already there, imports through them: the pool remembers the links as its disk paths |
-| `/etc/hotplug.d/block/90-zfs-resume` | a partition appears / goes | 2 s after a pool's disk is back (debounced per partition): `zpool clear` if the pool is suspended, `zpool reopen -n` if it's `ONLINE` and that disk really went away. ZFS decides whether enough disks are back (every mirror one, raidzN all but N); if not, the next disk back tries again, and ZFS resilvers the rest as they return. Its one disk read (`blkid`, for the pool's name) and `zpool` run in the background. |
+| `/etc/hotplug.d/block/90-zfs-resume` | a partition appears / goes, a card reader's medium changes | 2 s after a pool's disk is back (debounced per partition): `zpool clear` if the pool is suspended, `zpool reopen -n` if it's `ONLINE` and that disk really went away. ZFS decides whether enough disks are back (every mirror one, raidzN all but N); if not, the next disk back tries again, and ZFS resilvers the rest as they return. Its one disk read (`blkid`, for the pool's name) and `zpool` run in the background. A card reader's media change (the partitions stay while ZFS holds one): `zpool reopen -n` at once, and `zpool clear` if the pool is suspended. Card readers are polled every 500 ms in every image (`files-boot`'s `01-media-poll`, instead of fstools' 2 s), so a card out for that long is seen as gone. |
 | `patches/101-*` | `zpool clear` | reopens the disks of a suspended pool |
 | `patches/102-*` | `zpool clear` | fails at once while a mirror, raidz or single disk of the pool can't write, instead of hanging |
 | `patches/103-*` | reopening a disk | refuses a disk that was written by another system meanwhile |
 | `patches/104-*` | any `zpool` command | doesn't read the pool's disks for its stats (error count): with a disk gone that read would wait, holding a lock every `zpool` command needs, `zpool clear` included |
+| `patches/105-*` | every transaction group | before writing, checks that each disk still holds one of the pool's uberblocks (one 128 KiB read per disk, all at once); a disk whose medium changed (another card in a card reader) is taken out before anything is written to it. Off upstream, on here: `zfs_vdev_verify_uberblock=1` in `/etc/modules.d/40-zfs` |
 
 `block` (`10-mount`) leaves ZFS alone: it can't mount a `zfs_member`
 partition and doesn't detach ZFS mounts. Setting up a disk (erases it;
@@ -164,12 +165,13 @@ The ARC is capped at **512 MiB** here: the package's
 
 ```
 spl
-zfs zfs_arc_max=536870912
+zfs zfs_arc_max=536870912 zfs_vdev_verify_uberblock=1
 ```
 
-(`MODPARAMS.zfs` in the Makefile). OpenZFS's own default (2.3+) lets the
-ARC grow to all RAM minus 1 GiB, or 5/8 of RAM if that is larger: about
-2.7 GB on a 3.7 GB box, most of the machine. It gives memory back under
+(`MODPARAMS.zfs` in the Makefile; the second option is patch 105, "Pulled
+disks"). OpenZFS's own default (2.3+) lets the ARC grow to all RAM minus
+1 GiB, or 5/8 of RAM if that is larger: about 2.7 GB on a 3.7 GB box, most
+of the machine. It gives memory back under
 pressure, but slowly, so programs get pushed into swap (zram) first while
 the ARC stays large; and the ARC itself is kernel memory, never swapped
 (it's already compressed: blocks are cached as stored, e.g. lz4).

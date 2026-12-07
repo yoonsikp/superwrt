@@ -53,7 +53,7 @@ boot() {
 	for d in $bd; do
 		[ "$d" != "$me" ] || continue
 		p=$(readlink "/dev/disk/by-partuuid/$(esp_of "$d")") && mount -t vfat -o ro "/dev/${p##*/}" /tmp/esp || return 0
-		keep="$keep $(build_dataset /tmp/esp/EFI/BOOT/BOOTX64.EFI)"
+		keep="$keep $(build_dataset /tmp/esp/EFI/BOOT/superwrt.efi)"
 		umount /tmp/esp
 	done
 	for d in $(zfs list -H -o name -d 1 "$pool/overlay" | grep /build-); do

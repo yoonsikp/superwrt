@@ -277,13 +277,18 @@ rsync
 # status). There's no disk swap: with several desktops and browsers the box
 # ran out of memory (OOM kills, stalls while the kernel dropped program code
 # from the page cache); with zram, idle memory compresses about 2x.
-# kmod-zram comes from this build (signed); zram_comp_algo, zram_size_mb in
-# /etc/config/system
+# The zram module comes from this build (signed); zram_comp_algo, zram_size_mb in
+# /etc/config/system.
+kmod-zram
 zram-swap
+# zram with error correction: kmod-zram-ecc (feed/kernel/zram-ecc) in place of
+# kmod-zram (it provides it, for zram-swap): bit flips in swapped-out pages
+# are corrected on swap-in; counters in /sys/block/zram0/fec_stat. To use it,
+# comment out kmod-zram above and uncomment:
+# kmod-zram-ecc
 
-# Boot: no GRUB. The firmware starts the UKI on the ESP
-# directly (mkdisk.sh); the x86 target's default grub2-bios-setup only
-# served GRUB
+# Boot: mkdisk.sh makes the ESP; the x86 target's default
+# grub2-bios-setup only served OpenWrt's BIOS GRUB
 -grub2-bios-setup
 # Upgrade (README "Disk layout", files-boot/lib/upgrade/platform.sh): sfdisk sets
 # the new build's partition GUIDs; efibootmgr keeps the boot entry through

@@ -1,6 +1,6 @@
 #!/bin/sh
 # A Brave LXC image: Debian amd64 with systemd and Debian's defaults (ifupdown with DHCP, D-Bus user session),
-# Brave as user brave, straight on desktop0 (no compositor of its own), nothing unique. Built rootless with mmdebstrap (uidmap, ranges in /etc/subuid,
+# Brave as user brave, nothing unique. Built rootless with mmdebstrap (uidmap, ranges in /etc/subuid,
 # /etc/subgid; not x86_64: qemu-user-static). Writes NAME.rootfs.tar.xz and NAME.meta.tar.xz (default NAME
 # brave-trixie). On the box: README.md (lxc-create, then the desktop's map and slot)
 set -eu   # also when run as sh SCRIPT (the #! line is ignored then)
@@ -17,7 +17,7 @@ trap 'rm -r "$META"' EXIT
 # Files for the rootfs (copied in owned by root; folders already in the image keep their owner and mode)
 FILES=$META/files
 HOMECFG=$FILES/home/brave/.config   # brave's own: its session's environment and Brave's service
-mkdir -p "$FILES/etc/network" "$FILES/etc/sysctl.d" "$HOMECFG/environment.d" "$HOMECFG/systemd/user/default.target.wants"
+mkdir -p "$FILES/etc/network" "$FILES/etc/sysctl.d" "$FILES/etc/sway/config.d" "$HOMECFG/environment.d" "$HOMECFG/systemd/user/default.target.wants"
 printf 'auto lo\niface lo inet loopback\n\nauto eth0\niface eth0 inet dhcp\niface eth0 inet6 auto\n' \
 	> "$FILES/etc/network/interfaces"
 # brave's session environment (Brave, and anything D-Bus starts for it): the slot's display and sound
@@ -29,12 +29,15 @@ PULSE_SERVER=unix:/mnt/slot/pulse/native
 # UTF-8 (built into glibc, no locales package): otherwise the C locale, ASCII only, e.g. for file names
 LANG=C.UTF-8
 EOF
+cat > "$FILES/etc/sway/config.d/90-brave.conf" <<'EOF'
+exec sh -c '/usr/bin/brave-browser --ozone-platform=wayland; swaymsg exit'
+EOF
 cat > "$HOMECFG/systemd/user/browser-session.service" <<'EOF'
 [Unit]
-Description=Brave on desktop0 (slot /mnt/slot), straight on its socket
+Description=Brave on desktop0 (slot /mnt/slot)
 
 [Service]
-ExecStart=/usr/bin/brave-browser --ozone-platform=wayland
+ExecStart=/usr/bin/sway
 # Waits for desktop0 at boot, reconnects when desktop0 restarts
 Restart=always
 RestartSec=2
@@ -58,7 +61,7 @@ echo 'net.ipv4.ping_group_range = 0 65535' > "$FILES/etc/sysctl.d/60-ping.conf"
 # which has no card here
 curl -fsS -o "$META/brave.gpg" $BRAVE/brave-browser-archive-keyring.gpg
 mmdebstrap --mode=unshare --variant=apt --arch=amd64 --skip=output/dev \
-	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,brave-browser,libpulse0,libegl1,librsvg2-common,intel-media-va-driver,mesa-va-drivers,fonts-dejavu-core,fonts-noto-color-emoji,fonts-noto-cjk,tzdata \
+	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,brave-browser,libpulse0,sway,pulseaudio-utils,libegl1,librsvg2-common,intel-media-va-driver,mesa-va-drivers,fonts-dejavu-core,fonts-noto-color-emoji,fonts-noto-cjk,tzdata \
 	--customize-hook="upload $META/brave.gpg $KEYRING" --customize-hook="sed -i 's#$META/brave.gpg#$KEYRING#' \"\$1/etc/apt/sources.list\"" \
 	--customize-hook='chroot "$1" useradd -m -u 1000 -U -s /bin/bash brave' \
 	--customize-hook="tar -C $FILES --owner=0 --group=0 -c . | tar -C \"\$1\" -x --no-overwrite-dir" \

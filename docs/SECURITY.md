@@ -1,6 +1,46 @@
 # Security
 
 
+## Kernel vs stock OpenWrt
+Compared with the official v25.12.6 x86/64 kernel (Linux 6.12). Set in `kernel-config`
+unless marked `diffconfig`.
+
+Added, built in:
+- **Verified root**: device-mapper (a module in stock, `kmod-dm`), dm-verity and dm-init
+  (not in OpenWrt at all), with DAX and SHA-256 built in so that device-mapper can be too.
+  dm-crypt, dm-mirror and md RAID stay modules.
+- **EROFS** (the rootfs, `diffconfig`: `TARGET_ROOTFS_EROFS`); stock uses squashfs/ext4.
+- **Lockdown LSM**, confidentiality mode from early boot (stock has `CONFIG_SECURITY` off;
+  `diffconfig`: `KERNEL_SECURITY`). No other LSMs (SELinux, IPE, network hooks).
+- **Module signing**, forced (`MODULE_SIG_FORCE`), SHA-512 with the build's own RSA key;
+  brings in the system keyring and the X.509/PKCS#7 parsers. Modules are signed when
+  packaged (`patches/0002-*`).
+- **KASLR** (`RANDOMIZE_BASE`, `RANDOMIZE_MEMORY`), off in stock.
+- **simpledrm** (`SYSFB_SIMPLEFB`, `DRM_SIMPLEDRM`): a DRM device on the firmware
+  framebuffer for GPUs without a driver.
+- **DRM: no EBUSY for a plane that was off** (`patches/0003-*`, a kernel patch): with
+  the pointer hidden or just shown again, i915 refused sway's next frame ("cursor A busy with a previous
+  commit") and the screen kept its old picture until something else changed.
+- **PARTUUID in partition events** (`patches/0004-*`, a backport from Linux 6.13): a
+  partition's hotplug event carries its PARTUUID, so the ZFS package makes
+  `/dev/disk/by-partuuid` links without reading the disk.
+
+Changed:
+- **Pre-emption**: full (`PREEMPT`, switchable at boot with `preempt=` through
+  `PREEMPT_DYNAMIC`); stock has `PREEMPT_NONE`, the server model.
+- **Transparent huge pages**, `madvise` by default (changeable in
+  `/sys/kernel/mm/transparent_hugepage/enabled`); off in stock.
+
+On in stock, now off:
+- **VT, fbdev (`FB`), fbcon, DRM fbdev emulation**: no console on the screen, no `/dev/fb0`
+  (needs `patches/0001-*`, as `kmod-fb` would force them back on).
+- **SysRq, kexec, crash dump, RT group scheduling, kallsyms** (`diffconfig`).
+- **radeon** (`kernel-config`, and `kmod-drm-radeon` off in `diffconfig`): with it
+  enabled, amdgpu leaves GCN 1.0/1.1 GPUs (SI, CIK) to radeon, which superwrt doesn't
+  install, so they got no driver. Off, amdgpu takes them; pre-GCN AMD GPUs keep only the
+  firmware framebuffer (simpledrm), as before.
+
+
 ## Console and boot (`files-boot/`, `diffconfig`)
 
 ### No console on the screen
@@ -55,9 +95,8 @@ The desktops (`/etc/init.d/desktop`, desktop0, Ctrl+Alt+0…6):
   failsafe. OpenWrt's preinit still waits 4 s for a debug-level key with
   failsafe off; `files-boot/lib/preinit/30_failsafe_wait` replaces it with no
   wait (remove the file if failsafe is turned back on).
-- No GRUB, no editable command line: the firmware starts the UKI on the
-  ESP,
-  whose command line is part of the (signed) file. With Secure Boot (your
+- No editable command line: the UKI on the ESP (started by the boot
+  entry, or by GRUB with no menu, editor or prompt: it reboots if the UKI fails), whose command line is part of the (signed) file. With Secure Boot (your
   own keys, `image.sh -k`) only your signed UKI boots, and the verified root
   can't be swapped. Still needed on the box: a firmware password and boot
   order lock, or anyone at the keyboard can switch Secure Boot off or boot

@@ -1,9 +1,43 @@
 # 90-zfs-resume: a pool's disk is back (pulled and plugged in again, or dropped out): resume or reopen the
 # pool; ZFS decides whether enough of its disks are back.
-case $ACTION in add|remove) ;; *) exit 0 ;; esac
-[ "$DEVTYPE" = partition ] || exit 0
 case $DEVNAME in ''|*[!A-Za-z0-9_-]*) exit 0 ;; esac
 DIR=${ZFS_RESUME_DIR:-/var/run/zfs-resume}
+
+# A card reader (or USB floppy): a card pulled or put in only changes the disk; its partitions stay while ZFS
+# holds one open, so no partition event comes (SCENARIOS.md "Card readers")
+if [ "$ACTION" = change ] && [ "$DEVTYPE" = disk ] && [ "$DISK_MEDIA_CHANGE" = 1 ]; then
+	set -- "${KSTAT:-/proc/spl/kstat/zfs}"/*/state; [ -e "$1" ] || exit 0          # no pool imported
+	export KSTAT=${KSTAT:-/proc/spl/kstat/zfs} DEVNAME PARTUUIDS=${PARTUUIDS:-/dev/disk/by-partuuid} \
+		SYSBLOCK=${SYSBLOCK:-/sys/class/block}
+	sh <<'EOF' >/dev/null 2>&1 &
+log() { logger -t zfs "pool $pool: $*"; }
+# The pools with one of its partitions, by the PARTUUID they opened (the kernel keeps it): not the card's label
+paths=
+for p in "$SYSBLOCK/$DEVNAME/$DEVNAME"*; do
+	[ -e "$p/partition" ] || continue
+	uuid=$(sed -n 's/^PARTUUID=//p' "$p/uevent"); case $uuid in ''|*[!0-9A-Za-z-]*) continue ;; esac
+	paths="$paths $PARTUUIDS/$uuid"
+done
+[ -n "$paths" ] || exit 0
+pools=$(zpool status -jP | jq -r --arg p "$paths" '($p | split(" ")) as $want | .pools | to_entries[]
+	| select(any(.value | .. | objects | .path? // empty; IN($want[]))) | .key')
+# At once, before ZFS writes to whatever card is in. reopen checks the pool's disks (a missing card: UNAVAIL;
+# another pool's or system's: refused, patch 103); it doesn't wait for a sync or for suspended I/O. Only
+# clear resumes a suspended pool, and only once its disks are back (patch 102); counters kept otherwise
+for pool in $pools; do
+	zpool reopen -n "$pool"; act="reopen -n"
+	read -r state < "$KSTAT/$pool/state" || continue
+	[ "$state" = SUSPENDED ] && { zpool clear "$pool"; act="$act, clear"; read -r state < "$KSTAT/$pool/state"; }
+	log "medium changed in $DEVNAME, zpool $act: $state; check zpool status $pool"
+done
+# Re-reads the partition table if ZFS let go (another card): its partitions come with the events below
+: < "/dev/$DEVNAME"
+EOF
+	exit 0
+fi
+
+case $ACTION in add|remove) ;; *) exit 0 ;; esac
+[ "$DEVTYPE" = partition ] || exit 0
 [ "$ACTION" = remove ] && { rm -f "$DIR/dev.$DEVNAME"; exit 0; }   # cancel its pending timer
 
 # add: no disk reads or zpool here (hotplug runs one script at a time); (re)start a timer per partition
