@@ -88,6 +88,10 @@ while :; do
 		z=$(op_label "$d")   # the newest good copy of its ZFS label (overlay-pool.sh)
 		echo "$d $t $u $l ${z:-- - - - - - -}"
 	done)
+	# this build
+	. /etc/openwrt_release 2>/dev/null
+	b=$(grep -ao 'ramroot\.verity=[0-9]*:[0-9a-f]\{12\}' /proc/cmdline | head -n1 | cut -d: -f2)
+	echo "Build: $DISTRIB_RELEASE $DISTRIB_REVISION, dataset build-${b:-? (not the RAM layout)}" >&2
 	# the booted ESP (systemd-stub), and that disk's p2
 	esp=$(efivar "$LOADER" | tr A-F a-f) p2=
 	espdev=$(echo "$info" | awk -v g="$esp" 'g != "" && $3 == g { printf "%s ", $1 }'); espdev=${espdev% }
@@ -114,10 +118,6 @@ while :; do
 	fi
 	pin=$(efivar "$PIN")   # the pinned pool
 	echo "Pinned pool: ${pin:-not set}, p2: ${p2:-none}${p2:+ $t}" >&2
-	# this build
-	. /etc/openwrt_release 2>/dev/null
-	b=$(grep -ao 'ramroot\.verity=[0-9]*:[0-9a-f]\{12\}' /proc/cmdline | head -n1 | cut -d: -f2)
-	echo "Build: $DISTRIB_RELEASE $DISTRIB_REVISION, dataset build-${b:-? (not the RAM layout)}" >&2
 	# ZFS pools, the choice: the partitions grouped by pool GUID. A member GUID on two partitions
 	# is a copy: that pool is listed but refused (which one is the copy can't be told)
 	# missing: the members the pool's latest config lists that no partition holds. As ZFS, from the
