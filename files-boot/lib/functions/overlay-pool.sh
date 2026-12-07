@@ -4,15 +4,23 @@
 # Pools are named by GUID and opened only from the partitions given (never a copy elsewhere);
 # nothing is written until op_import_rw. Datasets: POOL/overlay/build-<12 hex> (build_dataset).
 
-# op_label DEV: "name poolguid memberguid" from DEV's newest ZFS label copy with a good checksum
-# (zdb -l reads all 4, userspace); nothing if none. Only [A-Za-z0-9._:-] of what the disk says
+# op_label DEV: "name poolguid memberguid leaves top children" from DEV's newest ZFS label copy with
+# a good checksum (zdb -l reads all 4, userspace); nothing if none. leaves: the member GUIDs of its
+# top-level vdev (e.g. both halves of its mirror, comma-separated), top: that vdev's number,
+# children: how many top-level vdevs the pool has. Only [A-Za-z0-9._:-] of what the disk says
 op_label() {
 	zdb -l "/dev/$1" 2>&1 | awk '
-		function c(x) { gsub(/[^A-Za-z0-9._:-]/, "", x); x = substr(x, 1, 40); return x == "" ? "-" : x }
-		/^LABEL [0-9]/ { i++; bad[i] = /Bad label cksum/ }
-		/^    name: / { name[i] = $2 } /^    txg: / { txg[i] = $2 } /^    pool_guid: / { pg[i] = $2 } /^    guid: / { g[i] = $2 }
+		function c(x) { gsub(/[^A-Za-z0-9._:,-]/, "", x); x = substr(x, 1, 400); return x == "" ? "-" : x }
+		/^LABEL [0-9]/ { i++; bad[i] = /Bad label cksum/; tree = 0 }
+		/^    name: / { name[i] = $2 } /^    txg: / { txg[i] = $2 } /^    pool_guid: / { pg[i] = $2 }
+		/^    guid: / { g[i] = $2 } /^    vdev_children: / { nch[i] = $2 }
+		/^    [a-z]/ { tree = /^    vdev_tree:/; next }
+		tree { match($0, /^ +/); k = RLENGTH
+			if ($1 == "type:") ty[k] = $2
+			if (k == 8 && $1 == "id:") top[i] = $2
+			if ($1 == "guid:" && ty[k] ~ /disk|file/) lv[i] = lv[i] (lv[i] == "" ? "" : ",") $2 }
 		END { for (j = 1; j <= i; j++) if (!bad[j] && (b == "" || txg[j] + 0 > txg[b] + 0)) b = j
-			if (b != "") print c(name[b]), c(pg[b]), c(g[b]) }'
+			if (b != "") print c(name[b]), c(pg[b]), c(g[b]), c(lv[b]), c(top[b]), c(nch[b]) }'
 }
 
 # op_devs GUID: the partitions of that pool (op_label). Fails, printing nothing, when two of them
@@ -21,7 +29,7 @@ op_devs() {
 	local p d l out=
 	for p in /sys/class/block/*/partition; do
 		[ -e "$p" ] || continue; p=${p%/partition}; d=${p##*/}
-		l=$(op_label "$d"); [ "$(echo "$l" | cut -d' ' -f2)" = "$1" ] && out="$out$d ${l##* }
+		l=$(op_label "$d"); [ "$(echo "$l" | cut -d' ' -f2)" = "$1" ] && out="$out$d $(echo "$l" | cut -d' ' -f3)
 "
 	done
 	[ -z "$(printf %s "$out" | awk '{ print $2 }' | sort | uniq -d)" ] ||

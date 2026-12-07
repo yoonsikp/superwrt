@@ -86,7 +86,7 @@ while :; do
 			print d, c(v[d, "TYPE"]), tolower(c(v[d, "PARTUUID"])), c(v[d, "LABEL"]) } }' | while read -r d t u l; do
 		# the newest of the label copies with a good checksum
 		z=$(op_label "$d")   # the newest good copy of its ZFS label (overlay-pool.sh)
-		echo "$d $t $u $l ${z:-- - -}"
+		echo "$d $t $u $l ${z:-- - - - - -}"
 	done)
 	# the booted ESP (systemd-stub), and that disk's p2
 	esp=$(efivar "$LOADER" | tr A-F a-f) p2=
@@ -116,13 +116,19 @@ while :; do
 	echo "Build: $DISTRIB_RELEASE $DISTRIB_REVISION, dataset build-${b:-? (not the RAM layout)}" >&2
 	# ZFS pools, the choice: the partitions grouped by pool GUID. A member GUID on two partitions
 	# is a copy: that pool is listed but refused (which one is the copy can't be told)
-	pools=$(echo "$info" | awk '$6 != "-" { name[$6] = $5; dev[$6] = dev[$6] " " $1; n[$7]++; pg[$7] = $6 }
+	# missing: members its labels list (the halves of each top-level vdev seen, plus whole top-level
+	# vdevs none of the partitions belong to) that no partition holds
+	pools=$(echo "$info" | awk '$6 != "-" { name[$6] = $5; dev[$6] = dev[$6] " " $1; n[$7]++; pg[$7] = $6; have[$6, $7] = 1
+			k = split($8, l, ","); for (x = 1; x <= k; x++) if (l[x] != "-") want[$6, l[x]] = 1
+			if (!(($6, $9) in tops)) { tops[$6, $9] = 1; ntop[$6]++ } nch[$6] = $10 }
 		END { for (m in n) if (n[m] > 1) dup[pg[m]] = 1
-			for (g in name) print name[g], g, (g in dup) ? 1 : 0, dev[g] }' | sort)
+			for (w in want) { split(w, p, SUBSEP); tot[p[1]]++; if (!((p[1], p[2]) in have)) miss[p[1]]++ }
+			for (g in name) { x = nch[g] - ntop[g]; if (x > 0) { miss[g] += x; tot[g] += x }
+				print name[g], g, (g in dup) ? 1 : 0, miss[g] + 0, tot[g] + 0, dev[g] } }' | sort)
 	echo >&2; echo "Select Data Partition:" >&2
 	rm -f /tmp/menu-ds.*
 	set --
-	while read -r name g dup devs; do
+	while read -r name g dup miss tot devs; do
 		[ -n "$g" ] || continue
 		# its datasets, newest first (cr_txg), without the pool's name: read by zdb in userspace from
 		# this pool's partitions only (opened by GUID, zdb names the pool by that); none on a collision
@@ -145,6 +151,7 @@ while :; do
 		mark=" "; [ "$g" = "$pin" ] && mark="*"   # the pinned pool
 		set -- "$@" "$g:$dup"; printf '%s%2d. %-20s %-20s %s\n' "$mark" $# "$name" "$g" "$devs" >&2
 		if [ "$dup" = 1 ]; then echo "       ZFS member collision: unplug one" >&2; continue; fi
+		[ "$miss" = 0 ] || echo "       missing: $miss of $tot members" >&2
 		head -n1 "/tmp/menu-ds.$g" | sed 's/^/       /' >&2
 		[ "$(wc -l < "/tmp/menu-ds.$g")" -le 1 ] || echo "       ..." >&2
 	done <<EOP
@@ -162,10 +169,11 @@ EOP
 	[ "$c" = n ] && [ -n "$OVERLAY_NEW" ] && confirm "New pool on $OVERLAY_NEW?" && { echo new; exit 0; }
 	if [ "$c" = v ]; then   # every pool and all its datasets, on their own page
 		echo "All datasets:" >&2
-		echo "$pools" | while read -r name g dup devs; do
+		echo "$pools" | while read -r name g dup miss tot devs; do
 			[ -n "$g" ] || continue
 			printf '  %-20s %-20s %s\n' "$name" "$g" "$devs" >&2
 			[ "$dup" = 1 ] && echo "       ZFS member collision: unplug one" >&2
+			[ "$miss" = 0 ] || echo "       missing: $miss of $tot members" >&2
 			sed 's/^/       /' "/tmp/menu-ds.$g" >&2
 		done
 		printf 'Back [Enter]: ' >&2; read -r c || exit 1; continue
