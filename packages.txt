@@ -267,6 +267,8 @@ mdadm
 zfs
 # zdb: the overlay menu reads ZFS labels with it (usr/libexec/overlay-menu)
 zfs-zdb
+# the overlay menu itself (Python: usr/libexec/overlay-menu)
+python3-light
 kmod-md-raid456
 blkid
 lsblk

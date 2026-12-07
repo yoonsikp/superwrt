@@ -1,212 +1,424 @@
-#!/bin/sh
-# overlay-menu (README "RAM layout"): shows the boot disk and its p2, the pin, the fresh-install
-# mark, the build and the ZFS pools (the partitions on a page of their own); asks for a pool,
-# then shows its builds from zdb (pool_page: use it, carry, destroy, promote, join; overlay-pool.sh),
-# prints its GUID when used. The list goes to stderr, the answer is read from stdin (the console).
-# From preinit: OVERLAY_EXPECT (what it would do: "a" prints auto) and OVERLAY_NEW (fresh install:
-# "n" prints new, for a new pool on that partition)
-# The kernel lists the partitions; blkid says what the disks claim (type, partition GUID, label);
-# for ZFS, zdb -l reads all 4 label copies and the newest valid one is used (pool name, pool GUID,
-# member GUID). ZFS names are shown only in the pool list, each with its newest dataset (zdb -e -d,
-# userspace, read-only). Disks can claim anything: only [A-Za-z0-9._:-] (and / between dataset names) is
-# shown, and duplicates are flagged
-PIN=/sys/firmware/efi/efivars/OverlayPool-b5c36acc-928a-42b5-9ba5-77e325cdceeb   # the pinned pool's GUID
-LOADER=/sys/firmware/efi/efivars/LoaderDevicePartUUID-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
-efivar() { [ -f "$1" ] && tail -c +5 "$1" | tr -d '\0' | tr -cd 'A-Za-z0-9-' | cut -c1-40; }   # after the attribute bytes
-f() { echo "$info" | awk -v d="$1" -v n="$2" '$1 == d { print $n; exit }'; }   # f DEV FIELD (fields: see info)
-. /lib/functions/overlay-pool.sh
-op_lock || exit 1
-# cls: a clear screen before each page (ESC [2J, cursor home); not on a dumb terminal (TERM=dumb)
-cls() { [ "$TERM" = dumb ] || printf '\033[2J\033[H' >&2; }
-confirm() { printf '%s Type yes: ' "$1" >&2; read -r c && [ "$c" = yes ]; }
+#!/usr/bin/python3
+"""overlay-menu (ZFSROOT.md): choose the ZFS pool the overlay comes from.
 
-# pool_page GUID: the chosen pool's builds and what can be done with them; 0: use it, 1: back.
-# Viewing reads the pool with zdb (userspace, nothing imported); i imports it read-write (temporary
-# name) for destroy, promote and join, until b. A carry from the view imports it for that only
-rw() { local f=$1 p r; shift   # rw CMD ARGS: CMD POOL ARGS with the pool read-write
-	[ -n "$imp" ] && { "$f" "$imp" "$@"; return; }
-	p=$(op_import "$g" rw) || return 1; "$f" "$p" "$@"; r=$?; op_close "$p"; return $r; }
-pool_page() {
-	local g=$1 c d i o name builds bad imp= this=build-$b
-	name=$(echo "$pools" | awk -v g="$g" '$2 == g { print $1; exit }')
-	has() { echo "$builds" | awk -v b="$1" '$2 == b { f = 1 } END { exit !f }'; }   # has BUILD
-	while :; do
-		cls
-		# "createtxg build carried-from" oldest first: build-<hex> datasets, and the @carry-<build>
-		# snapshots op_carry left (on the source; on the carried build itself once promoted)
-		o=; for d in $(op_devs "$g" 2>/dev/null); do o="$o -p /dev/$d"; done
-		o=$(zdb -e $o -d "$g" 2>/dev/null)
-		bad=; echo "$o" | grep -q '^Dataset mos ' || bad=1   # zdb can't read it: (?corrupt), no import offered
-		builds=$(echo "$o" | awk '
-			$1 == "Dataset" { n = $2; sub(/^[^\/]*/, "", n); t = $0; sub(/.*cr_txg /, "", t); t += 0 }
-			$1 == "Dataset" && n ~ /^\/overlay\/build-[0-9a-f]+$/ { sub(/^\/overlay\//, "", n); txg[n] = t }
-			$1 == "Dataset" && n ~ /^\/overlay\/build-[0-9a-f]+@carry-build-[0-9a-f]+$/ {
-				split(n, a, "@"); f = a[1]; sub(/^\/overlay\//, "", f); sub(/^carry-/, "", a[2]); from[a[2]] = f }
-			END { for (x in txg) print txg[x], x, (x in from && from[x] != x) ? from[x] : "-" }' | sort -n)
-		# the pool as the list named it, on the partitions its labels are on now (a join adds one)
-		echo >&2; echo "Pool $name ($g) on $(op_devs "$g" 2>/dev/null | tr '\n' ' ')${imp:+ (imported)}" >&2
-		[ -z "$imp" ] || { op_resilver "$imp" | sed 's/^/   resilvering: /'
-			echo "   $(op_free "$imp" | awk '{ printf "%.0f MiB", $1 / 1048576 }') free"; } >&2
-		echo "   builds:" >&2
-		set -- $(echo "$builds" | awk '{ print $2 }'); i=0
-		for d in "$@"; do
-			i=$((i + 1)); o=$(echo "$builds" | awk -v b="$d" '$2 == b && $3 != "-" { print "   (carried from " $3 ")" }')
-			printf '  %d. %s%s%s\n' $i "$d" "$([ "$d" = "$this" ] && echo '   <- matching build')" "$o" >&2
-		done
-		[ $# -gt 0 ] || { [ -n "$bad" ] && echo "  (?corrupt)" || echo "  (no builds)"; } >&2
-		{ [ -z "$b" ] || has "$this"; } && echo "  u. Boot from this pool" >&2
-		[ -n "$b" ] && [ $# -gt 0 ] && ! has "$this" && echo "  c. Carry $d to $this..." >&2
-		if [ -z "$imp" ]; then
-			[ -n "$bad" ] || echo "  i. Import (destroy, promote, join)..." >&2
-		else
-			[ $# -gt 0 ] && echo "  dN. Destroy build N...   pN. Promote build N" >&2
-			[ -n "$p2" ] && op_blank "$p2" && echo "  j. Join: mirror onto $p2..." >&2
-		fi
-		printf 'Choice [b: back%s]: ' "${imp:+, exports it}" >&2; read -r c || return 1
-		case $c in
-		b) [ -z "$imp" ] || op_close "$imp"; return 1 ;;
-		u) { [ -z "$b" ] || has "$this"; } && { [ -z "$imp" ] || op_close "$imp"; return 0; } ;;
-		i) [ -z "$imp" ] && [ -z "$bad" ] && confirm "Import pool $name ($g) read-write?" && imp=$(op_import "$g" rw) ;;
-		c) [ $# -gt 0 ] && ! has "$this" && op_warn_carry "$d" "$this" &&
-			confirm "Carry $d to $this?" && rw op_carry "$d" "$this" ;;
-		d[0-9]*|p[0-9]*) [ -n "$imp" ] || continue; i=${c#?}; case $i in ''|*[!0-9]*) continue ;; esac
-			[ "$i" -ge 1 ] && [ "$i" -le $# ] || continue
-			eval "d=\"\${$i}\""
-			case $c in d*) confirm "Destroy $d?" && rw op_destroy "$d" ;; p*) rw op_promote "$d" ;; esac ;;
-		j) [ -n "$imp" ] && [ -n "$p2" ] && op_blank "$p2" && confirm "Mirror pool $name ($g) onto $p2 (erases $p2)?" &&
-			rw op_join "$p2" ;;
-		esac
-	done
-}
-while :; do
-	cls
-	# info: one line per partition: dev type partuuid label poolname poolguid memberguid ("-": none)
-	parts=; for p in /sys/class/block/*/partition; do [ -e "$p" ] && { p=${p%/partition}; parts="$parts ${p##*/}"; }; done
-	info=$(blkid -c /dev/null -o export 2>/dev/null | awk -F= -v parts="$parts" '
-		function c(x) { gsub(/[^A-Za-z0-9._:-]/, "", x); x = substr(x, 1, 40); return x == "" ? "-" : x }
-		$1 == "DEVNAME" { d = $2; sub("^/dev/", "", d) }
-		{ v[d, $1] = $2 }
-		END { n = split(parts, p, " "); for (i = 1; i <= n; i++) { d = p[i]
-			print d, c(v[d, "TYPE"]), tolower(c(v[d, "PARTUUID"])), c(v[d, "LABEL"]) } }' | while read -r d t u l; do
-		# the newest of the label copies with a good checksum
-		z=$(op_label "$d")   # the newest good copy of its ZFS label (overlay-pool.sh)
-		echo "$d $t $u $l ${z:-- - - - - - -}"
-	done)
-	# this build
-	. /etc/openwrt_release 2>/dev/null
-	b=$(grep -ao 'ramroot\.verity=[0-9]*:[0-9a-f]\{12\}' /proc/cmdline | head -n1 | cut -d: -f2)
-	echo "Build: $DISTRIB_RELEASE $DISTRIB_REVISION, dataset build-${b:-? (not the RAM layout)}" >&2
-	# the booted ESP (systemd-stub), and that disk's p2
-	esp=$(efivar "$LOADER" | tr A-F a-f) p2=
-	espdev=$(echo "$info" | awk -v g="$esp" 'g != "" && $3 == g { printf "%s ", $1 }'); espdev=${espdev% }
-	# the fresh-install mark on the booted ESP
-	fresh=?; case $espdev in ''|*' '*) ;; *) mkdir -p /tmp/menu-esp && mount -t vfat -o ro "/dev/$espdev" /tmp/menu-esp 2>/dev/null &&
-		{ [ -f /tmp/menu-esp/fresh-install ] && fresh=yes || fresh=no; umount /tmp/menu-esp; } ;; esac
-	case $espdev in
-	'') echo "Booted from: ? (ESP ${esp:-unknown} not found)" >&2 ;;
-	*' '*) echo "Booted from: ? (ESP $esp on $espdev: a copy of the boot disk?)" >&2 ;;
-	*) echo "Booted from: $espdev (PARTUUID: $esp)$([ "$fresh" = yes ] && echo " (fresh-install)")" >&2
-		disk=$(readlink -f "/sys/class/block/$espdev/.."); disk=${disk##*/}
-		for p in /sys/class/block/$disk/*/partition; do [ "$(cat "$p")" = 2 ] && { p=${p%/partition}; p2=${p##*/}; }; done ;;
-	esac
-	# p2: (empty), or a pool that won't import (read-only, under a temporary name, then exported
-	# again: the boot disk's own pool, which preinit imports anyway): (?corrupt)
-	t=$(f "$p2" 2); [ "$t" != - ] || t="(empty)"
-	g=$(f "$p2" 6)
-	if [ -n "$p2" ] && [ "$g" != - ]; then
-		if [ "$(echo "$info" | awk -v m="$(f "$p2" 7)" '$7 == m' | wc -l)" -gt 1 ]; then
-			t="$t (collision)"   # another partition holds p2's member: not imported (op_devs)
-		else
-			n=$(op_import "$g" ro 2>/dev/null) && op_close "$n" || t="$t (?corrupt)"
-		fi
-	fi
-	pin=$(efivar "$PIN")   # the pinned pool
-	echo "Pinned pool: ${pin:-not set}, p2: ${p2:-none}${p2:+ $t}" >&2
-	# ZFS pools, the choice: the partitions grouped by pool GUID. A member GUID on two partitions
-	# is a copy: that pool is listed but refused (which one is the copy can't be told)
-	# missing: the members the pool's latest config lists that no partition holds. As ZFS, from the
-	# label with the highest txg: per top-level vdev its members, and the count of top-level vdevs
-	# (one none of the partitions belongs to counts as one)
-	# A partition whose member that config doesn't list any more is shown (stale)
-	pools=$(echo "$info" | awk '$6 != "-" { name[$6] = $5; rec[$6] = rec[$6] " " $1 SUBSEP $7 SUBSEP $9; n[$7]++; pg[$7] = $6; have[$6, $7] = 1
-			t = $11 + 0; if (!(($6, $9) in bt) || t > bt[$6, $9]) { bt[$6, $9] = t; lv[$6, $9] = $8 }
-			if (!($6 in nt) || t > nt[$6]) { nt[$6] = t; nch[$6] = $10 } }
-		END { for (m in n) if (n[m] > 1) dup[pg[m]] = 1
-			for (k in lv) { split(k, p, SUBSEP); ntop[p[1]]++; c = split(lv[k], l, ",")
-				for (x = 1; x <= c; x++) if (l[x] != "-") { tot[p[1]]++; if (!((p[1], l[x]) in have)) miss[p[1]]++ } }
-			for (g in name) { x = nch[g] - ntop[g]; if (x > 0) { miss[g] += x; tot[g] += x }
-				d = ""; c = split(rec[g], r, " ")
-				for (x = 1; x <= c; x++) { split(r[x], f, SUBSEP)
-					d = d " " f[1] ((("," lv[g, f[3]] ",") ~ ("," f[2] ",")) ? "" : "(stale)") }
-				print name[g], g, (g in dup) ? 1 : 0, miss[g] + 0, tot[g] + 0, d } }' | sort)
-	echo >&2; echo "Select Data Partition:" >&2
-	rm -f /tmp/menu-ds.*
-	set --
-	while read -r name g dup miss tot devs; do
-		[ -n "$g" ] || continue
-		# its datasets, newest first (cr_txg), without the pool's name: read by zdb in userspace from
-		# this pool's partitions only (opened by GUID, zdb names the pool by that); none on a collision
-		: > "/tmp/menu-ds.$g"
-		if [ "$dup" != 1 ]; then
-			set -f; o=; for d in $devs; do o="$o -p /dev/$d"; done; set +f
-			# (?corrupt): zdb can't read it (no "Dataset mos"); (empty): no datasets
-			zdb -e $o -d "$g" 2>/dev/null | awk '
-				function c(x,  p, n, i, r) { n = split(x, p, "/")   # each part of the name, joined by /
-					for (i = 1; i <= n; i++) { gsub(/[^A-Za-z0-9._:-]/, "", p[i]); r = r (i > 1 ? "/" : "") p[i] }
-					return substr(r, 1, 60) }
-				$1 == "Dataset" && $2 == "mos" { ok = 1 }
-				$1 == "Dataset" && $2 ~ /\// && $2 !~ /[@$%]/ { t = $0; sub(/.*cr_txg /, "", t); n = $2
-					sub(/^[^\/]*/, "", n); print t + 0, c(n); ds = 1 }
-				END { if (!ok) print 0, "(?corrupt)"; else if (!ds) print 0, "(empty)" }' |
-				sort -rn | cut -d' ' -f2- > "/tmp/menu-ds.$g"
-		fi
-		# here only overlay pools (named openwrt-overlay, or with an /overlay dataset); all: v
-		[ "$name" = openwrt-overlay ] || grep -q '^/overlay\(/\|$\)' "/tmp/menu-ds.$g" || continue
-		mark=" "; [ "$g" = "$pin" ] && mark="*"   # the pinned pool
-		set -- "$@" "$g:$dup"; printf '%s%2d. %-20s %-20s %s\n' "$mark" $# "$name" "$g" "$devs" >&2
-		if [ "$dup" = 1 ]; then echo "       ZFS member collision: unplug one" >&2; continue; fi
-		[ "$miss" = 0 ] || echo "       missing: $miss of $tot members" >&2
-		head -n1 "/tmp/menu-ds.$g" | sed 's/^/       /' >&2
-		[ "$(wc -l < "/tmp/menu-ds.$g")" -le 1 ] || echo "       ..." >&2
-	done <<EOP
-$pools
-EOP
-	[ $# -gt 0 ] || echo "  (none yet)" >&2
-	echo "  v. View all datasets..." >&2
-	echo "  p. View partitions..." >&2
-	[ -n "$OVERLAY_NEW" ] && echo "  n. New pool on $OVERLAY_NEW (erases it)..." >&2
-	[ -n "$OVERLAY_EXPECT" ] && echo "  a. Expected course of action" >&2
-	[ -n "$OVERLAY_EXPECT" ] && { echo >&2; echo "Expected course of action: $OVERLAY_EXPECT" >&2; }
-	printf 'Pool [%sv, p%s%s, Enter: list again]: ' "$([ $# -gt 0 ] && echo "1-$#, ")" "${OVERLAY_NEW:+, n}" "${OVERLAY_EXPECT:+, a}" >&2
-	read -r c || exit 1
-	[ "$c" = a ] && [ -n "$OVERLAY_EXPECT" ] && { echo auto; exit 0; }
-	[ "$c" = n ] && [ -n "$OVERLAY_NEW" ] && confirm "New pool on $OVERLAY_NEW?" && { echo new; exit 0; }
-	if [ "$c" = v ]; then   # every pool and all its datasets, on their own page
-		cls; echo "All datasets:" >&2
-		echo "$pools" | while read -r name g dup miss tot devs; do
-			[ -n "$g" ] || continue
-			printf '  %-20s %-20s %s\n' "$name" "$g" "$devs" >&2
-			[ "$dup" = 1 ] && echo "       ZFS member collision: unplug one" >&2
-			[ "$miss" = 0 ] || echo "       missing: $miss of $tot members" >&2
-			sed 's/^/       /' "/tmp/menu-ds.$g" >&2
-		done
-		printf 'Back [Enter]: ' >&2; read -r c || exit 1; continue
-	fi
-	if [ "$c" = p ]; then   # the partitions, on their own page
-		cls; echo "Partitions:" >&2
-		for d in $parts; do
-			size=$(awk '{ s = $1 * 512; split("B K M G T", u); for (n = 1; s >= 1024 && n < 5; n++) s /= 1024
-				printf "%.0f%s", s, u[n] }' "/sys/class/block/$d/size")
-			l=$(f "$d" 4); [ "$(f "$d" 6)" = - ] || l=   # ZFS names only in the pool list
-			[ "$l" = - ] && l=
-			t=$(f "$d" 2); [ "$t" != - ] || t=
-			printf '  %-10s %6s  %-10s %s\n' "$d" "$size" "$t" "$l" >&2
-		done
-		printf 'Back [Enter]: ' >&2; read -r c || exit 1; continue
-	fi
-	case $c in ''|*[!0-9]*) continue ;; esac
-	[ "$c" -ge 1 ] && [ "$c" -le $# ] || continue
-	eval "g=\"\${$c}\""
-	[ "${g#*:}" = 1 ] && { echo "ZFS member collision: unplug one" >&2; continue; }
-	pool_page "${g%:*}" && { echo "${g%:*}"; exit 0; }
-done
+Shows the build, the boot disk and its p2, the pin, and the overlay pools found on the disks;
+asks for one and prints its GUID on stdout (or "auto" / "new", see preinit below). Pages and
+prompts go to stderr, answers are read from stdin (the console).
+
+Where the information comes from:
+- the kernel lists the partitions (/sys/class/block/*/partition);
+- blkid says what each one claims to be (type, partition GUID, label);
+- for ZFS, op_label (overlay-pool.sh: zdb -l, all 4 label copies, the newest good one) gives the
+  pool's name and GUID, the member's GUID, its top-level vdev's members, the number of top-level
+  vdevs and the label's txg; between a pool's members, the highest txg wins, as in ZFS;
+- each pool's datasets come from zdb -e -d (userspace, read-only, from its own partitions only).
+Nothing is imported to show this, except p2's pool: a read-only test import (temporary name).
+Changes to a pool (carry, destroy, promote, join) are done by overlay-pool.sh's op_ functions.
+
+Disks can claim anything: only [A-Za-z0-9._:-] of what they say is shown, and copies (two
+partitions with one member GUID) are flagged and never imported.
+
+From preinit (80_mount_root): OVERLAY_EXPECT is what it would do ("a" prints auto), and
+OVERLAY_NEW the partition a fresh install may make a new pool on ("n" prints new).
+"""
+import fcntl
+import glob
+import os
+import re
+import subprocess
+import sys
+
+LIB = "/lib/functions/overlay-pool.sh"
+PIN = "/sys/firmware/efi/efivars/OverlayPool-b5c36acc-928a-42b5-9ba5-77e325cdceeb"   # the pinned pool's GUID
+LOADER = "/sys/firmware/efi/efivars/LoaderDevicePartUUID-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
+EXPECT = os.environ.get("OVERLAY_EXPECT", "")
+NEW = os.environ.get("OVERLAY_NEW", "")
+
+
+# --- small helpers ---------------------------------------------------------------------------
+
+def say(*lines):
+    for line in lines:
+        sys.stderr.write(line + "\n")
+    sys.stderr.flush()
+
+
+def ask(prompt):
+    sys.stderr.write(prompt)
+    sys.stderr.flush()
+    line = sys.stdin.readline()
+    if not line:
+        sys.exit(1)
+    return line.strip()
+
+
+def confirm(question):
+    return ask(question + " Type yes: ") == "yes"
+
+
+def cls():
+    """A clear screen before each page (not on a dumb terminal)."""
+    if os.environ.get("TERM") != "dumb":
+        sys.stderr.write("\033[2J\033[H")
+
+
+def clean(s, keep="A-Za-z0-9._:-"):
+    """What a disk says, limited to harmless characters."""
+    return re.sub("[^" + keep + "]", "", s or "")[:60]
+
+
+def clean_path(s):
+    """A dataset name: each part cleaned, joined by /."""
+    return "/".join(clean(p) for p in (s or "").split("/"))[:60]
+
+
+def run(*cmd):
+    """A command's output (stdout), "" if it can't run; its stderr is dropped."""
+    try:
+        return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True).stdout
+    except OSError:
+        return ""
+
+
+def op(fn, *args):
+    """An overlay-pool.sh function: (exit status, output). Its messages go to the console."""
+    r = subprocess.run(["sh", "-c", '. "$0"; "$@"', LIB, fn, *args], stdout=subprocess.PIPE, text=True)
+    return r.returncode, r.stdout.strip()
+
+
+def efivar(path):
+    """An EFI variable's value (after its 4 attribute bytes), as text."""
+    try:
+        with open(path, "rb") as f:
+            raw = f.read()[4:]
+    except OSError:
+        return ""
+    return clean(raw.decode("utf-16-le" if path == LOADER else "ascii", "ignore"), "A-Za-z0-9-")
+
+
+def size(dev):
+    with open(f"/sys/class/block/{dev}/size") as f:
+        n = int(f.read()) * 512
+    for unit in "BKMGT":
+        if n < 1024 or unit == "T":
+            return f"{n:.0f}{unit}"
+        n /= 1024
+
+
+# --- what's on the disks ---------------------------------------------------------------------
+
+class Part:
+    """A partition: what blkid and its ZFS label say."""
+    def __init__(self, dev, blk):
+        self.dev = dev
+        self.type = clean(blk.get("TYPE"))
+        self.partuuid = clean(blk.get("PARTUUID"), "A-Za-z0-9-").lower()
+        self.label = clean(blk.get("LABEL"))
+        f = op("op_label", dev)[1].split()
+        f += ["-"] * (7 - len(f))
+        self.pool_name, self.pool, self.member, leaves, self.top, nch, txg = f[:7]
+        self.leaves = [x for x in leaves.split(",") if x != "-"]
+        self.children = int(nch) if nch.isdigit() else 0
+        self.txg = int(txg) if txg.isdigit() else 0
+
+
+class Pool:
+    """A pool, from its members' labels: name, partitions, copies, missing and stale members."""
+    def __init__(self, guid):
+        self.guid, self.name, self.parts = guid, "", []
+        self.collision, self.missing, self.total, self.stale = False, 0, 0, set()
+        self.datasets, self.readable = [], True
+
+    def finish(self):
+        members = [p.member for p in self.parts]
+        self.collision = len(members) != len(set(members))
+        # the pool's latest config, as ZFS: per top-level vdev, its members from the newest label;
+        # the number of top-level vdevs from the newest label of all
+        newest = {}
+        for p in self.parts:
+            if p.top not in newest or p.txg > newest[p.top].txg:
+                newest[p.top] = p
+        latest = max(self.parts, key=lambda p: p.txg)
+        self.name = latest.pool_name
+        listed = {m for p in newest.values() for m in p.leaves}
+        self.stale = {p.dev for p in self.parts if p.member not in newest[p.top].leaves}
+        gone = max(latest.children - len(newest), 0)   # top-level vdevs none of the partitions belongs to
+        self.missing = len(listed - set(members)) + gone
+        self.total = len(listed) + gone
+
+    def devs(self):
+        return " ".join(p.dev + ("(stale)" if p.dev in self.stale else "") for p in self.parts)
+
+    def zdb_d(self):
+        """zdb -e -d of this pool, read from its own partitions only (userspace, read-only)."""
+        return run("zdb", "-e", *[x for p in self.parts for x in ("-p", "/dev/" + p.dev)], "-d", self.guid)
+
+    def read_datasets(self):
+        """Its datasets, newest first (cr_txg), without the pool's name; none on a collision."""
+        if self.collision:
+            return
+        out = self.zdb_d()
+        self.readable = bool(re.search(r"^Dataset mos ", out, re.M))
+        found = []
+        for m in re.finditer(r"^Dataset (\S+) .*cr_txg (\d+)", out, re.M):
+            name = m.group(1)
+            if "/" in name and not re.search(r"[@$%]", name):   # opened by GUID: zdb names the pool by it
+                found.append((int(m.group(2)), clean_path(name.split("/", 1)[1])))
+        self.datasets = ["/" + n for _, n in sorted(found, reverse=True)]
+
+    def is_overlay(self):
+        return self.name == "openwrt-overlay" or any(d == "/overlay" or d.startswith("/overlay/") for d in self.datasets)
+
+    def lines(self):
+        """What's said under the pool: a collision, missing members, its datasets."""
+        if self.collision:
+            return ["ZFS member collision: unplug one"], []
+        head = [f"missing: {self.missing} of {self.total} members"] if self.missing else []
+        if not self.readable:
+            return head + ["(?corrupt)"], []
+        return head, self.datasets or ["(empty)"]
+
+
+def scan():
+    """Every partition (kernel), what it claims (blkid, op_label), and the pools they make up."""
+    blk, cur = {}, None
+    for line in run("blkid", "-c", "/dev/null", "-o", "export").splitlines():
+        k, _, v = line.partition("=")
+        if k == "DEVNAME":
+            cur = blk.setdefault(v.rsplit("/", 1)[-1], {})
+        elif cur is not None:
+            cur[k] = v
+    devs = [p.split("/")[-2] for p in sorted(glob.glob("/sys/class/block/*/partition"))]
+    parts = [Part(d, blk.get(d, {})) for d in devs]
+    pools = {}
+    for p in parts:
+        if p.pool != "-":
+            pools.setdefault(p.pool, Pool(p.pool)).parts.append(p)
+    for pool in pools.values():
+        pool.finish()
+        pool.read_datasets()
+    return parts, sorted(pools.values(), key=lambda x: (x.name, x.guid))
+
+
+def boot_disk(parts):
+    """The booted ESP's GUID (systemd-stub), the partitions holding it, and that disk's p2."""
+    esp = efivar(LOADER).lower()
+    hits = [p for p in parts if esp and p.partuuid == esp]
+    if len(hits) != 1:
+        return esp, hits, None
+    disk = os.path.basename(os.path.realpath(f"/sys/class/block/{hits[0].dev}/.."))
+    p2 = None
+    for path in glob.glob(f"/sys/class/block/{disk}/*/partition"):
+        with open(path) as f:
+            if f.read().strip() == "2":
+                p2 = next((p for p in parts if p.dev == path.split("/")[-2]), None)
+    return esp, hits, p2
+
+
+def fresh_install(esp_dev):
+    """The fresh-install mark on the booted ESP (mounted read-only for a moment)."""
+    os.makedirs("/tmp/menu-esp", exist_ok=True)
+    if subprocess.run(["mount", "-t", "vfat", "-o", "ro", "/dev/" + esp_dev, "/tmp/menu-esp"],
+                      stderr=subprocess.DEVNULL).returncode != 0:
+        return False
+    try:
+        return os.path.exists("/tmp/menu-esp/fresh-install")
+    finally:
+        subprocess.run(["umount", "/tmp/menu-esp"])
+
+
+def build():
+    """This build's version (/etc/openwrt_release) and dataset (the UKI's command line)."""
+    rel = {}
+    try:
+        with open("/etc/openwrt_release") as f:
+            for line in f:
+                k, _, v = line.strip().partition("=")
+                rel[k] = v.strip("'\"")
+    except OSError:
+        pass
+    with open("/proc/cmdline") as f:
+        m = re.search(r"ramroot\.verity=\d+:([0-9a-f]{12})", f.read())
+    return f"{rel.get('DISTRIB_RELEASE', '?')} {rel.get('DISTRIB_REVISION', '?')}", ("build-" + m.group(1)) if m else ""
+
+
+# --- the pages -------------------------------------------------------------------------------
+
+def header(parts, version, this):
+    """Build, boot disk, pin and p2; returns p2 (a Part, or None)."""
+    say(f"Build: {version}, dataset {this or '? (not the RAM layout)'}")
+    esp, hits, p2 = boot_disk(parts)
+    if not hits:
+        say(f"Booted from: ? (ESP {esp or 'unknown'} not found)")
+    elif len(hits) > 1:
+        say(f"Booted from: ? (ESP {esp} on {' '.join(p.dev for p in hits)}: a copy of the boot disk?)")
+    else:
+        say(f"Booted from: {hits[0].dev} (PARTUUID: {esp})" + (" (fresh-install)" if fresh_install(hits[0].dev) else ""))
+    text = "none"
+    if p2:
+        text = p2.dev + " " + (p2.type or "(empty)")
+        if p2.pool != "-":
+            if sum(1 for p in parts if p.member == p2.member) > 1:
+                text += " (collision)"   # another partition holds p2's member: not imported
+            else:   # the boot disk's own pool, which preinit imports anyway: read-only, then exported
+                rc, name = op("op_import", p2.pool, "ro")
+                if rc == 0:
+                    op("op_close", name)
+                else:
+                    text += " (?corrupt)"
+    say(f"Pinned pool: {efivar(PIN) or 'not set'}, p2: {text}")
+    return p2
+
+
+def page_datasets(pools):
+    """v: every pool found, with all its datasets."""
+    cls()
+    say("All datasets:")
+    for pool in pools:
+        say(f"  {pool.name:<20} {pool.guid:<20} {pool.devs()}")
+        head, datasets = pool.lines()
+        say(*("       " + x for x in head + datasets))
+    ask("Back [Enter]: ")
+
+
+def page_partitions(parts):
+    """p: every partition, its size and type."""
+    cls()
+    say("Partitions:")
+    for p in parts:
+        label = "" if p.pool != "-" else p.label   # ZFS names only on the pool pages
+        say(f"  {p.dev:<10} {size(p.dev):>6}  {p.type:<10} {label}")
+    ask("Back [Enter]: ")
+
+
+def page_pool(pool, this, p2):
+    """One pool: its builds and what can be done with them. True: boot from it.
+
+    Viewing reads it with zdb (nothing imported); i imports it read-write under a temporary name
+    for destroy, promote and join, until b. A carry from the view imports it for that only."""
+    imported = ""
+
+    def rw(fn, *args):   # fn POOL ARGS with the pool read-write
+        if imported:
+            return op(fn, imported, *args)[0] == 0
+        rc, name = op("op_import", pool.guid, "rw")
+        if rc != 0:
+            return False
+        ok = op(fn, name, *args)[0] == 0
+        op("op_close", name)
+        return ok
+
+    while True:
+        cls()
+        # its builds, oldest first, and which were carried: op_carry's @carry-<build> snapshot
+        # (on the source; on the carried build itself once promoted)
+        out = pool.zdb_d()
+        bad = not re.search(r"^Dataset mos ", out, re.M)
+        txg, carried = {}, {}
+        for m in re.finditer(r"^Dataset [^/\s]+/overlay/(build-[0-9a-f]+)(?:@carry-(build-[0-9a-f]+))? .*cr_txg (\d+)", out, re.M):
+            if not m.group(2):
+                txg[m.group(1)] = int(m.group(3))
+            elif m.group(2) != m.group(1):
+                carried[m.group(2)] = m.group(1)
+        builds = sorted(txg, key=txg.get)
+        has_this = not this or this in txg
+        can_join = imported and p2 and op("op_blank", p2.dev)[0] == 0
+
+        say(f"Pool {pool.name} ({pool.guid}) on {' '.join(op('op_devs', pool.guid)[1].split())}" +
+            (" (imported)" if imported else ""))
+        if imported:
+            resilver, free = op("op_resilver", imported)[1], op("op_free", imported)[1]
+            if resilver:
+                say("   resilvering: " + resilver)
+            say(f"   {int(free) // 1048576 if free.isdigit() else '?'} MiB free")
+        say("   builds:")
+        for i, b in enumerate(builds, 1):
+            say(f"  {i}. {b}" + ("   <- matching build" if b == this else "") +
+                (f"   (carried from {carried[b]})" if b in carried else ""))
+        if not builds:
+            say("  (?corrupt)" if bad else "  (no builds)")
+        if has_this:
+            say("  u. Boot from this pool")
+        if this and builds and not has_this:
+            say(f"  c. Carry {builds[-1]} to {this}...")
+        if not imported and not bad:
+            say("  i. Import (destroy, promote, join)...")
+        if imported and builds:
+            say("  dN. Destroy build N...   pN. Promote build N")
+        if can_join:
+            say(f"  j. Join: mirror onto {p2.dev}...")
+        c = ask("Choice [b: back" + (", exports it" if imported else "") + "]: ")
+
+        if c in ("b", "u") and (c == "b" or has_this):
+            if imported:
+                op("op_close", imported)
+            return c == "u"
+        if c == "c" and this and builds and not has_this:
+            subprocess.run(["sh", "-c", '. "$0"; op_warn_carry "$1" "$2"', LIB, builds[-1], this])
+            if confirm(f"Carry {builds[-1]} to {this}?"):
+                rw("op_carry", builds[-1], this)
+        elif c == "i" and not imported and not bad:
+            if confirm(f"Import pool {pool.name} ({pool.guid}) read-write?"):
+                rc, name = op("op_import", pool.guid, "rw")
+                imported = name if rc == 0 else ""
+        elif imported and re.fullmatch(r"[dp]\d+", c) and 1 <= int(c[1:]) <= len(builds):
+            b = builds[int(c[1:]) - 1]
+            if c[0] == "p":
+                rw("op_promote", b)
+            elif confirm(f"Destroy {b}?"):
+                rw("op_destroy", b)
+        elif c == "j" and can_join:
+            if confirm(f"Mirror pool {pool.name} ({pool.guid}) onto {p2.dev} (erases {p2.dev})?"):
+                rw("op_join", p2.dev)
+
+
+def main():
+    lock = open("/tmp/overlay-pool.lock", "w")   # one user of overlay-pool.sh at a time (as op_lock)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        say("overlay-pool: in use (/tmp/overlay-pool.lock)")
+        sys.exit(1)
+    version, this = build()
+    pin = efivar(PIN)
+    while True:
+        cls()
+        parts, pools = scan()
+        p2 = header(parts, version, this)
+        say("", "Select Data Partition:")
+        shown = [p for p in pools if p.is_overlay()]   # every pool: v
+        for i, pool in enumerate(shown, 1):
+            say(f"{'*' if pool.guid == pin else ' '}{i:2}. {pool.name:<20} {pool.guid:<20} {pool.devs()}")
+            head, datasets = pool.lines()
+            say(*("       " + x for x in head + datasets[:1] + (["..."] if len(datasets) > 1 else [])))
+        if not shown:
+            say("  (none yet)")
+        say("  v. View all datasets...", "  p. View partitions...")
+        if NEW:
+            say(f"  n. New pool on {NEW} (erases it)...")
+        if EXPECT:
+            say("  a. Expected course of action", "", "Expected course of action: " + EXPECT)
+        keys = ([f"1-{len(shown)}"] if shown else []) + ["v", "p"] + (["n"] if NEW else []) + (["a"] if EXPECT else [])
+        c = ask(f"Pool [{', '.join(keys)}, Enter: list again]: ")
+
+        if c == "a" and EXPECT:
+            print("auto")
+            return
+        if c == "n" and NEW and confirm(f"New pool on {NEW}?"):
+            print("new")
+            return
+        if c == "v":
+            page_datasets(pools)
+        elif c == "p":
+            page_partitions(parts)
+        elif c.isdigit() and 1 <= int(c) <= len(shown):
+            pool = shown[int(c) - 1]
+            if pool.collision:
+                ask("ZFS member collision: unplug one. [Enter]: ")
+            elif page_pool(pool, this, p2):
+                print(pool.guid)
+                return
+
+
+if __name__ == "__main__":
+    main()
