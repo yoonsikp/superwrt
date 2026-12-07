@@ -14,9 +14,13 @@ op_devs() {
 }
 
 # op_import GUID ro|rw: imports that pool from its own partitions only, not mounted (-N), no
-# cachefile; ro writes nothing to the disks. Prints the pool's name
+# cachefile; ro writes nothing to the disks. Prints the pool's name. A pool imported already (the
+# running overlay) is used as it is: OP_OURS is then empty, and op_close leaves it imported
 op_import() {
-	local d o= ro=
+	local d o= ro= n
+	n=$(zpool list -H -o name,guid 2>/dev/null | awk -v g="$1" '$2 == g { print $1 }')
+	[ -z "$n" ] || { OP_OURS=; echo "$n"; return 0; }
+	OP_OURS=1
 	for d in $(op_devs "$1"); do o="$o -d /dev/$d"; done
 	[ -n "$o" ] || { echo "no partitions of pool $1" >&2; return 1; }
 	[ "$2" = ro ] && ro="-o readonly=on"
@@ -26,6 +30,19 @@ op_import() {
 
 # op_export POOL
 op_export() { zpool export "$1"; }
+
+# op_close POOL: exports it if op_import imported it
+op_close() { [ -z "$OP_OURS" ] || op_export "$1"; }
+
+# op_reopen GUID POOL ro|rw: the pool again, read-only or read-write (a pool of ours is exported
+# and imported again; one imported already stays as it is). Prints its name
+op_reopen() { op_close "$2" && op_import "$1" "$3"; }
+
+# op_free POOL: bytes free for the overlay
+op_free() { zfs get -Hp -o value available "$1/overlay"; }
+
+# op_blank DEV: DEV holds no ZFS label (it may be joined)
+op_blank() { ! zdb -l "/dev/$1" 2>/dev/null | grep -q '^    pool_guid: '; }
 
 # op_builds POOL: its build datasets, oldest first (createtxg: in the pool's own order, not a clock)
 op_builds() {
