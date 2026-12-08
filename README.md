@@ -45,7 +45,7 @@ lxc.cgroup2.devices.allow = c 226:128 rwm
 lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0
 ```
 
-Restart the desktop service with `/etc/init.d/desktop restart`. Then, inside the container, as a regular user:
+Run `/etc/init.d/desktop restart` to load the new config. Then, inside the container, as a regular user:
 ```
 # Wayland (mouse, keyboard, display)
 export WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0
