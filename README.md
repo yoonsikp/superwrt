@@ -47,10 +47,10 @@ lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,crea
 
 Inside the container, as an unprivileged user:
 ```
-# Wayland Environment (mouse, keyboard, display)
+# Wayland (mouse, keyboard, display)
 export WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0
 
-# PulseAudio Environment (defaults to output-only)
+# PulseAudio (defaults to output-only)
 export PULSE_SERVER=unix:/mnt/slot/pulse/native
 
 brave-browser
