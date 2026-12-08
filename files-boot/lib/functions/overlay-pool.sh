@@ -130,48 +130,41 @@ op_newest() { op_builds "$1" | tail -n1; }
 # op_has_build POOL BUILD: that build (build-<hash>) has its dataset
 op_has_build() { zfs list "$1/overlay/$2" >/dev/null 2>&1; }
 
+# op_snapname BUILD: a snapshot name not used before: carry-BUILD-<8 random hex> (snapshots move
+# between builds when one is promoted, so two must never share a name)
+op_snapname() { echo "carry-$1-$(cut -c1-8 /proc/sys/kernel/random/uuid)"; }
+
 # op_carry POOL FROM TO: TO (build-<hash>) gets a copy of FROM's whole overlay: a snapshot of FROM
-# and a clone of it, promoted at once: the snapshot is then TO's (TO@carry-TO) and FROM depends on
-# it, so FROM, the old build, is the one that can be destroyed. Copy-on-write: instant, no space
-# until either changes. Unlike sysupgrade, everything comes along (installed packages, changed
-# files), which can break on another build
+# and a clone of it, promoted at once: the snapshot is then TO's and FROM depends on it.
+# Copy-on-write: instant, no space until either changes. Unlike sysupgrade, everything comes along
+# (installed packages, changed files), which can break on another build
 op_carry() {
-	local s="$1/overlay/$2@carry-$3"
+	local s; s="$1/overlay/$2@$(op_snapname "$3")"
 	op_has_build "$1" "$3" && { echo "$1/overlay/$3 exists already" >&2; return 1; }
 	zfs snapshot "$s" && zfs clone -o mountpoint=legacy "$s" "$1/overlay/$3" && zfs promote "$1/overlay/$3"
 }
 
-# op_is_clone POOL BUILD: that build's dataset is a clone (op_carry); its origin is printed
-op_is_clone() {
-	local o; o=$(zfs get -H -o value origin "$1/overlay/$2" 2>/dev/null) && [ -n "$o" ] && [ "$o" != - ] && echo "$o"
-}
+# op_snap POOL BUILD: a snapshot of that build as it is now
+op_snap() { zfs snapshot "$1/overlay/$2@$(op_snapname "$2")"; }
 
-# op_destroy POOL BUILD: removes that build's dataset, with its own snapshots. A clone's origin
-# snapshot stays (after op_carry: the new build as it was when carried, a point to go back to).
-# Refused: the mounted overlay, and a dataset whose own snapshots have clones (op_promote one of
-# those first)
+# op_destroy POOL BUILD: removes that build's dataset, with the snapshots that are still its own.
+# Builds cloned from its snapshots stay whole: the one cloned from the newest such snapshot is
+# promoted first (it takes that snapshot and all older ones; the others then hang off it), so
+# builds can be destroyed in any order. Refused: the mounted overlay
 op_destroy() {
-	local d="$1/overlay/$2" s
+	local d="$1/overlay/$2" s c
 	zfs list "$d" >/dev/null 2>&1 || { echo "$d: no such dataset" >&2; return 1; }
 	grep -q "^$d /overlay " /proc/mounts && { echo "$d: the running overlay" >&2; return 1; }
-	for s in $(zfs list -H -o name -t snapshot "$d" 2>/dev/null); do
-		[ "$(zfs get -H -o value clones "$s")" = - ] ||
-			{ echo "$d: $s has clones ($(zfs get -H -o value clones "$s")): op_promote first" >&2; return 1; }
+	for s in $(zfs list -H -o name -t snapshot -S createtxg -d 1 "$d" 2>/dev/null); do
+		c=$(zfs get -H -o value clones "$s"); [ "$c" = - ] && continue
+		zfs promote "${c%%,*}" || return 1
+		break
 	done
 	zfs destroy -r "$d"
 }
 
-# op_snap POOL BUILD: a snapshot of that build as it is now, named as a carry onto itself leaves it
-# (BUILD@carry-BUILD); fails if it has one already
-op_snap() { zfs snapshot "$1/overlay/$2@carry-$2"; }
-
-# op_promote POOL BUILD: a clone stops depending on its origin (zfs promote: the snapshot moves to
-# it), so the build it came from can be destroyed
-op_promote() { op_is_clone "$1" "$2" >/dev/null || { echo "$1/overlay/$2: not a clone" >&2; return 1; }
-	zfs promote "$1/overlay/$2"; }
-
 # op_prune POOL [KEEP]: destroys all but the newest KEEP (default 2) builds; skips the running
-# overlay and builds that others depend on (op_destroy refuses them)
+# overlay (op_destroy refuses it)
 op_prune() {
 	local d n; n=$(op_builds "$1" | wc -l)
 	for d in $(op_builds "$1" | head -n $((n > ${2:-2} ? n - ${2:-2} : 0))); do
@@ -196,6 +189,6 @@ Carrying $1 to $2:
 - the older the build carried the riskier
 - $1 is kept and still boots with its own build
 - $2 gets a snapshot of this moment
-- to undo: import the pool then promote $1 and destroy $2
+- to undo: import the pool and destroy $2
 EOF
 }
