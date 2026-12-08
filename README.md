@@ -43,7 +43,7 @@ lxc-create -n $NAME -B best -t download -- -d debian -r trixie -a amd64
 
 Edit the LXC config for desktop1:
 ```
-# Add this mount, replacing /1/ with the desired slot (e.g. 1 to 6)
+# Add this mount, replacing /1/ with the desired workspace (e.g. 1 to 6)
 lxc.mount.entry = /run/desktop-lxc/1/share mnt/slot none bind,create=dir 0 0
 
 # Make sure it's bridged to the local network
