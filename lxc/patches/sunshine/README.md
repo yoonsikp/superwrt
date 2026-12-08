@@ -194,8 +194,8 @@ reaches X11 programs (below). Tested on the box with this package.
 
 **Capture:** KWin's own screencast (`kwingrab`, chosen by itself; no
 `capture` setting). It sends the frames over PipeWire, so the desktop needs
-PipeWire running (`pipewire`, `wireplumber`; not masked, unlike the sound
-servers in `desktop-session.service`'s notes). Without it: `[kwingrab]
+PipeWire running (`pipewire`, `wireplumber`; not masked, unlike a desktop
+that only plays sound through its slot). Without it: `[kwingrab]
 Failed to create PipeWire context`, then every encoder fails ("Unable to
 find display or encoder"). KWin allows the screencast to Sunshine through
 the package's `dev.lizardbyte.app.Sunshine.kwin.desktop` (only
@@ -232,5 +232,5 @@ leaves out:
 
 **Sound** isn't streamed: Sunshine records the monitor of its own
 `sink-sunshine-stereo`, which desktop0's `sec_pulse` refuses ("pa_simple_new()
-failed: Access denied"; see `../../misc/audio.md`, `full_audio` for a
+failed: Access denied"; see `../../desktop0/audio.md`, `full_audio` for a
 desktop that may record).

@@ -86,13 +86,13 @@ does the reverse.
 | `…/usr/local/bin/slot-socket` | one `sec_ctx_wl` per slot, restarted if it exits, stops with sway |
 | `…/usr/local/bin/login-shell` | Ctrl+Alt+0: switch to `SYSTEM`, focus the root shell there or start one (app id `system-login-shell`, assigned to `SYSTEM`); one start at a time (`flock`); foot with JetBrains Mono 11 (`monospace` for what it lacks), no middle-click paste |
 | `lxc/desktop0/sec_ctx_wl.c` | creates a tagged socket (see below) |
-| `lxc/desktop0/sec_pulse.c` | PulseAudio proxy per slot: playback yes, recording no ([audio.md](audio.md)) |
+| `lxc/desktop0/sec_pulse.c` | PulseAudio proxy per slot: playback yes, recording no ([audio.md](../desktop0/audio.md)) |
 | `lxc/desktop0/Makefile` | builds `sec_ctx_wl` and `sec_pulse` (inside the build) |
 | `files-desktop/usr/libexec/desktop0-devices` | on the host: which input devices and GPU cards desktop0 gets (the device files' group), and their fake udev database (`/run/desktop0-udev`, desktop0's `/run/udev`, read-only) |
 | `files-desktop/etc/config/desktop` | host settings: `all_input` (below) |
 | `files-desktop/usr/share/lxc-system/desktop0/config` | desktop0's LXC config, used from `/rom` (read-only, verified) |
 | `lxc/misc/desktop.conf` | the config every desktop image carries (LXC's base, devices, render node, FUSE, TUN); a desktop from an image: [README.md](README.md) |
-| `lxc/misc/desktop-session.service` | for desktop1…6: their session (nested sway) as a systemd user service |
+| `README.md`, "Autostart a graphical session" | for desktop1…6: their session (nested sway) as a systemd user service, `desktop-session.service` |
 | `lxc/patches/kwin/` | KWin patch for nested scrolling (a KDE desktop) |
 | `lxc/patches/sunshine/` | Sunshine in a desktop: libvirtualhid patch for Wayland keyboard/mouse input, build instructions |
 | `files-desktop/etc/sway/config` | **local sway settings** (outputs, keyboard layout), edited on the host |
@@ -187,9 +187,9 @@ lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,crea
 Inside, start the session as a Wayland client of desktop0, e.g. nested
 sway, as a systemd user service with lingering: it starts at boot without
 a login, and systemd provides `XDG_RUNTIME_DIR` and a session bus, so
-PipeWire/PulseAudio work too. The unit is
-[`lxc/misc/desktop-session.service`](desktop-session.service);
-copy it into the desktop (e.g. from the host to
+PipeWire/PulseAudio work too. The unit is in the top
+[`README.md`](../../README.md) ("Autostart a graphical session"); save it
+in the desktop as `desktop-session.service` (e.g. from the host to
 `/srv/lxc/desktopN/rootfs/root/`), then inside, as root (`USER` = the
 desktop's user):
 
@@ -335,8 +335,8 @@ loginctl enable-linger browser
 ```
 
 Then, on both, the session unit as above
-([`desktop-session.service`](desktop-session.service), copied in
-from the host, e.g. to `<lxcpath>/desktop2/rootfs/root/`), with cage
+(`desktop-session.service` from the top `README.md`, saved from the
+host, e.g. to `<lxcpath>/desktop2/rootfs/root/`), with cage
 instead of sway:
 
 ```
@@ -364,7 +364,7 @@ Snags:
 - Tested: Debian 13 unprivileged (picture, input, Brave). Not tested yet:
   Fedora 45, and sound in an unprivileged desktop (the socket folder is
   0755, the socket 0777, so its uid 2001000 should get through, as uid 1000
-  did in the chroot test in `audio.md`).
+  did in the chroot test in `lxc/desktop0/audio.md`).
 
 - The container's rootfs path must be passable (`x`) for its root (host
   uid 2000000): fine under `/srv/lxc` (0755), not under a 0700 directory.
@@ -805,4 +805,4 @@ its own, from the same source).
 - **Unprivileged containers:** desktops: above ("Unprivileged desktop");
   desktop0 and the render node's ownership: `ideas.md`.
 - **Audio:** not part of desktop0; desktops keep their own (PulseAudio with
-  `/dev/snd`) for now. Plan: `audio.md`.
+  `/dev/snd`) for now. Plan: `lxc/desktop0/audio.md`.

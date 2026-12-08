@@ -1,7 +1,7 @@
 #!/usr/bin/pulseaudio -nF
 # superwrt: PulseAudio's system instance on the host (/etc/init.d/pulseaudio,
 # user pulse), shared with desktop1. Replaces the package's system.pa
-# (lxc/audio.md). Changes from it:
+# (lxc/desktop0/audio.md). Changes from it:
 # - cards opened with module-alsa-card (their mixer: one hardware-backed
 #   volume) instead of module-detect (plain sinks, software volume only)
 # - its one socket is /run/pulse-share/native and accepts any client

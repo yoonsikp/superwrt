@@ -5,7 +5,7 @@ STOP=65
 USE_PROCD=1
 
 # superwrt: the pulseaudio-daemon package's init script, changed
-# (lxc/audio.md):
+# (lxc/desktop0/audio.md):
 # - START=90 (package: 99): before /etc/init.d/desktop (S99), so
 #   /run/pulse-share exists when desktop0 mounts it
 # - module loading allowed (no --disallow-module-loading): sound cards

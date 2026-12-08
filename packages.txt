@@ -163,7 +163,7 @@ kmod-sound-hda-intel
 kmod-sound-hda-codec-hdmi
 kmod-usb-audio
 alsa-utils
-# PulseAudio on the host, shared with desktop1 (lxc/audio.md); config in
+# PulseAudio on the host, shared with desktop1 (lxc/desktop0/audio.md); config in
 # files-desktop/etc/pulse/system.pa, init in files-desktop/etc/init.d/pulseaudio.
 # Pulls in libopenssl3 (new in this image).
 pulseaudio-daemon
