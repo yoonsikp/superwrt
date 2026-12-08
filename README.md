@@ -89,8 +89,8 @@ RestartSec=2
 WantedBy=default.target
 ```
 
-## Configuration (/etc/config/desktop)
-Here, you can disable autostart. Also, insecure inputs (i.e. USB mouse, keyboard, etc.) can be disabled. Use `full_audio '1'` for mic/monitor access.
+## Desktop Configuration
+The configuration is read from `/etc/config/desktop`. You can disable autostart, disable insecure inputs (i.e. USB mouse, keyboard, etc.), and enable `full_audio '1'` for mic/monitor access.
 ```
 # Desktop settings, after changing: /etc/init.d/desktop restart
 
