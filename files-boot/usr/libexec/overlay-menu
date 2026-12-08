@@ -390,7 +390,7 @@ def page_pool(pool, this, p2):
         if not imported and not bad:
             say("  i. Import (destroy, promote, snapshot, join)...")
         if imported and builds:
-            say("  dN. Destroy build N...   pN. Promote build N   kN. Snapshot build N")
+            say("  dN. Destroy build...   pN. Promote build   kN. Snapshot build")
         if can_join:
             say(f"  j. Join: mirror onto {p2.dev}...")
         c = ask("Choice [b: back" + (", exports it" if imported else "") + "]: ")
