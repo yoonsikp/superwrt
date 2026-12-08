@@ -68,8 +68,8 @@ brave-browser
 ```
 The browser should appear on the screen. 
 
-## Autostart a graphical session inside the container 
-A graphical session can start at boot, with a user-defined `systemd` service and `enable-linger`.
+## Autostart a graphical session
+A graphical session can start at boot inside the container, with a user-defined `systemd` service and `enable-linger`.
 
 ```
 mkdir -p /home/browser/.config/systemd/user/
