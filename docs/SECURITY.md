@@ -97,11 +97,6 @@ boot menu or editable command line.
         boot; unlocked in preinit (`tpm2-tools`, `cryptsetup`), no
         initramfs needed. Check what OpenWrt 25.12 offers (TPM kernel
         module, `tpm2-tools`, `cryptsetup` with integrity).
-- [ ] **The root login runs through desktop0** (Ctrl+Alt+0): the compositor
-      sees every key typed into it, so a compromised desktop0 gets the
-      host's root password. Move root login out of desktop0 (serial or SSH
-      only), or log into an unprivileged admin account there that needs a
-      second factor (e.g. a FIDO key, `fido` branch).
 - [x] **Unfiltered PulseAudio only for chosen desktops**: the second,
       open socket (`/run/pulse-open`, every host user, the mic included) is
       gone. A desktop gets everything only with `full_audio=1` in
