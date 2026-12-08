@@ -48,7 +48,7 @@ lxc.cgroup2.devices.allow = c 226:128 rwm
 lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0
 ```
 
-Run `/etc/init.d/desktop restart` to load the new config. Then, inside the container, as a regular user:
+Run `/etc/init.d/desktop restart` to load the new config. Then, inside the container:
 ```
 # Wayland (mouse, keyboard, display)
 export WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0
@@ -56,6 +56,7 @@ export WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0
 # PulseAudio (defaults to output-only)
 export PULSE_SERVER=unix:/mnt/slot/pulse/native
 
+# As a regular user (not-root)
 brave-browser
 ```
 
