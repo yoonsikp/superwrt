@@ -186,13 +186,16 @@ op_join() {
 	zpool attach -f "$1" "$m" "$(op_link "$2")"
 }
 
-# op_warn_carry FROM TO: what carrying an overlay across builds means, before the choice
+# op_warn_carry FROM TO: what carrying an overlay across builds means, before the choice. Only
+# letters, digits, spaces and - _ : / here: the menu shows nothing else of an op_ message
 op_warn_carry() {
 	cat >&2 <<EOF
-!! This pool has no settings for this build ($2); the newest are $1's.
-!! Carrying copies $1's WHOLE overlay (not only the settings, as sysupgrade does):
-!! packages installed there and files changed there come along and may break on this build.
-!! An older build than $1 is riskier still. $1 itself is kept, and so is a snapshot:
-!! undo with op_destroy, or boot $1's build again.
+Carrying $1 to $2:
+- the WHOLE overlay of $1 is copied - not only the settings as sysupgrade does
+- packages installed there and files changed there come along and may break on this build
+- the older the build carried the riskier
+- $1 is kept and still boots with its own build
+- $2 gets a snapshot of this moment
+- to undo: import the pool then promote $1 and destroy $2
 EOF
 }
