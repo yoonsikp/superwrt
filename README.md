@@ -15,6 +15,7 @@ All code outside of `./lxc/` folder has been thoroughly reviewed, tested, and is
 The`./lxc/` folder is still under constant development, and does not have the same security guarantee, but is still thoroughly tested and will be reviewed as well. Feel free to replace desktop0 with your own!
 
 ## Quick Build
+Use the GitHub Action if you don't want to build it on your own machine (~2 hours).
 ```
 sudo apt install build-essential clang flex bison g++ gawk gcc-multilib g++-multilib gettext \
 git libncurses-dev libssl-dev python3-setuptools rsync swig unzip zlib1g-dev file wget zstd \
