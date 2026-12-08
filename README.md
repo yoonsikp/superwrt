@@ -63,7 +63,7 @@ export WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0
 # PulseAudio (defaults to output-only)
 export PULSE_SERVER=unix:/mnt/slot/pulse/native
 
-# As a regular user (not-root)
+# As a regular user (not root)
 brave-browser
 ```
 The browser should appear on the screen. See `./lxc/misc/` for more, and build scripts for the desktop containers (e.g. Debian 13 + Brave Browser, and Debian Sid + KDE).
