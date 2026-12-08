@@ -6,7 +6,7 @@ Perfect for repurposing an old laptop or desktop as your living room PC.
 Boots into a minimal Wayland compositor (Sway) with tagged sockets (`security-context-v1`) for each container.
 Includes GPU drivers for AMD and Intel (video transcoding support) and ALSA for PulseAudio sockets.
 Quick system upgrades (<1 minute), and easily customized for your needs (ZFS hotplug, verified root, lockdown kernel).
-Minimum specs for GPU: Intel HD Graphics 500, AMD GCN 1.0, or better. Software rendering otherwise.
+Minimum GPU specs : Intel HD Graphics 500, AMD GCN 1.0, or better. Software rendering otherwise.
 
 ## Code Review and AI Usage
 All code outside of `./lxc/` folder has been thoroughly reviewed, tested, and is to the best of my knowledge secure.
