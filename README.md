@@ -25,7 +25,7 @@ git clone https://github.com/yoonsikp/superwrt/ && cd superwrt
 # Download OpenWrt and compile
 ./build.sh  ./openwrt/
 
-# Generate trusted compositor rootfs (desktop0), smaller (but slower) build with MESA_LLVM=0
+# Generate compositor rootfs (desktop0), smaller (but slower) build with MESA_LLVM=0
 MESA_LLVM=1 lxc/desktop0/build-rootfs.sh ./desktop0-out
 
 # Create final image with specified packages
