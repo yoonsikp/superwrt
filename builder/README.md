@@ -21,6 +21,12 @@ TAG=v25.12.7 ./builder/build.sh ...      # use a different tag or branch
    still fails, it runs again as `make -j1 V=s` (one job, full output), so the
    error is the last thing on screen. 
 
+## Generate desktop0 rootfs
+```
+# For a minified build, use MESA_LLVM=0, saves about 50MB
+MESA_LLVM=1 lxc/desktop0/build-rootfs.sh ./desktop0-out
+```
+
 ## Bootable Image
 
 ### image.sh
