@@ -56,11 +56,7 @@ export PULSE_SERVER=unix:/mnt/slot/pulse/native
 brave-browser
 ```
 
-Insecure inputs (i.e. USB mouse, keyboard, etc.) can be disabled with `/etc/config/desktop ... desktop<n> ... all_input '0'`, then `/etc/init.d/desktop restart` (no hotplug support for inputs).
-The sway configuration can be changed at `/etc/sway/config`.
-Audio is output-only, use `full_audio '1'` for full mic/monitor access.
-See `./lxc/misc/` for more, and build scripts for the desktop containers (e.g. Debian 13 + Brave Browser, and Debian Sid + KDE).
-
+You should see the browser appear on the screen. To make an application in the container start automatically, create a systemd service unit as follows:
 
 ```
 #   mkdir -p /home/browser/.config/systemd/user
@@ -83,6 +79,12 @@ RestartSec=2
 [Install]
 WantedBy=default.target
 ```
+
+
+Insecure inputs (i.e. USB mouse, keyboard, etc.) can be disabled with `/etc/config/desktop ... desktop<n> ... all_input '0'`, then `/etc/init.d/desktop restart` (no hotplug support for inputs).
+The sway configuration can be changed at `/etc/sway/config`.
+Audio is output-only, use `full_audio '1'` for full mic/monitor access.
+See `./lxc/misc/` for more, and build scripts for the desktop containers (e.g. Debian 13 + Brave Browser, and Debian Sid + KDE).
 
 
 ## Build OpenWrt
