@@ -66,7 +66,7 @@ export PULSE_SERVER=unix:/mnt/slot/pulse/native
 # As a regular user (not root)
 brave-browser
 ```
-The browser should appear on the screen. See `./lxc/misc/` for more, and build scripts for the desktop containers (e.g. Debian 13 + Brave Browser, and Debian Sid + KDE).
+The browser should appear on the screen. See `./lxc/misc/` for more, such as disk-sharing (hotplug), unprivileged containers, and build scripts for the desktop containers (e.g. Debian 13 + Brave Browser, and Debian Sid + KDE).
 
 ## Autostart a graphical session
 A graphical session can start at boot inside the container, with a user-defined `systemd` service and `enable-linger`.
