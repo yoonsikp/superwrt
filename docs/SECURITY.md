@@ -41,7 +41,7 @@ With a strong UEFI firmware and Secure Boot, this is a verified chain of not acc
 
 SSH, the serial console, Ctrl+Alt+0 in desktop0, they all ask for the root
 password; set one with `passwd`, an empty one lets anyone in. There's no
-boot menu or editable command line.
+editable command line or failsafe mode.
 
 ## Open
 
