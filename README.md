@@ -1,5 +1,5 @@
 # superwrt
-A lightweight container-based desktop OS built on **OpenWrt** and **LXC**. Why OpenWrt? Well, most LXC containers have an ethernet port, so it was quite fitting! Fork it, and build using Github Actions! Or download the .img in Releases.
+A lightweight container-based desktop OS built on **OpenWrt** and **LXC**. Why? Well, LXC containers connect to the system via ethernet, so it was quite fitting! Fork it, and build using Github Actions! Or download the .img in Releases.
 
 Perfect for repurposing an old laptop as a living room PC or a mini-lab (or both!). 
 
