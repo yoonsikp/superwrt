@@ -391,7 +391,7 @@ def page_pool(pool, this, p2):
         if has_this:
             say("  u. Boot from this pool")
         if this and builds and not has_this:
-            say(f"  cN. Carry build N to {this}...")
+            say("  cN. Carry build N to current build...")
         if not imported and not bad:
             say("  i. Import (destroy, promote, join)...")
         if imported and builds:
