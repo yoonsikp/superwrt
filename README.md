@@ -63,18 +63,18 @@ See `./lxc/misc/` for more, and build scripts for the desktop containers (e.g. D
 
 
 ```
-#   loginctl enable-linger browser
 #   mkdir -p /home/browser/.config/systemd/user
 #   nano  /home/browser/.config/systemd/user/desktop-session.service
 #   systemctl --user daemon-reload; systemctl --user enable --now desktop-session
+#   loginctl enable-linger browser
 
 [Unit]
-Description=Session on desktop0 (slot /mnt/slot)
+Description=Desktop Session (Sway)
 
 [Service]
 Environment=WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0
-Environment=XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=sway
 Environment=PULSE_SERVER=unix:/mnt/slot/pulse/native
+Environment=XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=sway
 ExecStart=/usr/bin/sway
 
 Restart=always
