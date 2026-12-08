@@ -161,6 +161,10 @@ op_destroy() {
 	zfs destroy -r "$d"
 }
 
+# op_snap POOL BUILD: a snapshot of that build as it is now, named as a carry onto itself leaves it
+# (BUILD@carry-BUILD); fails if it has one already
+op_snap() { zfs snapshot "$1/overlay/$2@carry-$2"; }
+
 # op_promote POOL BUILD: a clone stops depending on its origin (zfs promote: the snapshot moves to
 # it), so the build it came from can be destroyed
 op_promote() { op_is_clone "$1" "$2" >/dev/null || { echo "$1/overlay/$2: not a clone" >&2; return 1; }

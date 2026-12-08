@@ -342,7 +342,7 @@ def page_pool(pool, this, p2):
     """One pool: its builds and what can be done with them. True: boot from it.
 
     Viewing reads it with zdb (nothing imported); i imports it read-write under a temporary name
-    for destroy, promote and join, until b. A carry from the view imports it for that only."""
+    for destroy, promote, snapshot and join, until b. A carry from the view imports it for that only."""
     imported = ""
 
     def rw(fn, *args):   # fn POOL ARGS with the pool read-write
@@ -388,9 +388,9 @@ def page_pool(pool, this, p2):
         if this and builds and not has_this:
             say("  cN. Carry build N to current build...")
         if not imported and not bad:
-            say("  i. Import (destroy, promote, join)...")
+            say("  i. Import (destroy, promote, snapshot, join)...")
         if imported and builds:
-            say("  dN. Destroy build N...   pN. Promote build N")
+            say("  dN. Destroy build N...   pN. Promote build N   kN. Snapshot build N")
         if can_join:
             say(f"  j. Join: mirror onto {p2.dev}...")
         c = ask("Choice [b: back" + (", exports it" if imported else "") + "]: ")
@@ -408,9 +408,12 @@ def page_pool(pool, this, p2):
             if confirm(f"Import pool {pool.name} ({pool.guid}) read-write?"):
                 rc, name = op("op_import", pool.guid, "rw")
                 imported = name if rc == 0 else ""
-        elif imported and re.fullmatch(r"[dp]\d+", c) and 1 <= int(c[1:]) <= len(builds):
+        elif imported and re.fullmatch(r"[dpk]\d+", c) and 1 <= int(c[1:]) <= len(builds):
             b = builds[int(c[1:]) - 1]
-            if c[0] == "p":
+            if c[0] == "k":
+                if not rw("op_snap", b):
+                    ask(f"No snapshot made: {b} has one already? [Enter]: ")
+            elif c[0] == "p":
                 rw("op_promote", b)
             elif confirm(f"Destroy {b}?"):
                 rw("op_destroy", b)
