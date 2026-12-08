@@ -80,41 +80,6 @@ works with that box's ranges.
   `lxc-create` as above, then copy `/home` over (owners shifted down by
   1000000; no setuid files there) with `rsync -a --numeric-ids`.
 
-### Shared disks between desktops
-
-One host mount, one idmapped bind per desktop, each with that desktop's
-map; util-linux `mount` (`mount-utils`, packages.txt) makes them:
-
-```sh
-mount -o nosuid,nodev /dev/sdb1 /mnt/data                                      # once
-mount --bind -o X-mount.idmap='b:1000:1001000:1' /mnt/data /srv/share/1/data   # desktop1
-mount --bind -o X-mount.idmap='b:1000:2001000:1' /mnt/data /srv/share/2/data   # desktop2
-```
-
-- Files on disk belong to 1000; every desktop's user 1000 sees them as its
-  own. No shared group (which the map rewrite would drop anyway), no chown;
-  the disk reads the same on any machine.
-- Only user 1000 is mapped: anything else shows as `nobody`, and a
-  desktop's root can't write there (no root setuid files on the share).
-- Hotplug: each desktop gets its folder once, with propagation
-  (`lxc.mount.entry = /srv/share/N mnt/share none rbind,rslave,create=dir 0 0`,
-  `/srv/share/N` a shared mount, owned by the desktop's root, 0711 (0700
-  keeps its users out), under a root 0711 `/srv/share`); binds made there
-  later arrive inside, still idmapped (the kernel copies the mapping with
-  the mount). Tested on the box with tmpfs and ZFS 2.4.5 (desktop1, root
-  at 300000: `b:1000:301000:1`).
-- Writes need a mapped owner: a desktop user can only write in folders
-  owned by 1000 on the disk (the kernel refuses writes to files and
-  folders whose owner the idmap doesn't map, whatever their mode), so
-  `chown 1000:1000` the disk's top folder once. Root in the desktop can't
-  create files at all (`EOVERFLOW`: it has no mapping).
-- FAT, exFAT, NTFS can't be idmapped (and a second mount reuses the
-  first's `uid=`): `fmask=0111,dmask=0000,noexec` and plain binds;
-  `nobody` inside, but writable. `/mnt` must be root 0700, so host users
-  can't reach the disk directly.
-- Needs: a script run when a disk is mounted, making the binds for the
-  desktops listed for it (e.g. `list share 'data'` in `/etc/config/desktop`).
-
 ### A dataset owned by one desktop (`zfs zone`)
 
 OpenZFS 2.2+ can hand a dataset to a user namespace: `zfs set zoned=on
