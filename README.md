@@ -1,5 +1,5 @@
 # superwrt
-A lightweight container-based desktop OS based on OpenWrt and LXC.
+A lightweight container-based OS built on OpenWrt and LXC.
 
 Boots into a minimal Wayland compositor with sockets (`security-context-v1`) shared with unprivileged (non-root) containers.
 Includes GPU drivers for AMD and Intel (VAAPI supported) and ALSA for PulseAudio sockets.
