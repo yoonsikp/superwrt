@@ -94,7 +94,7 @@ RestartSec=2
 WantedBy=default.target
 ```
 
-Then run:
+Enable the service:
 ```
 loginctl enable-linger browser
 systemctl --user daemon-reload && systemctl --user enable --now desktop-session
