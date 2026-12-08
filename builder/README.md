@@ -138,3 +138,5 @@ SW_EFI_STUB=$(find ~/x86-stub -name linuxx64.efi.stub) ./builder/image.sh -k ~/s
 sudo apt install qemu-user-static binfmt-support
 ```
 
+## Delete Kernel Module signing key
+After you have finished signing the modules, you can delete the key from `certs/signing_key.pem` .
