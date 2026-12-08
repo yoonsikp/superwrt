@@ -1,14 +1,14 @@
 # superwrt
+A lightweight container-based desktop OS based on OpenWrt and LXC.
 
-Minimal Wayland compositor with security-tagged sockets (`security-context-v1`) designed for unprivileged containers.
-GPU-accelerated (Jellyfin supported) and shared audio. Blazing fast system upgrades (<30 seconds).
-Built for unforgiving environments (ZFS hotplug, verified root, lockdown kernel).
-Easily rollback containers with ZFS snapshots.
+Boots into a minimal Wayland compositor with sockets (`security-context-v1`) shared with unprivileged containers.
+Built-in GPU acceleration for AMD and Intel (VAAPI supported) and also individual PulseAudio sockets.
+Instantaneous system upgrades (or restores), and meant for unforgiving environments (hotplug, verified root, lockdown kernel).
 
 Perfect for reusing an old laptop or machine as your living room web browser.
-For GPU support, Intel HD Graphics 500 or better, AMD GCN 1.0 or better, otherwise it falls back to software rendering.
+Minimum specs for GPU support: Intel HD Graphics 500, AMD GCN 1.0, or better, if not it falls back to software rendering.
 
-Based on OpenWrt and LXC. Fork it, and rebuild using Github Actions! Prebuilt .img in Releases.
+Fork it, and rebuild using Github Actions! Prebuilt .img in Releases.
 
 ## Code Review
 All code outside of `./lxc/` has been thoroughly reviewed, tested, and is to the best of my knowledge secure.
