@@ -1,9 +1,9 @@
 # superwrt
 A lightweight container-based OS built on OpenWrt and LXC. Perfect for reusing an old laptop or machine as your living room web browser. Fork it, and build using Github Actions! Or download the .img in Releases.
 
-Boots into a minimal Wayland compositor with sockets (`security-context-v1`) shared with unprivileged (non-root) containers.
+Boots into a minimal Wayland compositor with tagged sockets (`security-context-v1`) for each of your containers.
 Includes GPU drivers for AMD and Intel (VAAPI supported) and ALSA for PulseAudio sockets.
-Quick system upgrades (<1 minute), and can be customized for your environment (ZFS hotplug, verified root, lockdown kernel).
+Quick system upgrades (<1 minute), and easily customized for your needs (ZFS hotplug, verified root, lockdown kernel).
 
 Minimum specs for GPU: Intel HD Graphics 500, AMD GCN 1.0, or better. Falls back to software rendering otherwise.
 
