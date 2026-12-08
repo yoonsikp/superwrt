@@ -154,10 +154,11 @@ for ev in sorted(glob.glob(SYS + "/class/input/event*")):
         skip = "nothing sway uses"
     else:
         skip = None
-    access(node, give=not skip)
     if skip:
+        access(node, give=False)
         print(f"skip   {name} ({skip})")
         continue
+    access(node, give=True)
     describe(ev, ["seat"], ID_INPUT=1, ID_SEAT="seat0", **{"ID_INPUT_" + t: 1 for t in k})
     print(f"input  {name} -> {' '.join(k)}")
 
