@@ -40,6 +40,9 @@ An LXC config for desktop1:
 # LXC Mount, replace /1/ with the desired slot (e.g. 1 to 6)
 lxc.mount.entry = /run/desktop-lxc/1/share mnt/slot none bind,create=dir 0 0
 
+# Make sure it's the proper network
+lxc.net.0.link = br-lan
+
 # For GPU acceleration mount the following
 lxc.cgroup2.devices.allow = c 226:128 rwm
 lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0
