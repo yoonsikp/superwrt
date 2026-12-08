@@ -98,8 +98,6 @@ and ZFS tools of the box's version in the desktop. Untested here.
 
 ## To do
 
-- [ ] GPU rendering in an unprivileged desktop on the box (`renderD128`
-      ownership, above, if it isn't 0666).
 - [ ] Idmapped desktops with slot-derived IDs (plan above): test idmapped
       `/srv/lxc` on ZFS, then the map rewrite, then desktop1's migration.
 - [ ] Shared disks: the script that makes the binds when a disk is
