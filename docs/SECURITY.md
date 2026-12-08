@@ -1,6 +1,5 @@
 # Security
 
-## Console and boot (`files-boot/`, `diffconfig`)
 
 ### No console on the screen
 
