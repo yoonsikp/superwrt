@@ -42,7 +42,7 @@ Create a container, either from the Luci-LXC Page, or with the following command
 lxc-create -n $NAME -B best -t download -- -d debian -r trixie -a amd64
 ```
 
-Edit the LXC config for desktop1:
+Edit the LXC config, for example desktop1 (`/srv/lxc/desktop1/config`):
 ```
 # Add this mount, replacing /1/ with the desired workspace (e.g. 1 to 6)
 lxc.mount.entry = /run/desktop-lxc/1/share mnt/slot none bind,create=dir 0 0
