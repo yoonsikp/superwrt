@@ -89,11 +89,25 @@ RestartSec=2
 WantedBy=default.target
 ```
 
+## Customizations
+Insecure inputs (i.e. USB mouse, keyboard, etc.) can be disabled, use `full_audio '1'` for full mic/monitor access.
+```
+# Desktop settings, after changes: /etc/init.d/desktop restart
 
-Insecure inputs (i.e. USB mouse, keyboard, etc.) can be disabled with `/etc/config/desktop ... desktop<n> ... all_input '0'`, then `/etc/init.d/desktop restart` (no hotplug support for inputs).
-The sway configuration can be changed at `/etc/sway/config`.
-Audio is output-only, use `full_audio '1'` for full mic/monitor access.
-See `./lxc/misc/` for more, and build scripts for the desktop containers (e.g. Debian 13 + Brave Browser, and Debian Sid + KDE).
+config desktop 'desktop0'
+	# Input devices desktop0's sway uses (lxc/desktop0/udev-seat.sh):
+	#   0  built-in only (PS/2, I2C, SPI, ACPI/platform...)
+	#   1  all: also USB, Bluetooth and virtual devices (uinput/uhid)
+	# Enumerated when desktop0 starts; devices plugged in later need a restart.
+	option all_input '1'
+
+# Desktops (desktop1 ... desktop6) start at boot if they exist;
+# config desktop 'desktop2'
+#	option autostart '0'
+#	option full_audio '1'
+```
+
+The sway configuration can be changed at `/etc/sway/config`. See `./lxc/misc/` for more, and build scripts for the desktop containers (e.g. Debian 13 + Brave Browser, and Debian Sid + KDE).
 
 
 ## Build OpenWrt
