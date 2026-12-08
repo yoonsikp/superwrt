@@ -310,7 +310,7 @@ def page_datasets(pools):
     cls()
     say("All datasets:")
     for pool in pools:
-        say(f"  {pool.name + '/':<20} {pool.guid:<20} {pool.devs()}")
+        say(f"  {pool.name:<20} {pool.guid:<20} {pool.devs()}")
         head, datasets = pool.lines()
         say(*("       " + x for x in head + datasets))
     ask("Back [Enter]: ")
