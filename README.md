@@ -6,7 +6,7 @@ A secure key combo (i.e. `Ctrl+Alt+1`) will switch to the desired workspace, iso
 
 Includes GPU drivers for AMD and Intel (video transcoding support) and ALSA for PulseAudio sockets.
 System upgrades take less than a minute, and it's designed to be reliable (ZFS hotplug, verified root, lockdown kernel).
-Minimum GPU specs : Intel HD Graphics 500, AMD GCN 1.0, or better. Falls back to software rendering otherwise.
+Minimum GPU required : Intel HD Graphics 500, AMD GCN 1.0, or better. Has a software rendering fallback.
 
 Perfect for a mini-lab or resurrecting an old laptop as a living room PC.
 
