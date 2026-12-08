@@ -4,7 +4,7 @@
 set -eu
 trap 'exit 130' INT TERM   # Ctrl+C stops the script, not just the current make
 UPDATE=0; [ "${1:-}" = -u ] && { UPDATE=1; shift; }
-HERE=$(cd "$(dirname "$0")/.." && pwd); TAG=${TAG:-v25.12.6}; TREE=${1:-$HERE/openwrt}
+HERE=$(cd "$(dirname "$0")/.." && pwd); TAG=${TAG:-v25.12.6}; TREE=${1:-$HERE/builder/openwrt}
 
 [ -d "$TREE/.git" ] || git clone https://git.openwrt.org/openwrt/openwrt.git "$TREE"
 cd "$TREE"

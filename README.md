@@ -24,13 +24,13 @@ gdisk dosfstools mtools f2fs-tools cryptsetup-bin systemd-ukify systemd-boot-efi
 git clone https://github.com/yoonsikp/superwrt/ && cd superwrt
 
 # Download OpenWrt and compile
-./builder/build.sh  ./openwrt/
+./builder/build.sh  ./builder/openwrt/
 
 # Generate desktop0 rootfs, for a minified build, use MESA_LLVM=0
 MESA_LLVM=1 lxc/desktop0/build-rootfs.sh ./desktop0-out
 
 # Create final image with specified packages
-./builder/image.sh -F ./files-boot -F ./files-desktop -F ./desktop0-out -f ./firstboot/ec25.sh ./openwrt
+./builder/image.sh -F ./files-boot -F ./files-desktop -F ./desktop0-out -f ./firstboot/ec25.sh ./builder/openwrt
 ```
 
 ## desktop0: the trusted compositor
@@ -99,7 +99,7 @@ See `./lxc/misc/` for more, and build scripts for the desktop containers (e.g. D
 ## Build OpenWrt
 
 ```
-./builder/build.sh                       # defaults to v25.12.6 and ./openwrt/
+./builder/build.sh                       # defaults to v25.12.6 and ./builder/openwrt/
 ./builder/build.sh [-u] [openwrt-dir]    # [-u] update feeds, set openwrt directory
 TAG=v25.12.7 ./builder/build.sh ...      # use a different tag or branch
 ```

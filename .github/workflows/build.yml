@@ -50,7 +50,7 @@ jobs:
     timeout-minutes: 360
     env:
       TAG: ${{ inputs.openwrt_tag }}
-      TREE: ${{ github.workspace }}/openwrt
+      TREE: ${{ github.workspace }}/builder/openwrt
     steps:
       - name: Free disk space
         if: startsWith(inputs.runner, 'ubuntu-')
@@ -77,7 +77,7 @@ jobs:
       - name: Cache OpenWrt downloads
         uses: actions/cache@v4
         with:
-          path: openwrt/dl
+          path: builder/openwrt/dl
           key: openwrt-dl-${{ inputs.openwrt_tag }}-${{ hashFiles('diffconfig', 'feed/**') }}
           restore-keys: |
             openwrt-dl-${{ inputs.openwrt_tag }}-
@@ -100,7 +100,7 @@ jobs:
           CCACHE_COMPILERCHECK: content   # the toolchain is rebuilt every run: compare compilers by content, not mtime
           CCACHE_MAXSIZE: 4G
         run: |
-          # the dl cache creates openwrt/ before the clone; build.sh needs a git tree there
+          # the dl cache creates builder/openwrt/ before the clone; build.sh needs a git tree there
           if [ -d "$TREE" ] && [ ! -d "$TREE/.git" ]; then mv "$TREE/dl" "$RUNNER_TEMP/dl"; rm -rf "$TREE"; fi
           git clone https://git.openwrt.org/openwrt/openwrt.git "$TREE"
           [ ! -d "$RUNNER_TEMP/dl" ] || mv "$RUNNER_TEMP/dl" "$TREE/dl"
