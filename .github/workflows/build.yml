@@ -106,7 +106,7 @@ jobs:
           [ ! -d "$RUNNER_TEMP/dl" ] || mv "$RUNNER_TEMP/dl" "$TREE/dl"
           # this checkout only (not committed): build.sh copies diffconfig to .config
           printf 'CONFIG_CCACHE=y\nCONFIG_CCACHE_DIR="%s"\n' "$GITHUB_WORKSPACE/.ccache" >> diffconfig
-          ./build.sh "$TREE"
+          ./builder/build.sh "$TREE"
           df -h /
 
       - name: ccache stats
@@ -144,7 +144,7 @@ jobs:
           NAME: ${{ inputs.name }}
           KEYDIR: ${{ steps.keys.outputs.dir }}
         run: |
-          ./image.sh -n "$NAME" -F ./files-boot -F ./files-desktop -F "$RUNNER_TEMP/desktop0-out" \
+          ./builder/image.sh -n "$NAME" -F ./files-boot -F ./files-desktop -F "$RUNNER_TEMP/desktop0-out" \
             ${FIRSTBOOT:+-f "$FIRSTBOOT"} ${KEYDIR:+-k "$KEYDIR"} -p ./packages.txt -s splash.bmp "$TREE"
           rm -rf "$RUNNER_TEMP/sb-keys"
           mkdir -p out

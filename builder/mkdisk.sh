@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # superwrt disk image (README "Disk Layout") from the ImageBuilder's kernel and erofs; called by image.sh
-# Usage: ./mkdisk.sh -K kernel.bin -R erofs-rootfs.img[.gz] -i ids.sh -o OUT.img.gz [-s keydir] [-l splash.bmp] [-d p3 MB] [-c cmdline]
+# Usage: ./builder/mkdisk.sh -K kernel.bin -R erofs-rootfs.img[.gz] -i ids.sh -o OUT.img.gz [-s keydir] [-l splash.bmp] [-d p3 MB] [-c cmdline]
 # Host tools: sgdisk, mkfs.fat + mtools, mkfs.f2fs, veritysetup, ukify + linuxx64.efi.stub (or SW_EFI_STUB),
 #             grub-mkimage (grub-efi-amd64-bin, or SW_GRUB_DIR), gzip
 set -euo pipefail

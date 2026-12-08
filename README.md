@@ -24,13 +24,13 @@ gdisk dosfstools mtools f2fs-tools cryptsetup-bin systemd-ukify systemd-boot-efi
 git clone https://github.com/yoonsikp/superwrt/ && cd superwrt
 
 # Download OpenWrt and compile
-./build.sh  ./openwrt/
+./builder/build.sh  ./openwrt/
 
 # Generate desktop0 rootfs, for a minified build, use MESA_LLVM=0
 MESA_LLVM=1 lxc/desktop0/build-rootfs.sh ./desktop0-out
 
 # Create final image with specified packages
-./image.sh -F ./files-boot -F ./files-desktop -F ./desktop0-out -f ./firstboot/ec25.sh ./openwrt
+./builder/image.sh -F ./files-boot -F ./files-desktop -F ./desktop0-out -f ./firstboot/ec25.sh ./openwrt
 ```
 
 ## desktop0: the trusted compositor
@@ -99,9 +99,9 @@ See `./lxc/misc/` for more, and build scripts for the desktop containers (e.g. D
 ## Build OpenWrt
 
 ```
-./build.sh                               # defaults to v25.12.6 and ./openwrt/
-./build.sh [-u] [openwrt-dir]            # [-u] update feeds, set openwrt directory
-TAG=v25.12.7 ./build.sh ...              # use a different tag or branch
+./builder/build.sh                       # defaults to v25.12.6 and ./openwrt/
+./builder/build.sh [-u] [openwrt-dir]    # [-u] update feeds, set openwrt directory
+TAG=v25.12.7 ./builder/build.sh ...      # use a different tag or branch
 ```
 
 1. **Pin the tree** to `TAG` (default `v25.12.6`). 
@@ -122,15 +122,15 @@ TAG=v25.12.7 ./build.sh ...              # use a different tag or branch
 ### image.sh
 
 ```sh
-./image.sh [options] <openwrt-dir>
-./image.sh -n lab -f firstboot/example.sh ~/openwrt
-./image.sh -k ~/sb-keys -F files-boot -F ~/desktop0-out ~/openwrt   # with desktop0
+./builder/image.sh [options] <openwrt-dir>
+./builder/image.sh -n lab -f firstboot/example.sh ~/openwrt
+./builder/image.sh -k ~/sb-keys -F files-boot -F ~/desktop0-out ~/openwrt   # with desktop0
 ```
 Output: `*-uki-efi.img.gz` (README "Disk layout"). 
 
 ```
-Usage: ./image.sh [options] <openwrt-dir>
-  -p FILE    package list (default: packages.txt next to this script)
+Usage: ./builder/image.sh [options] <openwrt-dir>
+  -p FILE    package list (default: packages.txt in this repo)
   -f FILE    first-boot script, installed as /etc/uci-defaults/99-<name>
   -F DIR     extra files to put in the image (overlay, like OpenWrt FILES=);
              repeatable, applied in order (later ones win)
@@ -148,7 +148,7 @@ Usage: ./image.sh [options] <openwrt-dir>
 ```
 Example
 ```
-SW_EFI_STUB=$(find ~/x86-stub -name linuxx64.efi.stub) ./image.sh -n test7  \
+SW_EFI_STUB=$(find ~/x86-stub -name linuxx64.efi.stub) ./builder/image.sh -n test7  \
 -F ./files-boot -F ./files-desktop -F ~/desktop0-out  -f ./firstboot/ec25.sh -p ./packages.txt -s splash.bmp  ~/openwrt
 ```
 
@@ -218,7 +218,7 @@ release as the host's `ukify`, and point `SW_EFI_STUB` at it:
 dpkg --add-architecture amd64 && apt update    # once, so apt knows amd64 packages
 apt download systemd-boot-efi:amd64            # or fetch the .deb from packages.debian.org
 dpkg-deb -x systemd-boot-efi_*_amd64.deb ~/x86-stub
-SW_EFI_STUB=$(find ~/x86-stub -name linuxx64.efi.stub) ./image.sh -k ~/sb-keys -F files-boot -F ~/desktop0-out ~/openwrt
+SW_EFI_STUB=$(find ~/x86-stub -name linuxx64.efi.stub) ./builder/image.sh -k ~/sb-keys -F files-boot -F ~/desktop0-out ~/openwrt
 ```
 
 
@@ -231,11 +231,11 @@ sudo apt install qemu-user-static binfmt-support
 
 ## Files
 ```
-build.sh      - prepare an OpenWrt tree and build it
+builder/build.sh  - prepare an OpenWrt tree and build it
+builder/image.sh  - create bootable images with the ImageBuilder from build.sh
+builder/mkdisk.sh - the disk image itself (called by image.sh)
 diffconfig    - build selection, based on the official x86/64 release 
 kernel-config - extra kernel build flags (e.g. no VTs, lockdown mode)
-
-image.sh      - create bootable images with the ImageBuilder from build.sh
 packages.txt  - packages for image.sh (on top of the target defaults)
 
 docs/         - documents for upgrade, security, TODO

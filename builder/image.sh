@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # superwrt disk image (README "Bootable Image") from the ImageBuilder build.sh made: <name>-uki-efi.img.gz
-# Usage: ./image.sh [-p pkgs] [-f firstboot] [-F dir]... [-n name] [-o work] [-a archive]
+# Usage: ./builder/image.sh [-p pkgs] [-f firstboot] [-F dir]... [-n name] [-o work] [-a archive]
 #                   [-r rootfs MB] [-k keydir] [-s splash.bmp] [-d overlay MB] [-x] <openwrt-dir>
 # Every run makes new partition GUIDs and a new overlay UUID (README "IDs per build")
 set -euo pipefail
-HERE=$(cd "$(dirname "$0")" && pwd)
+HERE=$(cd "$(dirname "$0")/.." && pwd)
 PKG_FILE=$HERE/packages.txt FIRSTBOOT= FILES_DIRS=() NAME=default WORK= ARCHIVE= ARCHIVE_GIVEN=
 ROOTFS_MB=192 KEYDIR= SPLASH= P3_MB=128 REEXTRACT=0
 
@@ -23,7 +23,7 @@ while getopts "p:f:F:n:o:a:r:k:s:d:xh" opt; do
 	esac
 done
 shift $((OPTIND - 1))
-[[ $# -eq 1 && -d $1 ]] || die "usage: ./image.sh [options] <openwrt-dir> (-h)"
+[[ $# -eq 1 && -d $1 ]] || die "usage: ./builder/image.sh [options] <openwrt-dir> (-h)"
 TREE=$1 WORK=${WORK:-$1/ib-work}   # the work dir lives in the OpenWrt tree, so this repo is only read
 
 [[ $NAME =~ ^[A-Za-z0-9._-]+$ ]] || die "-n: letters, digits, . _ - only"
@@ -99,5 +99,5 @@ make -C "$IB" image PROFILE=generic PACKAGES="$PACKAGES" BIN_DIR="$OUT" FILES="$
 kernel=$(ls "$OUT"/*-kernel.bin | head -n1)
 rootfs=$(ls "$OUT"/*-erofs-rootfs.img* | head -n1)
 disk=${rootfs%-erofs-rootfs.img*}-uki-efi.img.gz
-"$HERE/mkdisk.sh" -K "$kernel" -R "$rootfs" -i "$IDS" -o "$disk" -d "$P3_MB" ${KEYDIR:+-s "$KEYDIR"} ${SPLASH:+-l "$SPLASH"}
+"$HERE/builder/mkdisk.sh" -K "$kernel" -R "$rootfs" -i "$IDS" -o "$disk" -d "$P3_MB" ${KEYDIR:+-s "$KEYDIR"} ${SPLASH:+-l "$SPLASH"}
 log "install / sysupgrade: $disk"

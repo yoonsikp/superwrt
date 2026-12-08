@@ -44,7 +44,7 @@ OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  /rom/usr/share/lx
    rootfs size (image.sh `-r`, 192 MiB) has room for it:
 
    ```sh
-   ./image.sh -F files-boot -F files-desktop -F ~/desktop0-out -p packages.txt ~/openwrt
+   ./builder/image.sh -F files-boot -F files-desktop -F ~/desktop0-out -p packages.txt ~/openwrt
    ```
 
    It ends up in the main squashfs at `/usr/share/lxc-system/desktop0/rootfs`;
