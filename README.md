@@ -1,5 +1,5 @@
 # superwrt
-A lightweight container-based OS built on OpenWrt and LXC. Perfect for reusing an old laptop or machine as your living room web browser. Fork it, and build using Github Actions! Or download the .img in Releases.
+A lightweight container-based OS built on **OpenWrt** and **LXC**. Perfect for reusing an old laptop or machine as your living room web browser. Fork it, and build using Github Actions! Or download the .img in Releases.
 
 Boots into a minimal Wayland compositor with tagged sockets (`security-context-v1`) for each of your containers.
 Includes GPU drivers for AMD and Intel (VAAPI supported) and ALSA for PulseAudio sockets.
