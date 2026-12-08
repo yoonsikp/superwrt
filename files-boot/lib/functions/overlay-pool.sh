@@ -146,20 +146,19 @@ op_is_clone() {
 	local o; o=$(zfs get -H -o value origin "$1/overlay/$2" 2>/dev/null) && [ -n "$o" ] && [ "$o" != - ] && echo "$o"
 }
 
-# op_destroy POOL BUILD: removes that build's dataset. A clone takes its origin snapshot along
-# (unless another clone still uses it). Refused: the mounted overlay, and a dataset whose own
-# snapshots have clones (op_promote one of those first)
+# op_destroy POOL BUILD: removes that build's dataset, with its own snapshots. A clone's origin
+# snapshot stays (after op_carry: the new build as it was when carried, a point to go back to).
+# Refused: the mounted overlay, and a dataset whose own snapshots have clones (op_promote one of
+# those first)
 op_destroy() {
-	local d="$1/overlay/$2" o s
+	local d="$1/overlay/$2" s
 	zfs list "$d" >/dev/null 2>&1 || { echo "$d: no such dataset" >&2; return 1; }
 	grep -q "^$d /overlay " /proc/mounts && { echo "$d: the running overlay" >&2; return 1; }
 	for s in $(zfs list -H -o name -t snapshot "$d" 2>/dev/null); do
 		[ "$(zfs get -H -o value clones "$s")" = - ] ||
 			{ echo "$d: $s has clones ($(zfs get -H -o value clones "$s")): op_promote first" >&2; return 1; }
 	done
-	o=$(op_is_clone "$1" "$2")
-	zfs destroy -r "$d" || return 1
-	[ -z "$o" ] || [ "$(zfs get -H -o value clones "$o" 2>/dev/null)" != - ] || zfs destroy "$o"
+	zfs destroy -r "$d"
 }
 
 # op_promote POOL BUILD: a clone stops depending on its origin (zfs promote: the snapshot moves to
