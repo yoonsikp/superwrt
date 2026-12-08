@@ -5,7 +5,7 @@ Boots into a minimal Wayland compositor with tagged sockets (`security-context-v
 Includes GPU drivers for AMD and Intel (VAAPI supported) and ALSA for PulseAudio sockets.
 Quick system upgrades (<1 minute), and easily customized for your needs (ZFS hotplug, verified root, lockdown kernel).
 
-Minimum specs for GPU: Intel HD Graphics 500, AMD GCN 1.0, or better. Falls back to software rendering otherwise.
+Minimum specs for GPU: Intel HD Graphics 500, AMD GCN 1.0, or better. Software rendering otherwise.
 
 ## Code Review and AI Usage
 All code outside of `./lxc/` folder has been thoroughly reviewed, tested, and is to the best of my knowledge secure.
