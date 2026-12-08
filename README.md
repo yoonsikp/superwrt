@@ -5,7 +5,7 @@ Boots into a minimal Wayland compositor (Sway) with tagged sockets (`security-co
 A secure key combo (i.e. `Ctrl+Alt+1`) will switch to the desired workspace, isolated from the others.
 
 Includes GPU drivers for AMD and Intel (video transcoding support) and ALSA for PulseAudio sockets.
-Quick system upgrades (<1 minute), and easily customized for your needs (ZFS hotplug, verified root, lockdown kernel).
+System upgrades take less than a minute, and it's designed to be reliable (ZFS hotplug, verified root, lockdown kernel).
 Minimum GPU specs : Intel HD Graphics 500, AMD GCN 1.0, or better. Falls back to software rendering otherwise.
 
 Perfect for a mini-lab or resurrecting an old laptop as a living room PC.
