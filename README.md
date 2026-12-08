@@ -35,10 +35,10 @@ MESA_LLVM=1 lxc/desktop0/build-rootfs.sh ./desktop0-out
 ## desktop0: the trusted compositor
 The `desktop` service will first start `desktop0`, the compositor service, and then start containers named `desktop[1-6]` from `/srv/lxc`. Each desktop container receives a tagged Wayland and PulseAudio socket (shown below), and receives an isolated `desktop[1-6]` workspace which starts in fullscreen - for direct GPU scanout. Pressing `Ctrl+Alt+<n>` switches to the `[n]`th workspace. Holding `Ctrl+Alt` will flash the current desktop number. Lastly, press `Ctrl+Alt+0` for a login shell.
 
-Inside the LXC configuration for i.e. desktop1, mount the sockets:
+An LXC config for desktop1, mount the sockets:
 ```
-# LXC Mount, replace <n> with the desired slot (e.g. 1 to 6)
-lxc.mount.entry = /run/desktop-lxc/<*n*>/share mnt/slot none bind,create=dir 0 0
+# LXC Mount, replace /1/ with the desired slot (e.g. 1 to 6)
+lxc.mount.entry = /run/desktop-lxc/1/share mnt/slot none bind,create=dir 0 0
 
 # For GPU acceleration mount the following
 lxc.cgroup2.devices.allow = c 226:128 rwm
