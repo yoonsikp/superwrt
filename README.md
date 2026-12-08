@@ -1,7 +1,7 @@
 # superwrt
 A lightweight container-based desktop OS built on **OpenWrt** and **LXC**. Why OpenWrt? Well, most LXC containers have an ethernet port, so it was quite fitting! Fork it, and build using Github Actions! Or download the .img in Releases.
 
-Perfect for repurposing an old laptop or desktop as your living room PC. 
+Perfect for repurposing an old laptop as a living room PC or a mini-lab (or both!). 
 
 Boots into a minimal Wayland compositor (Sway) with tagged sockets (`security-context-v1`) for each container.
 Includes GPU drivers for AMD and Intel (video transcoding support) and ALSA for PulseAudio sockets.
