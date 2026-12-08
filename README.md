@@ -56,7 +56,7 @@ export PULSE_SERVER=unix:/mnt/slot/pulse/native
 brave-browser
 ```
 
-You should see the browser appear on the screen. To make an application in the container start automatically, create a systemd service unit as follows:
+The browser then appeara on the screen. The container's graphical session can start at boot, with a systemd service:
 
 ```
 #   mkdir -p /home/browser/.config/systemd/user
