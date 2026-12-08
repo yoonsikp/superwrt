@@ -56,7 +56,7 @@ export PULSE_SERVER=unix:/mnt/slot/pulse/native
 brave-browser
 ```
 
-The browser should appear on the screen. The container's graphical session can start at boot, with a systemd service:
+The browser should appear on the screen. The graphical session can start at boot, with a systemd service:
 
 ```
 #   mkdir -p /home/browser/.config/systemd/user
