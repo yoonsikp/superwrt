@@ -89,16 +89,16 @@ RestartSec=2
 WantedBy=default.target
 ```
 
-## Configure desktop service (/etc/config/desktop)
-Insecure inputs (i.e. USB mouse, keyboard, etc.) can be disabled, use `full_audio '1'` for full mic/monitor access.
+## Configuration (/etc/config/desktop)
+Here, you can disable autostart. Also, insecure inputs (i.e. USB mouse, keyboard, etc.) can be disabled. Use `full_audio '1'` for mic/monitor access.
 ```
-# Desktop settings, after a change: /etc/init.d/desktop restart
+# Desktop settings, after changing: /etc/init.d/desktop restart
 
 config desktop 'desktop0'
 	# Input devices desktop0's sway uses (lxc/desktop0/udev-seat.sh):
 	#   0  built-in only (PS/2, I2C, SPI, ACPI/platform...)
 	#   1  all: also USB, Bluetooth and virtual devices (uinput/uhid)
-	# Enumerated when desktop0 starts; devices plugged in later need a restart.
+	# Enumerates when desktop0 starts; so no hotplug.
 	option all_input '1'
 
 # Desktops (desktop1 ... desktop6) start at boot if they exist;
