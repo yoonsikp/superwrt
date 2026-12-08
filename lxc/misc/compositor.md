@@ -85,7 +85,7 @@ does the reverse.
 | `…/etc/sway/config` | built-in sway config: keys, slot sockets, tag rules, the desktop label (title bars, `title_overlay` in the key bindings) |
 | `…/usr/local/bin/slot-socket` | one `secctx` per slot, restarted if it exits, stops with sway |
 | `…/usr/local/bin/login-shell` | Ctrl+Alt+0: switch to `SYSTEM`, focus the root shell there or start one (app id `system-login-shell`, assigned to `SYSTEM`); one start at a time (`flock`); foot with JetBrains Mono 11 (`monospace` for what it lacks), no middle-click paste |
-| `lxc/desktop0/secctx.c` | creates a tagged socket (see below) |
+| `lxc/desktop0/sec_ctx_wl.c` | creates a tagged socket (see below) |
 | `lxc/desktop0/sec_pulse.c` | PulseAudio proxy per slot: playback yes, recording no ([audio.md](audio.md)) |
 | `lxc/desktop0/Makefile` | builds `secctx` and `sec_pulse` (inside the build) |
 | `files-desktop/usr/libexec/desktop0-devices` | on the host: which input devices and GPU cards desktop0 gets (the device files' group), and their fake udev database (`/run/desktop0-udev`, desktop0's `/run/udev`, read-only) |

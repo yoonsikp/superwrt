@@ -9,10 +9,10 @@ PREFIX ?= /usr/local
 
 all: secctx sec_pulse
 
-secctx: secctx.o security-context-v1-protocol.o
+secctx: sec_ctx_wl.o security-context-v1-protocol.o
 	$(CC) $(LDFLAGS) -o $@ $^ $(LDLIBS)
 
-secctx.o: secctx.c security-context-v1-client-protocol.h
+sec_ctx_wl.o: sec_ctx_wl.c security-context-v1-client-protocol.h
 
 security-context-v1-client-protocol.h:
 	wayland-scanner client-header $(PROTO) $@

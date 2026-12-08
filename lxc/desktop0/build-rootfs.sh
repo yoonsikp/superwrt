@@ -83,7 +83,7 @@ log "packages"
 run "apk update -q && apk add -q --no-cache $PACKAGES"
 log "secctx, sec_pulse"
 mkdir -p "$ROOT/tmp/secctx"
-cp "$HERE/secctx.c" "$HERE/sec_pulse.c" "$HERE/Makefile" "$ROOT/tmp/secctx/"
+cp "$HERE/sec_ctx_wl.c" "$HERE/sec_pulse.c" "$HERE/Makefile" "$ROOT/tmp/secctx/"
 run "apk add -q --no-cache --virtual .secctx-build $BUILD_DEPS &&
 	make -s -C /tmp/secctx install PREFIX=/usr/local && apk del -q .secctx-build"
 
