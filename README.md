@@ -130,7 +130,6 @@ diffconfig    - build selection, based on the official x86/64 release
 kernel-config - extra kernel build flags (e.g. no VTs, lockdown mode)
 packages.txt  - packages for image.sh (on top of the target defaults)
 
-docs/         - documents for upgrade, security, TODO
 feed/         - local package feed (backport hid-multitouch-custom, openzfs, zram-ecc)
 files-boot/   - files added to every image (inittab, verified boot, sysupgrade)
 files-desktop/ - files for the optional compositor (desktop0, desktops, PulseAudio, backlight)
