@@ -145,16 +145,24 @@ op_carry() {
 # stays on that build and goes with it (not carry-...: those can move to another build)
 op_snap() { zfs snapshot "$1/overlay/$2@keep"; }
 
+# op_sweep POOL: destroys every carry snapshot (BUILD@carry-...) nothing is cloned from any more,
+# on all builds: whatever left it (a destroyed build, a power cut half-way, an older version)
+op_sweep() {
+	local s
+	for s in $(zfs list -H -o name -t snapshot -r "$1/overlay" 2>/dev/null | grep '/overlay/build-[^/@]*@carry-'); do
+		[ "$(zfs get -H -o value clones "$s")" != - ] || zfs destroy "$s"
+	done
+}
+
 # op_destroy POOL BUILD: removes that build's dataset; builds can be destroyed in any order.
 # 1. Its snapshots nothing was cloned from go first (its @keep): a promote would take them along.
 # 2. If builds were cloned from it, the one cloned from the newest such snapshot is promoted: zfs
 #    promote hands over that snapshot and all older ones, here only shared ones, so the others
 #    then hang off the promoted build.
-# 3. The build itself, then the snapshot it was cloned from if nothing else uses that: no carry
-#    leaves anything behind.
+# 3. The build itself, then op_sweep: no carry leaves anything behind.
 # Refused: the mounted overlay
 op_destroy() {
-	local d="$1/overlay/$2" s o
+	local d="$1/overlay/$2" s
 	zfs list "$d" >/dev/null 2>&1 || { echo "$d: no such dataset" >&2; return 1; }
 	grep -q "^$d /overlay " /proc/mounts && { echo "$d: the running overlay" >&2; return 1; }
 	for s in $(zfs list -H -o name -t snapshot -d 1 "$d" 2>/dev/null); do
@@ -162,9 +170,8 @@ op_destroy() {
 	done
 	s=$(zfs list -H -o name -t snapshot -S createtxg -d 1 "$d" 2>/dev/null | head -n 1)
 	[ -z "$s" ] || zfs promote "$(zfs get -H -o value clones "$s" | cut -d, -f1)" || return 1
-	o=$(zfs get -H -o value origin "$d")
 	zfs destroy "$d" || return 1
-	case $o in */overlay/build-*@carry-*) [ "$(zfs get -H -o value clones "$o" 2>/dev/null)" != - ] || zfs destroy "$o" ;; esac
+	op_sweep "$1"
 }
 
 # op_prune POOL [KEEP]: destroys all but the newest KEEP (default 2) builds; skips the running
