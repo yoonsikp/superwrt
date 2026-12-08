@@ -31,8 +31,7 @@ With a strong UEFI firmware and Secure Boot, this is a verified chain of not acc
   unsigned module, and OpenWrt doesn't sign its kmods. Kmods from OpenWrt's
   servers are unsigned and won't load. The build host needs OpenSSL headers
   (e.g. `libssl-dev`) for the kernel's `sign-file`.
-- Without Secure Boot all of this holds until the next reboot: root can
-  change the boot partition. Signed modules still load at any time (e.g. dm-crypt
+- Signed modules still load at any time (e.g. dm-crypt
   when a LUKS disk is opened); `kernel.modules_disabled=1` would stop that
   too, but is off for now.
 
