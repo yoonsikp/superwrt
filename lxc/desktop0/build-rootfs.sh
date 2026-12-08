@@ -9,7 +9,7 @@ set -eu
 
 ALPINE=${ALPINE:-3.23} MIRROR=${MIRROR:-https://dl-cdn.alpinelinux.org/alpine} ARCH=x86_64
 EXTRA_CA=${EXTRA_CA:-} MESA_LLVM=${MESA_LLVM:-} SWAY_SOURCE=${SWAY_SOURCE:-}
-# jetbrains font: the login terminal (the cursor theme: simp1e-mix-dark.tar.xz, below);
+# jetbrains font: the login terminal (the cursor theme: rootfs/usr/share/icons, below);
 # droid-nonlatin: CJK, Arabic, Hebrew, Thai, … in title bars (DejaVu has none; 13 MB, font-noto-cjk is 89 MB)
 PACKAGES="sway seatd foot mesa-dri-gallium libinput font-dejavu font-droid-nonlatin font-jetbrains-mono-vf socat tini"
 BUILD_DEPS="build-base wayland-dev wayland-protocols pkgconf"
@@ -142,11 +142,10 @@ run 'getent group seat >/dev/null || addgroup -S seat
 	for g in seat video input; do addgroup display $g; done
 	delgroup audio 2>/dev/null
 	addgroup -g 65001 audio && adduser -D -u 65001 -G audio -s /sbin/nologin audio'
+# With them, the cursor theme (rootfs/usr/share/icons): Simp1e Mix Dark (GPL-3.0, gitlab.com/cursors/simp1e,
+# release 20230817 as built on gnome-look; not packaged by Alpine), sharp at 24 px: solid strokes, little
+# anti-aliasing
 cp -R "$HERE/rootfs/." "$ROOT/"
-# Cursor theme: Simp1e Mix Dark (GPL-3.0, gitlab.com/cursors/simp1e, release 20230817 as built on gnome-look;
-# not packaged by Alpine), sharp at 24 px: solid strokes, little anti-aliasing
-mkdir -p "$ROOT/usr/share/icons"
-tar -xJf "$HERE/simp1e-mix-dark.tar.xz" -C "$ROOT/usr/share/icons"
 chmod 755 "$ROOT/usr/local/bin/"* "$ROOT/usr/local/sbin/"*
 chmod 644 "$ROOT/etc/sway/config" "$ROOT/etc/sway/local.conf"
 
