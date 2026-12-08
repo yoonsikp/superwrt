@@ -63,7 +63,6 @@ brave-browser
 The browser should appear on the screen. A graphical session can start at boot, with a systemd service:
 
 ```
-#   mkdir -p /home/browser/.config/systemd/user
 #   nano  /home/browser/.config/systemd/user/desktop-session.service
 #   systemctl --user daemon-reload; systemctl --user enable --now desktop-session
 #   loginctl enable-linger browser
