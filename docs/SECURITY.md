@@ -4,43 +4,17 @@
 
 ### No console on the screen
 
-The kernel is built without virtual terminals (`kernel-config`:
-`# CONFIG_VT is not set`; the framebuffer text console goes with it): no
-tty1…tty63, no login or shell on the screen, no kernel keyboard handling
-(Ctrl+Alt+Fn, Ctrl+Alt+Del do nothing), and nothing typed in sway can reach
-a console. The screen stays dark until desktop0's sway starts, and stays
-dark if it stops; boot and kernel messages only go to the serial console.
-
-On OpenWrt 25.12 this also needs
-`patches/0001-kernel-cut-fbdev-out-of-the-DRM-kmod-chain.patch`, a backport
-of the upstream change of that name: in 25.12 `kmod-drm` depends on
-`kmod-fb`, and `kmod-fb` forces `CONFIG_VT=y`, `CONFIG_VT_CONSOLE` and the
-framebuffer console; package settings are applied after `kernel-config`, so
-they won. With the backport `kmod-fb` isn't pulled in (nor selectable on
-x86/64). `kernel-config` also turns off the DRM fbdev emulation and the
-fbdev layer: no `/dev/fb0` (otherwise drm and i915 would need fbdev helper
-modules no package ships any more). `build.sh` checks all of it. On the box:
-`zcat /proc/config.gz | grep -E '^CONFIG_VT=|^CONFIG_FRAMEBUFFER_CONSOLE=|^CONFIG_FB='`
-prints nothing, and there's no `/dev/tty1` or `/dev/fb0`. Checked with `build.sh … prep` on a
-v25.12.6 tree: the backport applies, `kmod-drm`, `kmod-drm-kms-helper`,
-`kmod-drm-i915` and `kmod-backlight` stay selected, no `kmod-fb*` package
-is, and the merged kernel config has the three symbols off (the kernel
-itself not built there).
-
-`files-boot/etc/inittab` (shipped in the image; procd reads it before any boot
-script runs) has only `/bin/login` (always asks for the password) on
-`ttyS0`/`hvc0`. sysupgrade keeps `/etc/inittab`: a box first installed
-from an older image keeps its old lines. A leftover `tty1` line is harmless
-(no `/dev/tty1`; procd skips entries for missing devices), but a stock
-`::askconsole:/usr/libexec/login.sh` line only asks for a password with
-`ttylogin=1` in `/etc/config/system`; check with `cat /etc/inittab`.
-
-Without a local console, admin access is SSH, the serial console or
-Ctrl+Alt+0 in desktop0 (that one needs desktop0 running); debugging boot
-problems needs the serial console.
-
-The desktops (`/etc/init.d/desktop`, desktop0, Ctrl+Alt+0…6):
-[`lxc/misc/compositor.md`](../lxc/misc/compositor.md).
+The kernel is built without virtual terminals or a framebuffer console
+(`kernel-config`: `CONFIG_VT`, `CONFIG_FRAMEBUFFER_CONSOLE` and `CONFIG_FB` off;
+on OpenWrt 25.12 that needs `patches/0001-*`, and `build.sh` checks the result).
+So there's no tty1…tty63 and no `/dev/fb0`: no login or shell on the screen, no
+kernel key handling (Ctrl+Alt+Fn, Ctrl+Alt+Del do nothing), and nothing typed in
+sway can reach a console. The screen stays dark until desktop0's sway starts;
+boot and kernel messages only go to the serial console, where
+`files-boot/etc/inittab` runs just `/bin/login` (always asks for the password).
+Admin access is SSH, the serial console or Ctrl+Alt+0 in desktop0
+([`lxc/misc/compositor.md`](../lxc/misc/compositor.md)); debugging boot problems
+needs the serial console.
 
 ### Boot hardening (`diffconfig`)
 
