@@ -194,7 +194,7 @@ class Pool:
             name = m.group(1)
             if "/" in name and not re.search(r"[@$%]", name):   # opened by GUID: zdb names the pool by it
                 found.append((int(m.group(2)), clean_path(name.split("/", 1)[1])))
-        self.datasets = ["/" + n for _, n in sorted(found, reverse=True)]
+        self.datasets = ["/" + n + "/" for _, n in sorted(found, reverse=True)]
 
     def is_overlay(self):
         return self.name == "openwrt-overlay"   # by name only, as preinit (80_mount_root); other pools: v
@@ -208,7 +208,7 @@ class Pool:
         head = [f"missing: {self.missing} of {self.total} members"] if self.missing else []
         if not self.readable:
             return head + ["(?corrupt)"], []
-        return head, self.datasets or ["(empty)"]
+        return head, self.datasets
 
 
 def scan(full=False):
