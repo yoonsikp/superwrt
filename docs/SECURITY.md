@@ -4,8 +4,7 @@
 ### No console on the screen
 
 The kernel is built without virtual terminals or a framebuffer console
-(`kernel-config`: `CONFIG_VT`, `CONFIG_FRAMEBUFFER_CONSOLE` and `CONFIG_FB` off;
-on OpenWrt 25.12 that needs `patches/0001-*`, and `build.sh` checks the result).
+(needs `patches/0001-*`).
 So there's no tty1…tty63 and no `/dev/fb0`: no login or shell on the screen, no
 kernel key handling (Ctrl+Alt+Fn, Ctrl+Alt+Del do nothing), and nothing typed in
 sway can reach a console. The screen stays dark until desktop0's sway starts;
