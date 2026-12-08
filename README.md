@@ -1,14 +1,14 @@
 # superwrt
 A lightweight container-based desktop OS built on **OpenWrt** and **LXC**. Why OpenWrt? Well, LXC containers need an ethernet bridge and DHCP, and OpenWrt is so lightweight that it functions on [32MB RAM](https://github.com/yoonsikp/openwrt-hap-lite). Fork it, customize it, and build using Github Actions. Or download the .img in Releases.
 
-Perfect for repurposing an old laptop as a living room PC or a mini-lab (or both). 
-
 Boots into a minimal Wayland compositor (Sway) with tagged sockets (`security-context-v1`) for each container.
 A secure key combo (i.e. `Ctrl+Alt+1`) will switch to the desired workspace, isolated from the others.
 
 Includes GPU drivers for AMD and Intel (video transcoding support) and ALSA for PulseAudio sockets.
 Quick system upgrades (<1 minute), and easily customized for your needs (ZFS hotplug, verified root, lockdown kernel).
 Minimum GPU specs : Intel HD Graphics 500, AMD GCN 1.0, or better. Software rendering otherwise.
+
+Perfect for a mini-lab or resurrecting an old laptop as a living room PC.
 
 ## Code Review and AI Usage
 All code outside of `./lxc/` folder has been thoroughly reviewed, tested, and is to the best of my knowledge secure.
