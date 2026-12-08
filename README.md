@@ -113,7 +113,7 @@ config desktop 'desktop0'
 	option all_input '1'
 
 # Desktops (desktop1 ... desktop6) start at boot if they exist;
-# config desktop 'desktop2'
+# config desktop 'desktop1'
 #	option autostart '0'
 #	option full_audio '1'
 ```
