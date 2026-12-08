@@ -368,6 +368,7 @@ def page_pool(pool, this, p2):
             elif m.group(2) != m.group(1):
                 carried[m.group(2)] = m.group(1)
         builds = sorted(txg, key=txg.get)
+        snaps = set(re.findall(r"^Dataset [^/\s]+/overlay/(build-[0-9a-f]+)@", out, re.M))   # shown as *
         has_this = not this or this in txg
         can_join = imported and p2 and op("op_blank", p2.dev)[0] == 0
 
@@ -384,7 +385,7 @@ def page_pool(pool, this, p2):
             say(f"   {int(free) // 1048576 if free.isdigit() else '?'} MiB free")
         say("   builds:")
         for i, b in enumerate(builds, 1):
-            say(f"  {i}. {b}" + ("   <- matching build" if b == this else "") +
+            say(f"  {i}. {b}" + ("*" if b in snaps else "") + ("   <- matching build" if b == this else "") +
                 (f"   (carried from {carried[b]})" if b in carried else ""))
         if not builds:
             say("  (?corrupt)" if bad else "  (no builds)")
