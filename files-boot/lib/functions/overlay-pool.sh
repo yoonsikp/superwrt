@@ -131,13 +131,14 @@ op_newest() { op_builds "$1" | tail -n1; }
 op_has_build() { zfs list "$1/overlay/$2" >/dev/null 2>&1; }
 
 # op_carry POOL FROM TO: TO (build-<hash>) gets a copy of FROM's whole overlay: a snapshot of FROM
-# (kept, so FROM stays bootable; op_destroy TO undoes it) and a clone of it. Copy-on-write:
-# instant, no space until either changes. Unlike sysupgrade, everything comes along (installed
-# packages, changed files), which can break on another build
+# and a clone of it, promoted at once: the snapshot is then TO's (TO@carry-TO) and FROM depends on
+# it, so FROM, the old build, is the one that can be destroyed. Copy-on-write: instant, no space
+# until either changes. Unlike sysupgrade, everything comes along (installed packages, changed
+# files), which can break on another build
 op_carry() {
 	local s="$1/overlay/$2@carry-$3"
 	op_has_build "$1" "$3" && { echo "$1/overlay/$3 exists already" >&2; return 1; }
-	zfs snapshot "$s" && zfs clone -o mountpoint=legacy "$s" "$1/overlay/$3"
+	zfs snapshot "$s" && zfs clone -o mountpoint=legacy "$s" "$1/overlay/$3" && zfs promote "$1/overlay/$3"
 }
 
 # op_is_clone POOL BUILD: that build's dataset is a clone (op_carry); its origin is printed

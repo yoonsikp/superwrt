@@ -357,16 +357,11 @@ def page_pool(pool, this, p2):
 
     while True:
         cls()
-        # its builds, oldest first, and which were carried: op_carry's @carry-<build> snapshot
-        # (on the source; on the carried build itself once promoted)
+        # its builds, oldest first
         out = pool.zdb_d()
         bad = not re.search(r"^Dataset mos ", out, re.M)
-        txg, carried = {}, {}
-        for m in re.finditer(r"^Dataset [^/\s]+/overlay/(build-[0-9a-f]+)(?:@carry-(build-[0-9a-f]+))? .*cr_txg (\d+)", out, re.M):
-            if not m.group(2):
-                txg[m.group(1)] = int(m.group(3))
-            elif m.group(2) != m.group(1):
-                carried[m.group(2)] = m.group(1)
+        txg = {m.group(1): int(m.group(2)) for m in
+               re.finditer(r"^Dataset [^/\s@]+/overlay/(build-[0-9a-f]+) .*cr_txg (\d+)", out, re.M)}
         builds = sorted(txg, key=txg.get)
         snaps = set(re.findall(r"^Dataset [^/\s]+/overlay/(build-[0-9a-f]+)@", out, re.M))   # shown as *
         has_this = not this or this in txg
@@ -385,8 +380,7 @@ def page_pool(pool, this, p2):
             say(f"   {int(free) // 1048576 if free.isdigit() else '?'} MiB free")
         say("   builds:")
         for i, b in enumerate(builds, 1):
-            say(f"  {i}. {b}" + ("*" if b in snaps else "") + ("   <- matching build" if b == this else "") +
-                (f"   (carried from {carried[b]})" if b in carried else ""))
+            say(f"  {i}. {b}" + ("*" if b in snaps else "") + ("   <- matching build" if b == this else ""))
         if not builds:
             say("  (?corrupt)" if bad else "  (no builds)")
         if has_this:
