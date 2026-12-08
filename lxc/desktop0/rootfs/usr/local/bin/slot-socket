@@ -1,7 +1,7 @@
 #!/bin/sh
 # slot-socket N...: run by sway. For each slot N, keep a tagged Wayland
-# socket at /run/display/N/wayland-0 (secctx, tags desktopN) for as
-# long as sway runs; restart secctx if it exits.
+# socket at /run/display/N/wayland-0 (sec_ctx_wl, tags desktopN) for as
+# long as sway runs; restart sec_ctx_wl if it exits.
 # Sockets are world-connectable (umask 0): a desktop's users can have any
 # uid. The folders are the access control: each slot is mounted only into
 # its own container (and its wayland/ into desktop0), and the host's
@@ -17,7 +17,7 @@ for n in "$@"; do
 			if [ -d "$dir" ]; then
 				# Instance id: a fresh random UUID (v4) for every socket
 				# created; the sway config matches desktops by app id
-				secctx -e lxc.untrusted -a "desktop$n" \
+				sec_ctx_wl -e lxc.untrusted -a "desktop$n" \
 					-i "$(cat /proc/sys/kernel/random/uuid)" \
 					"$dir/wayland-0" >/dev/null
 			fi

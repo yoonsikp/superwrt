@@ -122,7 +122,7 @@ start() {
 	mkdir -p /run/desktop
 	chmod 700 /run/desktop
 	# A slot (root's) holds one folder per service, each owned by the user
-	# in desktop0 that makes its socket: wayland/ for secctx (display, 65000),
+	# in desktop0 that makes its socket: wayland/ for sec_ctx_wl (display, 65000),
 	# pulse/ for sec_pulse (audio, 65001). desktop0 gets each mounted on its
 	# own, a desktop its whole slot (at /mnt/slot).
 	for n in $SLOTS; do

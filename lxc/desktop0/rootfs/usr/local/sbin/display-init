@@ -5,7 +5,7 @@
 # (/usr/libexec/desktop0-devices).
 
 # LXC starts init without /usr/local in PATH (busybox's default is
-# /sbin:/usr/sbin:/bin:/usr/bin); sway and its scripts need secctx from
+# /sbin:/usr/sbin:/bin:/usr/bin); sway and its scripts need sec_ctx_wl from
 # /usr/local/bin. su keeps it.
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
@@ -90,7 +90,7 @@ display_pids() {
 }
 
 # Leftovers of the previous session: everything running as "display"
-# belongs to it (sway's children survive it: slot-socket and secctx would
+# belongs to it (sway's children survive it: slot-socket and sec_ctx_wl would
 # otherwise attach to the next sway too, the Ctrl+Alt+0 terminal...).
 # Politely, then by force after 5 s.
 stop_session() {

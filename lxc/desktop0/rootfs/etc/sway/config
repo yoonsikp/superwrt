@@ -82,7 +82,7 @@ exec [ "$SHOW_SYSTEM" = 1 ] && /usr/local/bin/login-shell
 # All desktopN windows are tagged by <sandbox_engine> = "lxc.untrusted"
 # <sandbox_app_id> describes their assigned workspace, e.g. "desktop1"
 # <sandbox_instance_id> is a random UUID per socket (new each time slot-socket
-# starts secctx; shared by that desktop's windows). Tagged windows
+# starts sec_ctx_wl; shared by that desktop's windows). Tagged windows
 # are not allowed on SYSTEM; a tagged window that still appears there is
 # moved to the scratchpad (hidden), not "kill" as it can be ignored
 assign [sandbox_app_id="^desktop1$"] workspace desktop1

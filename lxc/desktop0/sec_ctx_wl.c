@@ -1,8 +1,8 @@
 /*
- * secctx: create a tagged Wayland socket (security-context-v1) for one
+ * sec_ctx_wl: create a tagged Wayland socket (security-context-v1) for one
  * container and keep it alive.
  *
- *   secctx -e ENGINE -a APP_ID -i INSTANCE_ID SOCKET_PATH
+ *   sec_ctx_wl -e ENGINE -a APP_ID -i INSTANCE_ID SOCKET_PATH
  *
  * Connects to the compositor from WAYLAND_DISPLAY (the trusted, untagged
  * socket), creates a listening socket at SOCKET_PATH and hands it to the
@@ -68,13 +68,13 @@ static const struct wl_registry_listener registry_listener = {
 
 static void usage(void)
 {
-	fprintf(stderr, "usage: secctx -e ENGINE -a APP_ID -i INSTANCE_ID SOCKET_PATH\n");
+	fprintf(stderr, "usage: sec_ctx_wl -e ENGINE -a APP_ID -i INSTANCE_ID SOCKET_PATH\n");
 	exit(2);
 }
 
 static void die(const char *what)
 {
-	fprintf(stderr, "secctx: %s: %s\n", what, strerror(errno));
+	fprintf(stderr, "sec_ctx_wl: %s: %s\n", what, strerror(errno));
 	exit(1);
 }
 
@@ -86,14 +86,14 @@ static int listen_on(const char *path)
 	int fd;
 
 	if (strlen(path) >= sizeof(addr.sun_path)) {
-		fprintf(stderr, "secctx: socket path too long: %s\n", path);
+		fprintf(stderr, "sec_ctx_wl: socket path too long: %s\n", path);
 		exit(1);
 	}
 	strcpy(addr.sun_path, path);
 
 	if (lstat(path, &st) == 0) {
 		if (!S_ISSOCK(st.st_mode)) {
-			fprintf(stderr, "secctx: %s exists and is not a socket\n", path);
+			fprintf(stderr, "sec_ctx_wl: %s exists and is not a socket\n", path);
 			exit(1);
 		}
 		unlink(path);
@@ -131,14 +131,14 @@ int main(int argc, char **argv)
 
 	display = wl_display_connect(NULL);
 	if (!display) {
-		fprintf(stderr, "secctx: cannot connect to the compositor (WAYLAND_DISPLAY)\n");
+		fprintf(stderr, "sec_ctx_wl: cannot connect to the compositor (WAYLAND_DISPLAY)\n");
 		return 1;
 	}
 	registry = wl_display_get_registry(display);
 	wl_registry_add_listener(registry, &registry_listener, NULL);
 	wl_display_roundtrip(display);
 	if (!manager) {
-		fprintf(stderr, "secctx: compositor has no wp_security_context_manager_v1"
+		fprintf(stderr, "sec_ctx_wl: compositor has no wp_security_context_manager_v1"
 			" (is this a tagged socket already, or an old compositor?)\n");
 		return 1;
 	}
@@ -158,7 +158,7 @@ int main(int argc, char **argv)
 
 	/* Wait until the compositor has processed the commit */
 	if (wl_display_roundtrip(display) < 0) {
-		fprintf(stderr, "secctx: compositor rejected the security context (error %d)\n",
+		fprintf(stderr, "sec_ctx_wl: compositor rejected the security context (error %d)\n",
 			wl_display_get_error(display));
 		unlink(path);
 		return 1;

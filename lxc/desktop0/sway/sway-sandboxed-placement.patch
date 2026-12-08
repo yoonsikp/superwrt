@@ -1,7 +1,7 @@
 sway 1.11: sandboxed clients can't place their windows
 
 Clients that connect through a security context (security-context-v1;
-here: every desktop, tagged by desktop0's secctx) could:
+here: every desktop, tagged by desktop0's sec_ctx_wl) could:
 - request fullscreen naming an output, after mapping: sway moved the
   window to that output's active workspace, e.g. a trusted one (SYSTEM);
 - request the same before mapping: the window opened on that workspace,

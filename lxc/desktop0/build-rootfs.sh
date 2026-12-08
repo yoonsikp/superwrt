@@ -1,5 +1,5 @@
 #!/bin/sh
-# desktop0's root filesystem: Alpine x86_64 with sway (patched), seatd, foot, Mesa (no LLVM), secctx
+# desktop0's root filesystem: Alpine x86_64 with sway (patched), seatd, foot, Mesa (no LLVM), sec_ctx_wl
 #   lxc/desktop0/build-rootfs.sh OUTDIR    -> OUTDIR/usr/share/lxc-system/desktop0/rootfs, for image.sh -F OUTDIR
 # As a normal user it runs in a user namespace: that user is root, its /etc/subuid, /etc/subgid ranges the
 # other IDs (needs uidmap). Owners don't matter in the image (erofs --all-root). Not x86_64: qemu-user-static.
@@ -78,14 +78,14 @@ mount -t tmpfs tmpfs "$ROOT/tmp"
 run() { chroot "$ROOT" /bin/sh -c "$*"; }
 version() { run "apk list -I $1 2>/dev/null" | sed -n "s/^$1-\([0-9.]*\)-r.*/\1/p"; }
 
-# 3. Packages, secctx and sec_pulse
+# 3. Packages, sec_ctx_wl and sec_pulse
 log "packages"
 run "apk update -q && apk add -q --no-cache $PACKAGES"
-log "secctx, sec_pulse"
-mkdir -p "$ROOT/tmp/secctx"
-cp "$HERE/sec_ctx_wl.c" "$HERE/sec_pulse.c" "$HERE/Makefile" "$ROOT/tmp/secctx/"
-run "apk add -q --no-cache --virtual .secctx-build $BUILD_DEPS &&
-	make -s -C /tmp/secctx install PREFIX=/usr/local && apk del -q .secctx-build"
+log "sec_ctx_wl, sec_pulse"
+mkdir -p "$ROOT/tmp/sec_ctx_wl"
+cp "$HERE/sec_ctx_wl.c" "$HERE/sec_pulse.c" "$HERE/Makefile" "$ROOT/tmp/sec_ctx_wl/"
+run "apk add -q --no-cache --virtual .sec_ctx_wl-build $BUILD_DEPS &&
+	make -s -C /tmp/sec_ctx_wl install PREFIX=/usr/local && apk del -q .sec_ctx_wl-build"
 
 # 4. sway with our patches (see each), over Alpine's binary: like Alpine's build, without its cap_sys_nice
 log "sway $SWAY_VERSION, patched"

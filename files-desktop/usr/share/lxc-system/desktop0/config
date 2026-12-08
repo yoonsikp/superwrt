@@ -79,7 +79,7 @@ lxc.mount.entry = tmpfs dev/shm tmpfs rw,nosuid,nodev,noexec,mode=1777,create=di
 # desktop0's root (host 100000), which can't pass it either: like a
 # desktop, desktop0 gets an entry point, /run/desktop-lxc/0 (100000, 0700),
 # where /etc/init.d/desktop bind-mounts each folder: each slot's wayland/
-# (N-wayland, mounted at /run/display/N, where secctx makes wayland-0), its
+# (N-wayland, mounted at /run/display/N, where sec_ctx_wl makes wayland-0), its
 # pulse/ (N-pulse, at /run/audio/N, below), login, pulse-share.
 # idmap=container: the host folders keep their owners (65000, 65001), seen
 # inside as display and audio; what display creates there is 65000's.

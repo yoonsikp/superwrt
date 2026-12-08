@@ -15,7 +15,7 @@ Video/Wayland only (audio is separate).
 
 ```
 OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  /rom/usr/share/lxc-system/desktop0 (read-only)
-  no VTs (no console on the screen)   │    seatd + sway + secctx; card0, renderD128, /dev/input
+  no VTs (no console on the screen)   │    seatd + sway + sec_ctx_wl; card0, renderD128, /dev/input
   login_sock: /bin/login on           │    slots' wayland/ + pulse/, login/ (each mounted)
   /run/desktop/login/login.sock       │
                                       ├─ desktop1  /run/desktop-lxc/1/share at /mnt/slot (wayland/, pulse/), renderD128 opt.
@@ -83,11 +83,11 @@ does the reverse.
 | `lxc/desktop0/rootfs/` | desktop0's own files (copied in by the build) |
 | `…/usr/local/sbin/display-init` | desktop0's PID 1 (under `tini`): seatd (`SEATD_VTBOUND=0`), sway as `display`; restarts sway, each time after stopping the old session's processes (everything running as `display`), recreating its runtime folder, and restarting seatd if it died |
 | `…/etc/sway/config` | built-in sway config: keys, slot sockets, tag rules, the desktop label (title bars, `title_overlay` in the key bindings) |
-| `…/usr/local/bin/slot-socket` | one `secctx` per slot, restarted if it exits, stops with sway |
+| `…/usr/local/bin/slot-socket` | one `sec_ctx_wl` per slot, restarted if it exits, stops with sway |
 | `…/usr/local/bin/login-shell` | Ctrl+Alt+0: switch to `SYSTEM`, focus the root shell there or start one (app id `system-login-shell`, assigned to `SYSTEM`); one start at a time (`flock`); foot with JetBrains Mono 11 (`monospace` for what it lacks), no middle-click paste |
 | `lxc/desktop0/sec_ctx_wl.c` | creates a tagged socket (see below) |
 | `lxc/desktop0/sec_pulse.c` | PulseAudio proxy per slot: playback yes, recording no ([audio.md](audio.md)) |
-| `lxc/desktop0/Makefile` | builds `secctx` and `sec_pulse` (inside the build) |
+| `lxc/desktop0/Makefile` | builds `sec_ctx_wl` and `sec_pulse` (inside the build) |
 | `files-desktop/usr/libexec/desktop0-devices` | on the host: which input devices and GPU cards desktop0 gets (the device files' group), and their fake udev database (`/run/desktop0-udev`, desktop0's `/run/udev`, read-only) |
 | `files-desktop/etc/config/desktop` | host settings: `all_input` (below) |
 | `files-desktop/usr/share/lxc-system/desktop0/config` | desktop0's LXC config, used from `/rom` (read-only, verified) |
@@ -473,9 +473,9 @@ Notes:
   KWin only grants those protocols to programs listed so), or `capture =
   portal` with `xdg-desktop-portal-kde`.
 
-## Tagging: security-context-v1 and secctx
+## Tagging: security-context-v1 and sec_ctx_wl
 
-`secctx` (in desktop0, connected to sway's main, untagged socket) creates
+`sec_ctx_wl` (in desktop0, connected to sway's main, untagged socket) creates
 a listening socket and hands it to sway with tags (engine
 `lxc.untrusted`, app id `desktopN`, instance id a fresh random UUID
 (v4) for every socket created; sway's rules match desktops by app id). sway accepts
@@ -484,7 +484,7 @@ client can't change the tag (unlike its app id or title) and can't create
 tagged sockets of its own.
 
 ```
-secctx -e ENGINE -a APP_ID -i INSTANCE_ID SOCKET_PATH
+sec_ctx_wl -e ENGINE -a APP_ID -i INSTANCE_ID SOCKET_PATH
 ```
 
 Prints `ready` once the socket accepts connections; stays running; on
@@ -495,7 +495,7 @@ refuses other files, fails when run from a tagged client.
 `way-secure` 0.2.0 (Alpine edge/testing) does the same job but sends the
 commit and disconnects without waiting for the compositor; wlroots then
 usually destroys the context and the socket refuses connections (1 of 20
-in testing). `secctx` waits for the compositor after committing (20/20).
+in testing). `sec_ctx_wl` waits for the compositor after committing (20/20).
 
 ### What tagged clients can't do
 
@@ -588,18 +588,18 @@ In a chroot on x86_64 (headless sway, pixman; no LXC, GPU or real input):
 
 | Test | Result |
 |---|---|
-| `build-rootfs.sh` | Alpine 3.23.8, sway 1.11, secctx built; no build-only CA or resolv.conf left |
+| `build-rootfs.sh` | Alpine 3.23.8, sway 1.11, sec_ctx_wl built; no build-only CA or resolv.conf left |
 | Built-in config | loads without errors; 7 `--inhibited` Ctrl+Alt bindings |
 | Slot sockets | 6 sockets, owned by `display`, mode `srwxrwxrwx`, all accept connections |
-| `slot-socket` | killed `secctx` restarted within 2 s; all of them end when sway exits |
+| `slot-socket` | killed `sec_ctx_wl` restarted within 2 s; all of them end when sway exits |
 | Tagged window via `desktop2` | on workspace `desktop2`, fullscreen, mark `desktop2`, not focused (marks since replaced by the title label, tested below) |
 | `login-shell`, run through sway's `exec` like the key binding | from `desktop1`: opens on `SYSTEM` (untagged); pressed again, or after Ctrl+Alt+1: focuses the same window, no duplicate; connected to a stand-in login bridge |
 | Ctrl+Alt+0 pressed 2× and 3× quickly | one login (previous version: two) |
 | Login terminal size: `login-shell`'s foot command, a stand-in host side (socat `EXEC`, `pty`, like `login_sock`) sourcing `resize.sh` 1 s after connecting (as after the password), Alpine's BusyBox `resize` | 1920×1080: 0×0 → 54×213; 800×600: 0×0 → 30×88 (foot's grid: 9×20 px cells); no stray output. Run at once instead, it gets foot's opening size (25×77) |
 | Login window appears after switching to `desktop1` | still opens on `SYSTEM` (without the assign: on `desktop1`) |
 | Tagged window (via `desktop2`) with app id `system-login-shell` | stays on `desktop2`; not taken for the login (Ctrl+Alt+0 twice with it open: one real login on `SYSTEM`) |
-| secctx (20 fresh sockets) | 20/20 work (way-secure 0.2.0: 1/20) |
-| secctx stopped / sway exits | socket removed, new clients refused, existing window keeps running / secctx exits |
+| sec_ctx_wl (20 fresh sockets) | 20/20 work (way-secure 0.2.0: 1/20) |
+| sec_ctx_wl stopped / sway exits | socket removed, new clients refused, existing window keeps running / sec_ctx_wl exits |
 | `image.sh -F files -F files-desktop -F <desktop0> -r 1024`, as a non-root user (official 25.12.6 ImageBuilder) | builds; squashfs-combined-efi 105 MB; desktop0 at `/usr/share/desktop0/rootfs`, host files in place, all root-owned with permissions kept |
 
 Under LXC 5.0 on x86_64 (Ubuntu host; headless sway, no GPU; cgroup
@@ -622,7 +622,7 @@ Ctrl+Alt+0 login reachable, a desktop connects through its slot, the host's
 on the box).
 
 Crash recovery (sway killed with SIGSEGV, under LXC): before, the old
-session's `slot-socket` and `secctx` survived and attached to the new sway
+session's `slot-socket` and `sec_ctx_wl` survived and attached to the new sway
 too (14 and 12 processes instead of 7 and 6); now one set again, 6/6 slot
 sockets, stable. seatd killed and then sway crashing: seatd restarted
 before the next sway. After the crashes the Ctrl+Alt+0 login and a desktop
@@ -689,7 +689,7 @@ either.
 
 Since then the patch allows fullscreen on and off on the window's own
 workspace. Tested with that build (sway 1.11 compiled with the patch in an
-Alpine 3.23 chroot, headless; a test client through a `secctx` socket for
+Alpine 3.23 chroot, headless; a test client through a `sec_ctx_wl` socket for
 desktop2, the user on SYSTEM throughout):
 
 | Case | Result |
@@ -709,7 +709,7 @@ on sway; LXC, fresh build): sway starts and holds `cap_sys_nice`. On the
 test host (cgroup v1 with RT group scheduling) the container's cgroup has a
 real-time budget of 0, so sway's request was refused silently (its main
 thread normal). With a budget given to the container for the test, sway's
-main thread runs SCHED_RR; what it starts (`slot-socket`, `secctx`) runs
+main thread runs SCHED_RR; what it starts (`slot-socket`, `sec_ctx_wl`) runs
 normally. On the box it depends on the kernel's RT group scheduling and
 cgroup setup; nothing breaks either way. (Later replaced by
 `lxc.prlimit.rtprio`, then dropped: with full pre-emption, real-time sway
@@ -718,7 +718,7 @@ took the CPU from the programs making the frames; see desktop0's config.)
 On the box (OpenWrt 25.12.6, LXC, real GPU and input): desktop0 runs from
 `/rom`, keys and mouse work, Ctrl+Alt+0 gives the host's `/bin/login`;
 desktop1 (Debian trixie, no seatd, socket at `/mnt/wayland`) shows its
-nested sway on Ctrl+Alt+1. Found there: `secctx` not on PATH (LXC starts
+nested sway on Ctrl+Alt+1. Found there: `sec_ctx_wl` not on PATH (LXC starts
 init with busybox's default PATH, without `/usr/local/bin`; fixed in
 `display-init`) and systemd hiding a bind mount under `/run` (hence
 `/mnt/wayland`).
@@ -750,7 +750,7 @@ Desktop label (`sway-title-overlay.patch`, `sway-bind-passthrough.patch`,
 the built-in config's key bindings and title rules), in a chroot on x86_64
 (headless sway, pixman, 1920×1080; sway built from the 1.11 source with the
 three patches in order, `build-rootfs.sh`'s meson options; desktops are foot
-windows through `slot-socket`'s `secctx` sockets, the login a stand-in bridge;
+windows through `slot-socket`'s `sec_ctx_wl` sockets, the login a stand-in bridge;
 keys from a virtual keyboard with the `us` keymap, real keycodes and modifier
 state):
 
