@@ -1,5 +1,5 @@
 # superwrt
-A lightweight container-based desktop OS built on **OpenWrt** and **LXC**. Why OpenWrt? Well, LXC containers need an ethernet bridge and DHCP, and OpenWrt is so lightweight that it functions on [32MB RAM](https://github.com/yoonsikp/openwrt-hap-lite). Fork it, customize it, and build using Github Actions. Or download the .img in Releases.
+A lightweight container-based desktop OS based on **OpenWrt** and **LXC**. (Why? OpenWrt is so lightweight that it can function on [32MB RAM](https://github.com/yoonsikp/openwrt-hap-lite), all while having the packages to build this). Fork it, customize it, and build using Github Actions. Or download the .img in Releases.
 
 Boots into a minimal Wayland compositor (Sway) with tagged sockets (`security-context-v1`) for each container.
 A secure key combo (i.e. `Ctrl+Alt+1`) will switch to the desired workspace, isolated from the others.
