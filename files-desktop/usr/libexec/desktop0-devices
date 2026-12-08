@@ -148,7 +148,7 @@ for ev in sorted(glob.glob(SYS + "/class/input/event*")):
     name, k = read(dev + "/name"), kinds(dev, bus)
     # uinput and uhid devices can claim any bus: they show by their /sys path
     builtin = bus in BUILTIN and "/devices/virtual/" not in os.path.realpath(ev)
-    if not (all_input or builtin):
+    if not builtin and not all_input:
         skip = "not built-in"
     elif not k:
         skip = "nothing sway uses"
