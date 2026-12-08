@@ -148,11 +148,15 @@ for ev in sorted(glob.glob(SYS + "/class/input/event*")):
     name, k = read(dev + "/name"), kinds(dev, bus)
     # uinput and uhid devices can claim any bus: they show by their /sys path
     builtin = bus in BUILTIN and "/devices/virtual/" not in os.path.realpath(ev)
-    why = "" if all_input or builtin else "not built-in"
-    why = why or ("" if k else "nothing sway uses")
-    access(node, not why)
-    if why:
-        print(f"skip   {name} ({why})")
+    if not (all_input or builtin):
+        skip = "not built-in"
+    elif not k:
+        skip = "nothing sway uses"
+    else:
+        skip = None
+    access(node, give=not skip)
+    if skip:
+        print(f"skip   {name} ({skip})")
         continue
     describe(ev, ["seat"], ID_INPUT=1, ID_SEAT="seat0", **{"ID_INPUT_" + t: 1 for t in k})
     print(f"input  {name} -> {' '.join(k)}")
