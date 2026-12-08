@@ -35,7 +35,7 @@ With a strong UEFI firmware and Secure Boot, this is a verified chain of not acc
   when a LUKS disk is opened); `kernel.modules_disabled=1` would stop that
   too, but is off for now.
 
-### Admin access
+### Password protected access
 
 SSH, the serial console, Ctrl+Alt+0 in desktop0, they all ask for the root
 password; set one with `passwd`, an empty one lets anyone in. There's no
