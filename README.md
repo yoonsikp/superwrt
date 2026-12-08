@@ -10,6 +10,10 @@ For GPU support, Intel HD Graphics 500 or better, AMD GCN 1.0 or better, otherwi
 
 Based on OpenWrt and LXC. Fork it, and rebuild using Github Actions! Prebuilt .img in Releases.
 
+## Code Review
+All code outside of `./lxc/` has been thoroughly reviewed, tested, and is to the best of my knowledge secure.
+The`./lxc/` folder is still under constant development, and does not have the same security guarantee.
+
 ## Quick Build
 ```
 sudo apt install build-essential clang flex bison g++ gawk gcc-multilib g++-multilib gettext \
@@ -219,9 +223,5 @@ lxc/          - secure compositor, desktop patches, and container builder
 - ZFS Root?
 - FIDO2 Key support
 - tpm2-pkcs11 (SSH key for openwrt in TPM)
-
-## Code Review
-Every line of code outside of `./lxc/` has been thoroughly reviewed, tested, and is to the best of my knowledge secure.
-The`./lxc/` folder is still under constant development, and does not have the same security guarantee.
 
 
