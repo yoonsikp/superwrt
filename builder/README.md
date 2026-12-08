@@ -139,4 +139,4 @@ sudo apt install qemu-user-static binfmt-support
 ```
 
 ## Delete Kernel Module signing key
-After you have finished signing the modules, you can delete the key from `certs/signing_key.pem` .
+After you have finished signing the modules, you can delete the key from `certs/signing_key.pem` in the kernel build folder.
