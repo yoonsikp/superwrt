@@ -10,7 +10,7 @@ Minimum GPU required : Intel HD Graphics 500, AMD GCN 1.0, or better. Has a soft
 
 Perfect for a mini-lab or resurrecting an old laptop as your living room PC.
 
-## Code Review and AI Usage
+## Code Review and LLM Usage
 All code outside of `./lxc/` folder has been thoroughly reviewed, tested, and is to the best of my knowledge secure.
 The`./lxc/` folder is still under constant development, and does not have the same security guarantee, but is still thoroughly tested and will be reviewed as well. Feel free to replace desktop0 with your own!
 
