@@ -34,7 +34,7 @@ MESA_LLVM=1 lxc/desktop0/build-rootfs.sh ./desktop0-out
 ```
 
 ## desktop0: the trusted compositor
-The `desktop` service will first start `desktop0`, the compositor service, and then start containers named `desktop[1-6]` from `/srv/lxc`. `desktop0` is quite simply, an Alpine container with just a few programs installed (Sway, foot, and a PulseAudio mixer). Each desktop container receives a tagged Wayland and PulseAudio socket (shown below), and receives an isolated `desktop[1-6]` workspace which starts in fullscreen - for direct GPU scanout. Pressing `Ctrl+Alt+<n>` switches to the `[n]`th workspace. Holding `Ctrl+Alt` will flash the current desktop number. Lastly, press `Ctrl+Alt+0` for a login shell.
+The `desktop` service will first start `desktop0`, the compositor service, and then start containers named `desktop[1-6]` from `/srv/lxc`. `desktop0` is quite simply, an Alpine container with just a few programs installed (Sway, foot, and a PulseAudio mixer). Each desktop container receives a tagged Wayland and PulseAudio socket, and receives an isolated `desktop[1-6]` workspace which starts in fullscreen - for direct GPU scanout. Pressing `Ctrl+Alt+<n>` switches to the `[n]`th workspace. Holding `Ctrl+Alt` will flash the current desktop number. Lastly, press `Ctrl+Alt+0` for a login shell.
 
 Create a container, either from the Luci-LXC Page, or with the following command:
 
