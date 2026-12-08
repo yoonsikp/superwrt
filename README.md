@@ -1,7 +1,7 @@
 # superwrt
 A lightweight container-based desktop OS based on OpenWrt and LXC.
 
-Boots into a minimal Wayland compositor with sockets (`security-context-v1`) shared with unprivileged containers.
+Boots into a minimal Wayland compositor with sockets (`security-context-v1`) shared with unprivileged (non-root!) containers.
 Built-in GPU acceleration for AMD and Intel (VAAPI supported) and also individual PulseAudio sockets.
 Instantaneous system upgrades (or restores), and meant for unforgiving environments (hotplug, verified root, lockdown kernel).
 
