@@ -24,7 +24,7 @@ BUILTIN = {0x10, 0x11, 0x18, 0x19, 0x1C, 0x1D, 0x1F, 0x20}
 
 # linux/input-event-codes.h
 EV_ABS, ABS_X, REL_X, REL_Y = 3, 0, 0, 1
-KEY_Q, KEY_A, BTN_MISC = 16, 30, 0x100
+BTN_MISC = 0x100
 BTN_LEFT, BTN_JOYSTICK, BTN_GAMEPAD = 0x110, 0x120, 0x130
 BTN_TOOL_PEN, BTN_TOOL_FINGER, BTN_TOUCH, BTN_STYLUS = 0x140, 0x145, 0x14A, 0x14B
 INPUT_PROP_DIRECT, INPUT_PROP_POINTING_STICK = 1, 5
@@ -73,7 +73,7 @@ def kinds(dev):
         k += ["MOUSE"] if "MOUSE" not in k else []
         if has(prop, INPUT_PROP_POINTING_STICK):
             k += ["POINTINGSTICK"]
-    if has(key, KEY_A) and has(key, KEY_Q):
+    if key & 0xFFFFFFFE == 0xFFFFFFFE:
         k += ["KEY", "KEYBOARD"]
     elif key % (1 << BTN_MISC):                            # any key at all, e.g. a power button
         k += ["KEY"]
