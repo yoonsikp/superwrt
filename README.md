@@ -66,6 +66,29 @@ Audio is output-only, use `full_audio '1'` for full mic/monitor access.
 See `./lxc/misc/` for more, and build scripts for the desktop containers (e.g. Debian 13 + Brave Browser, and Debian Sid + KDE).
 
 
+```
+#   loginctl enable-linger browser
+#   mkdir -p /home/browser/.config/systemd/user
+#   nano  /home/browser/.config/systemd/user/desktop-session.service
+#   systemctl --user daemon-reload; systemctl --user enable --now desktop-session
+
+[Unit]
+Description=Session on desktop0 (slot /mnt/slot)
+
+[Service]
+Environment=WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0
+Environment=XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=sway
+Environment=PULSE_SERVER=unix:/mnt/slot/pulse/native
+ExecStart=/usr/bin/sway
+
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target
+```
+
+
 ## Build OpenWrt
 
 ```
