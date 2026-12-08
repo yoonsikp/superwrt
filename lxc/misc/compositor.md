@@ -81,14 +81,14 @@ does the reverse.
 | `lxc/patches/sway/sway-xdg-shell-v6.patch` | sway 1.11: `xdg_wm_base` version 6 instead of 5 (wlroots 0.19 supports it); nested Hyprland (Aquamarine) binds version 6 unconditionally and aborts on 5 |
 | `lxc/desktop0/bugs.md` | display bugs found on i915 (broken frames with direct scan-out, refused frames with a hidden cursor): findings, causes, fixes |
 | `lxc/desktop0/rootfs/` | desktop0's own files (copied in by the build) |
-| `…/usr/local/sbin/display-init` | desktop0's PID 1 (under `tini`): `udev-seat.sh`, seatd (`SEATD_VTBOUND=0`), sway as `display`; restarts sway, each time after stopping the old session's processes (everything running as `display`), recreating its runtime folder, and restarting seatd if it died |
+| `…/usr/local/sbin/display-init` | desktop0's PID 1 (under `tini`): seatd (`SEATD_VTBOUND=0`), sway as `display`; restarts sway, each time after stopping the old session's processes (everything running as `display`), recreating its runtime folder, and restarting seatd if it died |
 | `…/etc/sway/config` | built-in sway config: keys, slot sockets, tag rules, the desktop label (title bars, `title_overlay` in the key bindings) |
 | `…/usr/local/bin/slot-socket` | one `secctx` per slot, restarted if it exits, stops with sway |
 | `…/usr/local/bin/login-shell` | Ctrl+Alt+0: switch to `SYSTEM`, focus the root shell there or start one (app id `system-login-shell`, assigned to `SYSTEM`); one start at a time (`flock`); foot with JetBrains Mono 11 (`monospace` for what it lacks), no middle-click paste |
 | `lxc/desktop0/secctx.c` | creates a tagged socket (see below) |
 | `lxc/desktop0/sec_pulse.c` | PulseAudio proxy per slot: playback yes, recording no ([audio.md](audio.md)) |
 | `lxc/desktop0/Makefile` | builds `secctx` and `sec_pulse` (inside the build) |
-| `lxc/desktop0/udev-seat.sh` | fake udev database (built-in devices only, or all with `-a`), copied into desktop0 |
+| `files-desktop/usr/libexec/desktop0-devices` | on the host: which input devices and GPU cards desktop0 gets (the device files' group), and their fake udev database (`/run/desktop0-udev`, desktop0's `/run/udev`, read-only) |
 | `files-desktop/etc/config/desktop` | host settings: `all_input` (below) |
 | `files-desktop/usr/share/lxc-system/desktop0/config` | desktop0's LXC config, used from `/rom` (read-only, verified) |
 | `lxc/misc/desktop.conf` | the config every desktop image carries (LXC's base, devices, render node, FUSE, TUN); a desktop from an image: [README.md](README.md) |
@@ -124,10 +124,12 @@ clients would carry no security-context tag).
 
 ### Input devices
 
-By default desktop0's sway uses only built-in input devices (PS/2, I2C,
-SPI, ACPI/platform buses): a USB, Bluetooth or virtual (uinput/uhid)
-device is ignored, so nothing plugged in or injected can type into the
-compositor. To use all input devices, on the host:
+By default desktop0 gets only built-in input devices (PS/2, I2C, SPI,
+ACPI/platform buses): the device file of a USB, Bluetooth or virtual
+(uinput/uhid) one stays the host root's, which nothing in desktop0 can
+open, and it isn't on sway's device list either. So nothing plugged in or
+injected can type into the compositor. To use all input devices, on the
+host:
 
 ```sh
 uci set desktop.desktop0.all_input=1
@@ -135,11 +137,11 @@ uci commit desktop
 /etc/init.d/desktop restart
 ```
 
-`/etc/init.d/desktop` passes it into desktop0 (`UDEV_SEAT_ALL=1`), and
-`display-init` runs `udev-seat.sh -a`. The first line of desktop0's
-`/run/udev-seat.log` shows the mode. Risk: with all devices, a desktop
+The host's `/usr/libexec/desktop0-devices` reads it (run by
+`/etc/init.d/desktop` and by hotplug); `logread -e desktop0-devices` shows
+the mode and each device. Risk: with all devices, a desktop
 given `/dev/uinput` (e.g. Sunshine for gamepads) can type into desktop0,
-Ctrl+Alt+0 to the root login included. Devices are read when desktop0
+Ctrl+Alt+0 to the root login included. sway reads its devices when it
 starts; one plugged in later needs a restart either way.
 
 ### Changing sway settings

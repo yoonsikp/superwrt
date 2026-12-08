@@ -5,7 +5,6 @@ The compositor container. What the host passes to it when it starts
 
 ## Environment variables
 
-- `UDEV_SEAT_ALL` — 1 if `all_input=1`: use every input device, not just built-in ones.
 - `SEC_PULSE_FULL` — slots with `full_audio=1`, e.g. `2,5`: recording allowed there.
 - `SHOW_SYSTEM` — 1 when no desktop exists: open the host login straight away.
 
@@ -15,6 +14,7 @@ The compositor container. What the host passes to it when it starts
 - `run/audio/1…6` — one per slot; `sec_pulse` puts each desktop's sound socket there.
 - `run/pulse-share` — the host's PulseAudio socket.
 - `run/display/login` — the socket to the host's `/bin/login` (Ctrl+Alt+0).
+- `run/udev` — what each device is (keyboard, touchpad, GPU...), read-only; there is no udevd.
 
 ## Files
 
@@ -23,8 +23,11 @@ The compositor container. What the host passes to it when it starts
 
 ## Devices
 
-- `/dev/dri` — GPU: `card*` handed to desktop0's root group, `renderD*` opened to all.
-- `/dev/input` — `event*` handed to desktop0's root group.
+Which ones desktop0 can open is set on the host by `/usr/libexec/desktop0-devices`: it hands a
+device file to desktop0's root group; the others stay the host root's.
+
+- `/dev/dri` — GPU: `card*` handed over, `renderD*` opened to all.
+- `/dev/input` — `event*`: built-in devices handed over, or all with `all_input=1`.
 - Allowed device classes: null, zero, full, random, urandom, ptmx, ptys, DRM (226),
   input (13). Everything else denied.
 

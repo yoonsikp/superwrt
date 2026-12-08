@@ -106,7 +106,7 @@ The configuration is read from `/etc/config/desktop`. You can disable autostart,
 # Desktop settings, after changing: /etc/init.d/desktop restart
 
 config desktop 'desktop0'
-	# Input devices desktop0's sway uses (lxc/desktop0/udev-seat.sh):
+	# Input devices desktop0's sway uses (/usr/libexec/desktop0-devices):
 	#   0  built-in only (PS/2, I2C, SPI, ACPI/platform...)
 	#   1  all: also USB, Bluetooth and virtual devices (uinput/uhid)
 	# Enumerates when desktop0 starts; so no hotplug.

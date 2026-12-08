@@ -141,18 +141,20 @@ lxc.cgroup2.devices.allow = c 5:2 rwm
 lxc.cgroup2.devices.allow = c 136:* rwm
 # /dev/dri/*: the GPU, card0 (display, DRM/KMS) and renderD128 (rendering)
 lxc.cgroup2.devices.allow = c 226:* rwm
-# /dev/input/*: all input devices. Which ones the compositor *uses* is
-# decided by udev-seat.sh (built-in devices only, unless all_input=1 in
-# /etc/config/desktop); in a privileged
-# container that is a usage policy, not an access limit (lxc/ideas.md).
+# /dev/input/*: any input device. Which ones desktop0 can open is decided by
+# the device files' group (below).
 lxc.cgroup2.devices.allow = c 13:* rwm
 # Make the host's GPU and input device files appear inside (optional: the
 # container still starts without them)
-# Their owners are the host's: card* and input event* group 100000
-# (desktop0's root: seatd opens them and hands them to sway), 0660;
-# renderD* 0666 (rendering only, no display control: sway and the desktops
-# render through it); set by /etc/init.d/desktop and, for later devices, by
-# /etc/hotplug.d/{drm,input}/50-desktop0. Root in desktop0 isn't their
+# Their owners are the host's. The host's /usr/libexec/desktop0-devices gives
+# the ones desktop0 gets (GPU cards; built-in input devices, or all with
+# all_input=1 in /etc/config/desktop) the group 100000 (desktop0's root:
+# seatd opens them and hands them to sway), 0660; renderD* 0666. The others
+# stay the host root's: desktop0 can't open them, and its root isn't their
 # owner, so it can't chmod or chown them.
 lxc.mount.entry = /dev/dri dev/dri none bind,optional,create=dir 0 0
 lxc.mount.entry = /dev/input dev/input none bind,optional,create=dir 0 0
+# What each of those devices is (keyboard, touchpad, seat...), also written by
+# desktop0-devices: there is no udevd, and libinput and wlroots read it as
+# udev's database. Read-only: desktop0 can't add a device to its own list.
+lxc.mount.entry = /run/desktop0-udev run/udev none bind,ro,create=dir 0 0

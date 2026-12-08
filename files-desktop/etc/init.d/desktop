@@ -64,9 +64,8 @@ entry_point_down() {
 # desktop0 is unprivileged (host uid/gid D0_ID, 100000: its config): LXC sets up its
 # mounts as that user, which can't pass the root-only /run/desktop. Its entry
 # point /run/desktop-lxc/0 (D0_ID, 0700) holds a bind mount of each folder it
-# needs. Device nodes: card* and input event* group D0_ID (its root: seatd),
-# renderD* 0666 (rendering only: sway and the desktops render through it);
-# later ones by /etc/hotplug.d/{drm,input}/50-desktop0.
+# needs. Its input devices and GPU cards: /usr/libexec/desktop0-devices (also run
+# by /etc/hotplug.d/{drm,input}/50-desktop0 for later ones).
 D0=/run/desktop-lxc/0
 D0_ID=$(sed -n 's/^lxc.idmap = u 0 \([0-9][0-9]*\) .*/\1/p' "$SYSPATH/desktop0/config")   # what lxc-start uses
 
@@ -90,8 +89,7 @@ desktop0_up() {
 		mkdir -p "$D0/pulse-share"
 		grep -q " $D0/pulse-share " /proc/mounts || mount --bind /run/pulse-share "$D0/pulse-share"
 	fi
-	for f in /dev/dri/card* /dev/input/event*; do [ -c "$f" ] && chgrp "$D0_ID" "$f" && chmod 660 "$f"; done
-	for f in /dev/dri/renderD*; do [ -c "$f" ] && chmod 666 "$f"; done
+	/usr/libexec/desktop0-devices 2>&1 | logger -t desktop0-devices
 }
 desktop0_down() {
 	local n
@@ -137,11 +135,6 @@ start() {
 	/etc/init.d/login_sock start            # makes /run/desktop/login
 	desktop0_up
 
-	# Input devices for desktop0's sway: built-in only, or all with
-	# all_input=1 in /etc/config/desktop (see there); passed in for
-	# display-init, which runs udev-seat.sh with -a then
-	all_input=$(uci -q get desktop.desktop0.all_input)
-	[ "$all_input" = 1 ] || all_input=0
 	# Slots whose desktop has full_audio=1: their sec_pulse passes
 	# everything, recording included (display-init), e.g. "2,5"
 	# No desktops: SYSTEM's login opens instead (SHOW_SYSTEM=1)
@@ -151,8 +144,8 @@ start() {
 		exists "desktop$n" && show_system=0
 	done
 	if ! running desktop0 "$SYSPATH" &&
-	   ! lxc-start -P "$SYSPATH" -n desktop0 -s "lxc.environment=UDEV_SEAT_ALL=$all_input" \
-		-s "lxc.environment=SEC_PULSE_FULL=$full_audio" -s "lxc.environment=SHOW_SYSTEM=$show_system"; then
+	   ! lxc-start -P "$SYSPATH" -n desktop0 -s "lxc.environment=SEC_PULSE_FULL=$full_audio" \
+		-s "lxc.environment=SHOW_SYSTEM=$show_system"; then
 		logger -t desktop "desktop0 (compositor) failed to start"
 		return 1
 	fi

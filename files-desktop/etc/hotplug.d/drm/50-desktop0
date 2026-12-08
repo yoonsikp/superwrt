@@ -1,10 +1,4 @@
-# New GPU nodes for unprivileged desktop0 (/etc/init.d/desktop): card* to its
-# root's group (host D0_ID, from its config: seatd); renderD* 0666 (rendering only: sway and
-# the desktops render through it)
-[ "$ACTION" = add ] || exit 0
-D0_ID=$(sed -n 's/^lxc.idmap = u 0 \([0-9][0-9]*\) .*/\1/p' /rom/usr/share/lxc-system/desktop0/config)
-[ -n "$D0_ID" ] || exit 0
-case $DEVNAME in
-	dri/card*) chgrp "$D0_ID" "/dev/$DEVNAME" && chmod 660 "/dev/$DEVNAME" ;;
-	dri/renderD*) chmod 666 "/dev/$DEVNAME" ;;
-esac
+# A GPU node came or went: desktop0's access to the devices and its device list
+# again (/usr/libexec/desktop0-devices). Not before /etc/init.d/desktop ran it once.
+case $DEVNAME in dri/card*|dri/renderD*) ;; *) exit 0 ;; esac
+[ -d /run/desktop0-udev ] && /usr/libexec/desktop0-devices >/dev/null 2>&1

@@ -217,6 +217,8 @@ lxc-stop
 # template in the container's user namespace (lxc-create). No lxc-unprivileged
 # (newuidmap, /etc/subuid): root's lxc-start writes the ID mapping itself
 lxc-usernsexec
+# /usr/libexec/desktop0-devices is Python
+python3-light
 # xz: lxc-create's local template (images built by lxc/misc/build-brave-rootfs.sh) refuses
 # to run without the xz program (lxc-create itself comes with luci-app-lxc)
 xz

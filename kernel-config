@@ -23,7 +23,7 @@
 # no nouveau), with software rendering at the firmware's resolution. A real
 # GPU driver (amdgpu, i915, ...) takes over the boot GPU's framebuffer when
 # it loads, so simpledrm goes and the GPU often becomes card1;
-# udev-seat.sh keeps a remaining simpledrm (a boot GPU without a driver
+# desktop0-devices keeps a remaining simpledrm (a boot GPU without a driver
 # next to a working one) out of sway's seat. A pure DRM driver: no fbdev,
 # no console.
 CONFIG_SYSFB_SIMPLEFB=y

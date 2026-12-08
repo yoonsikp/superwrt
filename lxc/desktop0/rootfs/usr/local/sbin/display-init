@@ -1,7 +1,8 @@
 #!/bin/sh
-# desktop0's init (PID 1 under tini): fake udev database for the built-in
-# devices, seatd without VTs, then sway as user "display", restarted if it
-# exits. Logs: /run/seatd.log, /run/sway.log (tmpfs).
+# desktop0's init (PID 1 under tini): seatd without VTs, then sway as user
+# "display", restarted if it exits. Logs: /run/seatd.log, /run/sway.log
+# (tmpfs). Its devices and their descriptions (/run/udev) come from the host
+# (/usr/libexec/desktop0-devices).
 
 # LXC starts init without /usr/local in PATH (busybox's default is
 # /sbin:/usr/sbin:/bin:/usr/bin); sway and its scripts need secctx from
@@ -13,7 +14,7 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 # SSH give 022, but LuCI's Start button goes through rpcd, which uses 077;
 # with that, folders here came out root-only and sway (as "display") could
 # neither create its socket nor read the device database. This makes all of
-# desktop0 (seatd, sway and what it starts, udev-seat.sh, the logs) behave
+# desktop0 (seatd, sway and what it starts, the logs) behave
 # the same however it was started; the important folders also set their
 # modes explicitly.
 # Why it's safe: nothing in desktop0 writes secrets; what must be private
@@ -22,14 +23,8 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 # itself (e.g. 600), not rely on the umask.
 umask 022
 
-# Input devices: built-in only, or all (-a) with UDEV_SEAT_ALL=1, which the
-# host's /etc/init.d/desktop sets from all_input in /etc/config/desktop
-seat_opt=; [ "${UDEV_SEAT_ALL:-0}" = 1 ] && seat_opt=-a
-unset UDEV_SEAT_ALL
 show_system=0; [ "${SHOW_SYSTEM:-0}" = 1 ] && show_system=1
 unset SHOW_SYSTEM
-/usr/local/bin/udev-seat.sh $seat_opt >/run/udev-seat.log 2>&1 ||
-	echo "udev-seat.sh failed, see /run/udev-seat.log"
 
 # Slot directories come from the host (each slot's wayland/ at
 # /run/display/1..6, bind-mounted on its own); the compositor's user creates

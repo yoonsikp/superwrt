@@ -9,9 +9,9 @@ set -eu
 
 ALPINE=${ALPINE:-3.23} MIRROR=${MIRROR:-https://dl-cdn.alpinelinux.org/alpine} ARCH=x86_64
 EXTRA_CA=${EXTRA_CA:-} MESA_LLVM=${MESA_LLVM:-} SWAY_SOURCE=${SWAY_SOURCE:-}
-# bash: udev-seat.sh; jetbrains font: the login terminal (the cursor theme: simp1e-mix-dark.tar.xz, below);
+# jetbrains font: the login terminal (the cursor theme: simp1e-mix-dark.tar.xz, below);
 # droid-nonlatin: CJK, Arabic, Hebrew, Thai, … in title bars (DejaVu has none; 13 MB, font-noto-cjk is 89 MB)
-PACKAGES="sway seatd foot mesa-dri-gallium libinput font-dejavu font-droid-nonlatin font-jetbrains-mono-vf socat tini bash"
+PACKAGES="sway seatd foot mesa-dri-gallium libinput font-dejavu font-droid-nonlatin font-jetbrains-mono-vf socat tini"
 BUILD_DEPS="build-base wayland-dev wayland-protocols pkgconf"
 # sway and Mesa: the same sources as Alpine's packages (aports, 3.23)
 SWAY_VERSION=1.11
@@ -147,7 +147,6 @@ cp -R "$HERE/rootfs/." "$ROOT/"
 # not packaged by Alpine), sharp at 24 px: solid strokes, little anti-aliasing
 mkdir -p "$ROOT/usr/share/icons"
 tar -xJf "$HERE/simp1e-mix-dark.tar.xz" -C "$ROOT/usr/share/icons"
-cp "$HERE/udev-seat.sh" "$ROOT/usr/local/bin/"
 chmod 755 "$ROOT/usr/local/bin/"* "$ROOT/usr/local/sbin/"*
 chmod 644 "$ROOT/etc/sway/config" "$ROOT/etc/sway/local.conf"
 
