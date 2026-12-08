@@ -1,6 +1,6 @@
 # superwrt
 
-Minimal Wayland compositor with security-tagged sockets for unprivileged containers.
+Minimal Wayland compositor with security-tagged sockets (`security-context-v1`) designed for unprivileged containers.
 GPU-accelerated (Jellyfin supported) and shared audio. Blazing fast system upgrades (<30 seconds).
 Built for unforgiving environments (ZFS hotplug, verified root, lockdown kernel).
 Easily rollback containers with ZFS snapshots.
