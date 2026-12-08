@@ -34,25 +34,13 @@ root; then anything using the GPU there has to run as root.)
 
 Don't pass `/dev/uinput` (`c 10:223`): it creates virtual input devices.
 
-## Plan: idmapped desktops, host IDs from the slot
+## Plan: a desktop's host IDs from its slot
 
-Today a desktop's rootfs stores host IDs (desktop1: root 1000000, its user
-1001000), so its map can never change. Instead: store the IDs it sees inside
-(root 0, user 1000), as desktop0 does, and let the slot set the map. Untested.
-
-**Create** privileged (no `lxc.idmap` in the create config: the download
-template unpacks plain 0/1000; no `lxc-usernsexec`), then add:
-
-```
-lxc.include = /usr/share/lxc/config/userns.conf
-lxc.idmap = u 0 2000000 65536        # rewritten by /etc/init.d/desktop
-lxc.idmap = g 0 2000000 65536
-lxc.rootfs.options = idmap=container
-```
-
-**Start:** for a config with `idmap=container`, `/etc/init.d/desktop`
-rewrites the map from the slot in the config file itself (so LuCI and
-`lxc-attach` see what runs), then starts it:
+A desktop's rootfs stores the IDs it sees inside (root 0, user 1000) and is
+idmapped (`README.md`, "Create"; works on ZFS), so its map can be any range.
+The map is still typed into its config by hand. Instead `/etc/init.d/desktop`
+could write it from the slot number at every start, in the config file
+itself (so LuCI and `lxc-attach` see what runs). Not built.
 
 ```sh
 id=$((n * 1000000))
@@ -60,25 +48,21 @@ sed -i '/^[[:space:]]*lxc\.idmap[[:space:]]*=/d' "$LXCPATH/$c/config"
 printf 'lxc.idmap = u 0 %s 65536\nlxc.idmap = g 0 %s 65536\n' "$id" "$id" >> "$LXCPATH/$c/config"
 ```
 
+- Only for a config with `idmap=container`; privileged desktops (no map)
+  are left alone.
 - The minimum-ID check goes away (no other map can run); `entry_point_up`
   chowns to `$id`.
 - Extra `lxc.idmap` lines (pass-throughs such as `g 44 44 1`) are dropped
   at every start: the script owns the map.
-- Privileged desktops (no map, no `idmap=container`) are left alone.
 
 **Gains:** a desktop moves slots by renaming its folder and changing N in
-its slot mount (no chown); no collisions; a rootfs copied to another box
-works with that box's ranges.
+its slot mount; no collisions; a rootfs copied to another box works with
+that box's ranges.
 
-**Costs, checks:**
-- The filesystem under `/srv/lxc` must support idmapped mounts (ext4,
-  f2fs, btrfs, xfs, OpenZFS 2.2+): try once on a ZFS-backed `/srv`.
-- On the host the rootfs holds real root-owned setuid files (as a
-  privileged container's does): `/srv/lxc/desktopN` must stay root 0700.
-- Migrating desktop1 (stored 1000000+): a chown loop clears setuid bits and
-  leaves v3 file capabilities pointing at 1000000. Simpler: a fresh
-  `lxc-create` as above, then copy `/home` over (owners shifted down by
-  1000000; no setuid files there) with `rsync -a --numeric-ids`.
+An older desktop whose files are stored shifted (1000000+): a chown loop
+clears setuid bits and leaves v3 file capabilities pointing at 1000000.
+Simpler: a fresh `lxc-create` (`README.md`), then copy `/home` over (owners
+shifted down by 1000000; no setuid files there) with `rsync -a --numeric-ids`.
 
 ### A dataset owned by one desktop (`zfs zone`)
 
@@ -98,7 +82,7 @@ and ZFS tools of the box's version in the desktop. Untested here.
 
 ## To do
 
-- [ ] Idmapped desktops with slot-derived IDs (plan above): test idmapped
-      `/srv/lxc` on ZFS, then the map rewrite, then desktop1's migration.
+- [ ] A desktop's map from its slot (plan above): the rewrite in
+      `/etc/init.d/desktop`.
 - [ ] Shared disks: the script that makes the binds when a disk is
       mounted (`list share` in `/etc/config/desktop`).
