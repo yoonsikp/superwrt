@@ -1,17 +1,16 @@
 # superwrt
 A lightweight container-based desktop OS based on OpenWrt and LXC.
 
-Boots into a minimal Wayland compositor with sockets (`security-context-v1`) shared with unprivileged (non-root!) containers.
-Built-in GPU acceleration for AMD and Intel (VAAPI supported) and also individual PulseAudio sockets.
-Instantaneous system upgrades (or restores), and meant for unforgiving environments (hotplug, verified root, lockdown kernel).
+Boots into a minimal Wayland compositor with sockets (`security-context-v1`) shared with unprivileged (non-root) containers.
+Includes GPU drivers for AMD and Intel (VAAPI supported) and ALSA for PulseAudio sockets.
+Quick system upgrades (<1 minute), and can be customized for your environment (ZFS hotplug, verified root, lockdown kernel).
 
-Perfect for reusing an old laptop or machine as your living room web browser.
-Minimum specs for GPU support: Intel HD Graphics 500, AMD GCN 1.0, or better, if not it falls back to software rendering.
+Perfect for reusing an old laptop or machine as your living room web browser. Fork it, and build using Github Actions! Or download the .img in Releases.
 
-Fork it, and rebuild using Github Actions! Prebuilt .img in Releases.
+Minimum specs for GPU: Intel HD Graphics 500, AMD GCN 1.0, or better. Falls back to software rendering otherwise.
 
 ## Code Review
-All code outside of `./lxc/` has been thoroughly reviewed, tested, and is to the best of my knowledge secure.
+All code outside of `./lxc/` folder has been thoroughly reviewed, tested, and is to the best of my knowledge secure.
 The`./lxc/` folder is still under constant development, and does not have the same security guarantee.
 
 ## Quick Build
@@ -32,11 +31,8 @@ MESA_LLVM=1 lxc/desktop0/build-rootfs.sh ./desktop0-out
 ./image.sh -F ./files-boot -F ./files-desktop -F ./desktop0-out -f ./firstboot/ec25.sh ./openwrt
 ```
 
-
 ## Trusted Compositor (desktop0)
-The `desktop` service will autostart containers (from `/srv/lxc`) named `desktop[1-6]`, and provide each of them a tagged Wayland and PulseAudio (mount as shown below). 
-Their GUIs are always displayed on their respective `desktop[1-6]` workspaces, (fullscreen by default).
-Press `Ctrl+Alt+<n>` to access the `[n]` workspace. Holding `Ctrl+Alt` will flash the current desktop number. Press `Ctrl+Alt+0` for a login shell.
+The `desktop` service will first start `desktop0`, the compositor service, then start containers named `desktop[1-6]` from `/srv/lxc`. Each desktop receives a Wayland and PulseAudio socket (mount as shown below). Each container receives an isolated `desktop[1-6]` workspace, (starts fullscreen - for direct GPU scanout). Press `Ctrl+Alt+<n>` to access the `[n]`th workspace. Holding `Ctrl+Alt` will flash the current desktop number. Press `Ctrl+Alt+0` for a login shell.
 
 Inside the LXC configuration for i.e. desktop1, mount:
 ```
