@@ -66,13 +66,18 @@ export PULSE_SERVER=unix:/mnt/slot/pulse/native
 # As a regular user (not-root)
 brave-browser
 ```
+The browser should appear on the screen. 
 
-The browser should appear on the screen. A graphical session can start at boot, with a systemd service:
+## Autostart a graphical session inside the container 
+A graphical session can start at boot, with a user-defined `systemd` service and `enable-linger`.
 
 ```
-# nano  /home/browser/.config/systemd/user/desktop-session.service
-# systemctl --user daemon-reload; systemctl --user enable --now desktop-session; loginctl enable-linger browser
+mkdir -p /home/browser/.config/systemd/user/
+nano  /home/browser/.config/systemd/user/desktop-session.service
+```
 
+Create the service file:
+```
 [Unit]
 Description=Desktop Session (Sway)
 
@@ -87,6 +92,12 @@ RestartSec=2
 
 [Install]
 WantedBy=default.target
+```
+
+Then run:
+```
+loginctl enable-linger browser
+systemctl --user daemon-reload && systemctl --user enable --now desktop-session
 ```
 
 ## Desktop Configuration
