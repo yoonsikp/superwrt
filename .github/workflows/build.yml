@@ -145,7 +145,7 @@ jobs:
           KEYDIR: ${{ steps.keys.outputs.dir }}
         run: |
           ./builder/image.sh -n "$NAME" -F ./files-boot -F ./files-desktop -F "$RUNNER_TEMP/desktop0-out" \
-            ${FIRSTBOOT:+-f "$FIRSTBOOT"} ${KEYDIR:+-k "$KEYDIR"} -p ./packages.txt -s splash.bmp "$TREE"
+            ${FIRSTBOOT:+-f "$FIRSTBOOT"} ${KEYDIR:+-k "$KEYDIR"} -p ./packages.txt -s builder/splash.bmp "$TREE"
           rm -rf "$RUNNER_TEMP/sb-keys"
           mkdir -p out
           cp "$TREE"/ib-work/images/"$NAME"/*-uki-efi.img.gz out/

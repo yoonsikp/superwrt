@@ -50,7 +50,7 @@ Usage: ./builder/image.sh [options] <openwrt-dir>
   -a FILE    ImageBuilder archive (default: newest in <openwrt-dir>/bin/targets)
   -r MB      rootfs partition size in MB (default 192);
   -k DIR     sign the UKI for Secure Boot with DIR/db.key + DIR/db.crt
-  -s FILE    boot logo shown by the UKI (uncompressed BMP, e.g. splash.bmp)
+  -s FILE    boot logo shown by the UKI (uncompressed BMP, e.g. builder/splash.bmp)
   -d MB      overlay partition size in MB, 64-128 (default 128);
   -x         re-extract the ImageBuilder (done automatically when the
              archive is newer than the extracted copy, e.g. after a rebuild)
@@ -59,7 +59,7 @@ Usage: ./builder/image.sh [options] <openwrt-dir>
 Example
 ```
 SW_EFI_STUB=$(find ~/x86-stub -name linuxx64.efi.stub) ./builder/image.sh -n test7  \
--F ./files-boot -F ./files-desktop -F ~/desktop0-out  -f ./firstboot/ec25.sh -p ./packages.txt -s splash.bmp  ~/openwrt
+-F ./files-boot -F ./files-desktop -F ~/desktop0-out  -f ./firstboot/ec25.sh -p ./packages.txt -s builder/splash.bmp  ~/openwrt
 ```
 
 
