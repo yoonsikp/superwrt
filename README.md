@@ -9,7 +9,7 @@ Minimum specs for GPU: Intel HD Graphics 500, AMD GCN 1.0, or better. Falls back
 
 ## Code Review and AI Usage
 All code outside of `./lxc/` folder has been thoroughly reviewed, tested, and is to the best of my knowledge secure.
-The`./lxc/` folder is still under constant development, and does not have the same security guarantee.
+The`./lxc/` folder is still under constant development, and does not have the same security guarantee, but is still thoroughly tested.
 
 ## Quick Build
 ```
