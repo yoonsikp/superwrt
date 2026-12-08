@@ -214,10 +214,9 @@ lxc-ls
 lxc-start
 lxc-stop
 # Unprivileged desktops (lxc/misc/compositor.md): lxc-usernsexec runs the
-# template in the container's user namespace (lxc-create), lxc-unprivileged
-# brings newuidmap/newgidmap (setuid) for the ID mapping (lxc-start)
+# template in the container's user namespace (lxc-create). No lxc-unprivileged
+# (newuidmap, /etc/subuid): root's lxc-start writes the ID mapping itself
 lxc-usernsexec
-lxc-unprivileged
 # xz: lxc-create's local template (images built by lxc/misc/build-brave-rootfs.sh) refuses
 # to run without the xz program (lxc-create itself comes with luci-app-lxc)
 xz

@@ -20,16 +20,7 @@ header). Copy both files to the box.
 The example is desktop1, whose root is host uid 1000000 (to prevent conflict, desktop N:
 N * 1000000).
 
-1. **Its range for root**, in `/etc/subuid` and `/etc/subgid` (newuidmap and
-   newgidmap check them when it starts, root included); once per desktop,
-   if not there already:
-
-   ```sh
-   grep -q '^root:1000000:65536$' /etc/subuid || echo root:1000000:65536 >> /etc/subuid
-   grep -q '^root:1000000:65536$' /etc/subgid || echo root:1000000:65536 >> /etc/subgid
-   ```
-
-2. **Network default** (once): `lxc-create` without `-f` takes
+1. **Network default** (once): `lxc-create` without `-f` takes
    `/etc/lxc/default.conf`, and OpenWrt's points at `lxcbr0`, which isn't
    used here (LuCI's create uses it too):
 
@@ -37,7 +28,7 @@ N * 1000000).
    sed -i 's/^lxc.net.0.link = lxcbr0/lxc.net.0.link = br-lan/' /etc/lxc/default.conf
    ```
 
-3. **Unpack, without a map.** No `-f`: the container is privileged for now,
+2. **Unpack, without a map.** No `-f`: the container is privileged for now,
    so the files are unpacked with their plain owners.
 
    ```sh
@@ -45,9 +36,9 @@ N * 1000000).
    chmod 700 /srv/lxc/desktop1
    ```
 
-4. **Make it unprivileged, and its slot.** The image brought LXC's base and
+3. **Make it unprivileged, and its slot.** The image brought LXC's base and
    the devices (`desktop.conf`); the config also has the network, a MAC and
-   the hostname from step 2. Append to `/srv/lxc/desktop1/config`:
+   the hostname from steps 1 and 2. Append to `/srv/lxc/desktop1/config`:
 
    ```
    lxc.include = /usr/share/lxc/config/userns.conf
@@ -61,7 +52,7 @@ N * 1000000).
    box's root. On purpose, for finding out whether a problem comes from the
    map: take out the first four lines; the files' owners fit either way.
 
-5. **Start and check:**
+4. **Start and check:**
 
    ```sh
    /etc/init.d/desktop restart

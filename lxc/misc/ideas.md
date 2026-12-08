@@ -105,9 +105,6 @@ printf 'lxc.idmap = u 0 %s 65536\nlxc.idmap = g 0 %s 65536\n' "$id" "$id" >> "$L
   chowns to `$id`.
 - Extra `lxc.idmap` lines (pass-throughs such as `g 44 44 1`) are dropped
   at every start: the script owns the map.
-- `/etc/subuid` and `/etc/subgid` ship one line for slots 1-6:
-  `root:1000000:6000000` (lxc-unprivileged's newuidmap checks them, root
-  included).
 - Privileged desktops (no map, no `idmap=container`) are left alone.
 
 **Gains:** a desktop moves slots by renaming its folder and changing N in

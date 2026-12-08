@@ -256,11 +256,7 @@ ls -l /dev/dri/renderD128                       # crw-rw-rw-: usable as is;
 #    data disk, not the overlay (128 MiB), and every directory on the way
 #    passable (x) for host uid 2000000, e.g. 0755. Once, your path:
 grep -q '^lxc.lxcpath' /etc/lxc/lxc.conf || echo 'lxc.lxcpath = /srv/lxc' >> /etc/lxc/lxc.conf
-# 3. An id range for the container (root 2000000, its first user 2001000)
-echo root:2000000:65536 >> /etc/subuid
-echo root:2000000:65536 >> /etc/subgid
-
-# 4. Initial config (lxc-create copies it into the container's config;
+# 3. Initial config (lxc-create copies it into the container's config;
 #    the file itself can go afterwards); the rest below. For a desktop from
 #    one of our images instead: README.md
 cat > /tmp/desktop2.conf <<'EOF'
@@ -272,15 +268,16 @@ lxc.net.0.link = br-lan
 lxc.net.0.flags = up
 EOF
 
-# 5. Create it from the LXC image server (rootfs owned by 2000000), either
+# 4. Create it from the LXC image server (rootfs owned by 2000000), either
 lxc-create -n desktop2 -f /tmp/desktop2.conf -t download -- -d debian -r trixie -a amd64
 # or
 lxc-create -n desktop2 -f /tmp/desktop2.conf -t download -- -d fedora -r 45 -a amd64
 #    (lxc-create -n x -t download -- --list: the releases on offer)
 ```
 
-Unprivileged creation needs `lxc-usernsexec` and starting needs
-`lxc-unprivileged` (newuidmap/newgidmap), both in `packages.txt`.
+Unprivileged creation needs `lxc-usernsexec` (in `packages.txt`). The id
+range (root 2000000, its first user 2001000) is the config's `lxc.idmap`
+lines alone: no `/etc/subuid`, root's `lxc-start` writes the mapping itself.
 
 Then add to `<lxcpath>/desktop2/config`:
 
