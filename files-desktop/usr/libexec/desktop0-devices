@@ -22,12 +22,15 @@ CONFIG = os.environ.get("CONFIG", "/rom/usr/share/lxc-system/desktop0/config")
 # ISA, I8042 (PS/2), I2C, HOST (ACPI/platform), SPI, RMI, INTEL_ISHTP, AMD_SFH (sensor hubs)
 BUILTIN = {0x10, 0x11, 0x18, 0x19, 0x1C, 0x1D, 0x1F, 0x20}
 
-# linux/input-event-codes.h
-EV_ABS, ABS_X, REL_X, REL_Y = 3, 0, 0, 1
-BTN_MISC = 0x100
-BTN_LEFT, BTN_JOYSTICK, BTN_GAMEPAD = 0x110, 0x120, 0x130
+# linux/input-event-codes.h, linux/input.h
+EV_KEY, EV_REL, EV_SW = 1, 2, 5
+REL_X, REL_Y, REL_HWHEEL, REL_WHEEL = 0, 1, 6, 8
+ABS_X, ABS_Y, ABS_Z, ABS_MT_SLOT, ABS_MT_POSITION_X, ABS_MT_POSITION_Y = 0, 1, 2, 0x2F, 0x35, 0x36
+BTN_MISC, BTN_0, BTN_1, BTN_MOUSE, BTN_JOYSTICK = 0x100, 0x100, 0x101, 0x110, 0x120
 BTN_TOOL_PEN, BTN_TOOL_FINGER, BTN_TOUCH, BTN_STYLUS = 0x140, 0x145, 0x14A, 0x14B
-INPUT_PROP_DIRECT, INPUT_PROP_POINTING_STICK = 1, 5
+HIGH_KEYS = [(0x160, 0x220), (0x230, 0x2C0)]   # KEY_OK to BTN_DPAD_UP, KEY_ALS_TOGGLE to BTN_TRIGGER_HAPPY
+INPUT_PROP_DIRECT, INPUT_PROP_POINTING_STICK, INPUT_PROP_ACCELEROMETER = 1, 5, 6
+BUS_I2C = 0x18
 
 
 def read(path):
@@ -51,33 +54,59 @@ def has(n, bit):
     return n >> bit & 1
 
 
-def kinds(dev):
-    """What an input device is, from what it can report (the rules of udev's input_id)."""
+def kinds(dev, bus):
+    """What an input device is, from what it can report: udev's input_id (systemd,
+    src/udev/udev-builtin-input_id.c: test_pointers, test_key), without its joysticks."""
     ev, key, abs_, rel = (bits(f"{dev}/capabilities/{f}") for f in ("ev", "key", "abs", "rel"))
     prop = bits(dev + "/properties")
-    k = []
-    if has(ev, EV_ABS) and has(abs_, ABS_X):               # reports a position
-        if has(key, BTN_TOOL_PEN) or has(key, BTN_STYLUS):
-            k += ["TABLET"]
-        elif has(prop, INPUT_PROP_DIRECT):
-            k += ["TOUCHSCREEN"]
-        elif has(key, BTN_TOOL_FINGER):
-            k += ["TOUCHPAD"]
-        elif has(key, BTN_TOUCH):
-            k += ["TOUCHSCREEN"]
-        elif has(key, BTN_LEFT):                            # a VM's absolute mouse
-            k += ["MOUSE"]
-        elif has(key, BTN_JOYSTICK) or has(key, BTN_GAMEPAD):
-            k += ["JOYSTICK"]
-    if has(rel, REL_X) and has(rel, REL_Y) and has(key, BTN_LEFT):
-        k += ["MOUSE"] if "MOUSE" not in k else []
+    has_keys = has(ev, EV_KEY)
+    has_abs = has(abs_, ABS_X) and has(abs_, ABS_Y)
+    has_rel = has(ev, EV_REL) and has(rel, REL_X) and has(rel, REL_Y)
+    has_mt = has(abs_, ABS_MT_POSITION_X) and has(abs_, ABS_MT_POSITION_Y)
+    if has(abs_, ABS_MT_SLOT) and has(abs_, ABS_MT_SLOT - 1):   # claims every axis: not multitouch
+        has_mt = False
+    accelerometer = has(prop, INPUT_PROP_ACCELEROMETER) or (not has_keys and has_abs and has(abs_, ABS_Z))
+    pen = has(key, BTN_STYLUS) or has(key, BTN_TOOL_PEN)
+    finger = has(key, BTN_TOOL_FINGER) and not has(key, BTN_TOOL_PEN)
+    touch, direct = has(key, BTN_TOUCH), has(prop, INPUT_PROP_DIRECT)
+    mouse_button = any(has(key, b) for b in range(BTN_MOUSE, BTN_JOYSTICK))
+    pad_buttons = has(key, BTN_0) and has(key, BTN_1) and not has(key, BTN_TOOL_PEN)
+    wheel = has(ev, EV_REL) and (has(rel, REL_WHEEL) or has(rel, REL_HWHEEL))
+
+    def position(abs_mouse):   # what a device that reports a position is
+        if pen:
+            return "TABLET"
+        if finger and not direct:
+            return "TOUCHPAD"
+        if abs_mouse:           # a VM's mouse: a position, but no touch
+            return "MOUSE"
+        if touch or direct:
+            return "TOUCHSCREEN"
+
+    k = set()
+    if not accelerometer:
+        k = {position(mouse_button) if has_abs else None, position(False) if has_mt else None} - {None}
+        if "TABLET" in k and pad_buttons:
+            k.add("TABLET_PAD")
+        if pad_buttons and wheel and not has_rel:
+            k |= {"TABLET", "TABLET_PAD"}
         if has(prop, INPUT_PROP_POINTING_STICK):
-            k += ["POINTINGSTICK"]
-    if key & 0xFFFFFFFE == 0xFFFFFFFE:
-        k += ["KEY", "KEYBOARD"]
-    elif key % (1 << BTN_MISC):                            # any key at all, e.g. a power button
-        k += ["KEY"]
-    return k
+            k.add("POINTINGSTICK")
+        if mouse_button and (has_rel or not has_abs) and not k & {"TABLET", "TOUCHPAD"}:
+            k.add("MOUSE")
+            if bus == BUS_I2C:   # there is no such thing as an I2C mouse
+                k.add("POINTINGSTICK")
+    pointer = bool(k) or accelerometer
+    if has_keys:
+        if key % (1 << BTN_MISC) or any(has(key, b) for lo, hi in HIGH_KEYS for b in range(lo, hi)):
+            k.add("KEY")
+        if key & 0xFFFFFFFE == 0xFFFFFFFE:   # Esc, the number row, Q to S: a full keyboard
+            k.add("KEYBOARD")
+    if not pointer and not k and wheel:      # only a scroll wheel
+        k.add("KEY")
+    if has(ev, EV_SW):                       # a lid or tablet-mode switch
+        k.add("SWITCH")
+    return sorted(k)
 
 
 def access(node, give):
@@ -115,12 +144,12 @@ print("input: all devices" if all_input else "input: built-in devices only")
 
 for ev in sorted(glob.glob(SYS + "/class/input/event*")):
     dev, node = ev + "/device", f"{DEV}/input/{os.path.basename(ev)}"
-    name, k = read(dev + "/name"), kinds(dev)
+    bus = int(read(dev + "/id/bustype") or "0", 16)
+    name, k = read(dev + "/name"), kinds(dev, bus)
     # uinput and uhid devices can claim any bus: they show by their /sys path
-    virtual = "/devices/virtual/" in os.path.realpath(ev)
-    builtin = int(read(dev + "/id/bustype") or "0", 16) in BUILTIN and not virtual
+    builtin = bus in BUILTIN and "/devices/virtual/" not in os.path.realpath(ev)
     why = "" if all_input or builtin else "not built-in"
-    why = why or ("" if k else "not a keyboard or pointer")
+    why = why or ("" if k else "nothing sway uses")
     access(node, not why)
     if why:
         print(f"skip   {name} ({why})")
