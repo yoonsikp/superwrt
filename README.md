@@ -57,7 +57,6 @@ export WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0
 export PULSE_SERVER=unix:/mnt/slot/pulse/native
 
 brave-browser
-
 ```
 
 Insecure inputs (i.e. USB mouse, keyboard, etc.) can be disabled with `/etc/config/desktop ... desktop<n> ... all_input '0'`, then `/etc/init.d/desktop restart` (no hotplug support for inputs).
