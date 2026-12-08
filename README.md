@@ -41,7 +41,7 @@ Create a container, either from the Luci - LXC Page, or with the following comma
 lxc-create --name $NAME --bdev best --template download -- --dist debian --release trixie --arch amd64 --server images.linuxcontainers.org
 ```
 
-An LXC config for desktop1:
+Edit the LXC config for desktop1:
 ```
 # Add this mount, replacing /1/ with the desired slot (e.g. 1 to 6)
 lxc.mount.entry = /run/desktop-lxc/1/share mnt/slot none bind,create=dir 0 0
