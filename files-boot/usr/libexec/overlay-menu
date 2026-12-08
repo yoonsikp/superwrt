@@ -391,7 +391,7 @@ def page_pool(pool, this, p2):
         if has_this:
             say("  u. Boot from this pool")
         if this and builds and not has_this:
-            say(f"  c. Carry {builds[-1]} to {this}...")
+            say(f"  cN. Carry build N to {this}...")
         if not imported and not bad:
             say("  i. Import (destroy, promote, join)...")
         if imported and builds:
@@ -404,10 +404,11 @@ def page_pool(pool, this, p2):
             if imported:
                 op("op_close", imported)
             return c == "u"
-        if c == "c" and this and builds and not has_this:
-            op("op_warn_carry", builds[-1], this)
-            if confirm(f"Carry {builds[-1]} to {this}?"):
-                rw("op_carry", builds[-1], this)
+        if this and not has_this and re.fullmatch(r"c\d+", c) and 1 <= int(c[1:]) <= len(builds):
+            b = builds[int(c[1:]) - 1]
+            op("op_warn_carry", b, this)
+            if confirm(f"Carry {b} to {this}?"):
+                rw("op_carry", b, this)
         elif c == "i" and not imported and not bad:
             if confirm(f"Import pool {pool.name} ({pool.guid}) read-write?"):
                 rc, name = op("op_import", pool.guid, "rw")
