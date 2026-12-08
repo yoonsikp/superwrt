@@ -46,10 +46,17 @@ zfs_overlay() {
 	modprobe efivarfs; modprobe zfs
 	grep -q " /sys/firmware/efi/efivars " /proc/mounts || mount -t efivarfs efivarfs /sys/firmware/efi/efivars
 	[ -c /dev/zfs ] || mknod /dev/zfs c $(tr : ' ' < /sys/class/misc/zfs/dev) || return 1
+	# the boot disk may still be coming up (a USB stick on some ports): the root is in RAM, so nothing
+	# has waited for it yet. Up to 30 s
+	for p in $(seq 30); do [ -n "$(blkid -t "PARTUUID=$(booted_esp)" -o device)" ] && break; sleep 1; done
 	for p in /sys/class/block/*/partition; do
 		p=${p%/partition}; ACTION=add DEVTYPE=partition DEVNAME=${p##*/} sh /etc/hotplug.d/block/20-by-partuuid
 	done
-	[ "$(blkid -t "PARTUUID=$(booted_esp)" -o device | wc -l)" = 1 ] || { echo "two disks have this ESP's GUID: unplug the clone"; return 1; }
+	case $(blkid -t "PARTUUID=$(booted_esp)" -o device | wc -l) in
+	1) ;;
+	0) echo "the boot disk (ESP $(booted_esp)) didn't appear in 30 s"; return 1 ;;
+	*) echo "two disks have this ESP's GUID: unplug the clone"; return 1 ;;
+	esac
 	export_verity_bootdevice && export_partdevice esp 1 && export_partdevice p2 2 || return 1
 	mkdir -p /tmp/esp && mount -t vfat -o ro "/dev/$esp" /tmp/esp && { [ -f /tmp/esp/fresh-install ] && fresh=1; umount /tmp/esp; }
 
