@@ -12,9 +12,8 @@ kernel key handling (Ctrl+Alt+Fn, Ctrl+Alt+Del do nothing), and nothing typed in
 sway can reach a console. The screen stays dark until desktop0's sway starts;
 boot and kernel messages only go to the serial console, where
 `files-boot/etc/inittab` runs just `/bin/login` (always asks for the password).
-Admin access is SSH, the serial console or Ctrl+Alt+0 in desktop0
-([`lxc/misc/compositor.md`](../lxc/misc/compositor.md)); debugging boot problems
-needs the serial console.
+
+With a strong UEFI firmware and Secure Boot, this is a verified chain of not accepting any user input from power-on to desktop0.
 
 ### Boot hardening (`diffconfig`)
 
