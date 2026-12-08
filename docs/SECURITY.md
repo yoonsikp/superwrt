@@ -19,101 +19,48 @@ needs the serial console.
 ### Boot hardening (`diffconfig`)
 
 - `# CONFIG_KERNEL_MAGIC_SYSRQ is not set`: SysRq is compiled out of the
-  kernel. A `kernel.sysrq = 0` sysctl only takes effect at S11, so SysRq
-  (e.g. Alt+SysRq+B) would still work during early boot.
-- `CONFIG_TARGET_PREINIT_DISABLE_FAILSAFE=y`: no failsafe mode. Otherwise
-  preinit offers "press [f] + enter" (a root shell without password) on
-  every boot (and `failsafe=true` on the command line would do the same);
-  with this set, preinit ignores both. Recovery is then by reflashing, not
-  failsafe. OpenWrt's preinit still waits 4 s for a debug-level key with
-  failsafe off; `files-boot/lib/preinit/30_failsafe_wait` replaces it with no
-  wait (remove the file if failsafe is turned back on).
+  kernel. No magic debug key here.
+- `CONFIG_TARGET_PREINIT_DISABLE_FAILSAFE=y`: no failsafe mode. 
 - Kernel lockdown, confidentiality mode, from early boot (`kernel-config`,
-  and `CONFIG_KERNEL_SECURITY=y` here: OpenWrt applies `.config`'s
-  `CONFIG_KERNEL_*` after `kernel-config`). Root, including root in a
-  privileged desktop, can't change the running kernel: no `/dev/mem`,
-  `/dev/kmem`, `/dev/port`, `iopl`/`ioperm`, MSR writes, unsigned kexec,
-  hibernation, ACPI table overrides, BPF kernel writes, and no unsigned
-  kernel modules. Nor can it read kernel memory: no debugfs at all (a read
-  gives "debugfs access is restricted"), no eBPF kernel reads (bpftrace,
-  most of bcc), no `perf` on the kernel (kprobes and tracefs aren't in
-  OpenWrt's kernel; `/proc/kcore` went with kexec, below). Networking, nftables, LXC (its cgroup
-  device filters are eBPF without kernel reads), ZFS, efibootmgr and signed
-  modules work as before (QEMU: booted, boot entry made, debugfs read refused).
+  and `CONFIG_KERNEL_SECURITY=y`). Root, including root in a
+  privileged desktop, can't change the running kernel, or read kernel memory
 - No kexec (`# CONFIG_KERNEL_KEXEC is not set`, `# CONFIG_KERNEL_CRASH_DUMP
-  is not set` here; OpenWrt's x86 default has both on): no booting another
-  kernel from the running one, so no way around Secure Boot that way, and
-  no `/proc/kcore`. No kdump either (not used here).
-- KASLR (`CONFIG_RANDOMIZE_BASE`, `CONFIG_RANDOMIZE_MEMORY`, off in
-  OpenWrt): the kernel lands at a random address on every boot. `dmesg`
-  is root only (`CONFIG_SECURITY_DMESG_RESTRICT`, an OpenWrt default), and
-  OpenWrt's kernel has no `/proc/kallsyms` (`# CONFIG_KERNEL_KALLSYMS is
-  not set`).
+  is not set`): no booting another  kernel from the running one, and no
+  `/proc/kcore`. No kdump either (not used here).
+- KASLR (`CONFIG_RANDOMIZE_BASE`, `CONFIG_RANDOMIZE_MEMORY`): the kernel
+  lands at a random address on every boot.
 - Signed kmods: lockdown selects `CONFIG_MODULE_SIG` and refuses every
-  unsigned module, and OpenWrt doesn't sign its kmods.
-  `patches/0002-build-sign-kernel-modules-when-packaging.patch` signs every
-  `.ko` when it is packaged (after stripping, which would drop the
-  signature), with the kernel build's own key (`certs/signing_key.pem` in
-  the kernel build directory: keep the build host safe; the key is made
-  once and reused until the kernel is rebuilt from scratch, so single
-  packages can still be rebuilt with `build.sh pkg`).
-  `CONFIG_MODULE_SIG_FORCE=y` refuses unsigned modules in the signature
-  check itself, not only through lockdown. Kmods from
-  OpenWrt's servers are unsigned and won't load. The build host needs
-  OpenSSL headers (e.g. `libssl-dev`) for the kernel's `sign-file`.
+  unsigned module, and OpenWrt doesn't sign its kmods. Kmods from OpenWrt's
+  servers are unsigned and won't load. The build host needs OpenSSL headers
+  (e.g. `libssl-dev`) for the kernel's `sign-file`.
 - Without Secure Boot all of this holds until the next reboot: root can
-  change the boot partition. With it, only your signed UKI boots. `build.sh` checks the merged config, `.config`,
-  the signing patch and the OpenSSL headers. On the box (no securityfs in
-  OpenWrt's kernel, so no `/sys/kernel/security/lockdown`):
-  `dmesg | grep -i 'locked down'` shows "Kernel is locked down from Kernel
-  configuration". Signed modules still load at any time (e.g. dm-crypt
+  change the boot partition. Signed modules still load at any time (e.g. dm-crypt
   when a LUKS disk is opened); `kernel.modules_disabled=1` would stop that
   too, but is off for now.
 
 ### Admin access
 
-SSH, the serial console, Ctrl+Alt+0 in desktop0 (all ask for the root
-password; set one with `passwd`, an empty one lets anyone in). There's no
+SSH, the serial console, Ctrl+Alt+0 in desktop0, they all ask for the root
+password; set one with `passwd`, an empty one lets anyone in. There's no
 boot menu or editable command line.
 
 ## Open
 
 - [ ] **The overlay can replace system files.** p3 isn't verified: whoever
-      can write to it (the disk in hand, or root planting something lasting)
-      can shadow any file of the verified root, e.g. `/etc/init.d/desktop`,
-      `/etc/rc.common` or `/usr/bin/lxc-start`. desktop0's config and rootfs
-      are safe (`/rom/usr/share/lxc-system`), the scripts that start it
-      aren't. Options:
-  - [ ] Discard the overlay outside an allowlist at boot (a preinit hook
-        after `mount_root`, code from the verified erofs): keep settings
-        (`/etc/config`, `/etc/sway/config`, `/etc/pulse-state`,
-        `/etc/dropbear`, `/etc/shadow`, `/etc/hostid`, `/root`, ...), drop
-        everything else. Costs: packages added with `apk` don't survive a
-        reboot; the allowlist must be complete (start from what
-        sysupgrade's backup keeps).
-  - [ ] Authenticate p3 itself: dm-integrity with a keyed hash (or dm-crypt
-        with authenticated encryption), the key sealed in the TPM (PCR 7:
-        any kernel signed with our db key, survives upgrades) or entered at
-        boot; unlocked in preinit (`tpm2-tools`, `cryptsetup`), no
-        initramfs needed. Check what OpenWrt 25.12 offers (TPM kernel
-        module, `tpm2-tools`, `cryptsetup` with integrity).
+      can write to it can shadow any file of the verified root, e.g. `/etc/init.d/desktop`,
+      `/etc/rc.common` or `/usr/bin/lxc-start`. Options:
+  - [ ] Discard the overlay outside an allowlist at boot
 - [x] **Unfiltered PulseAudio only for chosen desktops**: the second,
-      open socket (`/run/pulse-open`, every host user, the mic included) is
-      gone. A desktop gets everything only with `full_audio=1` in
+      open socket. A desktop gets everything only with `full_audio=1` in
       `/etc/config/desktop` (its `sec_pulse -a`), through its own slot.
 - [ ] **`sec_pulse`**:
   - [ ] one user (`audio`) for all slots: a desktop that takes over its
         `sec_pulse` reaches the others' (harmless, they're filtered) and
         the host's PulseAudio unfiltered (the mic). Separate users per
         slot, or a jail (no_new_privs, seccomp).
-  - [ ] desktops still see the host's outputs and inputs, and change the
-        outputs' volume and mute, shared by all desktops (a desktop can
-        turn the sound down for the others: an annoyance, no leak).
-        Refused: stream and mic volume and mute, default device, suspend,
+  - [X] Restricted access: stream and mic volume and mute, default device, suspend,
         card profile, ports, latency offset, moving streams, removing
         samples. Other programs' lists are answered empty.
-  - [ ] a microphone allowlist per desktop (recording only from the real
-        mic source, never from monitors), if a desktop needs the mic.
 - [ ] **Landlock** in the kernel (`CONFIG_SECURITY_LANDLOCK`, `landlock` in
       `CONFIG_LSM`): lets programs sandbox themselves (pacman's download
       sandbox needs it). A hardening feature; check in `build.sh` too.
