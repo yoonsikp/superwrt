@@ -94,7 +94,7 @@ if [ -n "$SWAY_SOURCE" ]; then cp "$SWAY_SOURCE" "$WORK/sway.tar.gz"; else fetch
 check "$WORK/sway.tar.gz" "$SWAY_SHA512"
 mkdir -p "$ROOT/tmp/sway"
 tar -xzf "$WORK/sway.tar.gz" -C "$ROOT/tmp/sway" --strip-components=1
-for p in $SWAY_PATCHES; do cp "$HERE/../patches/sway/$p" "$ROOT/tmp/sway/"; done
+for p in $SWAY_PATCHES; do cp "$HERE/sway/$p" "$ROOT/tmp/sway/"; done
 run "apk add -q --no-cache --virtual .sway-build $SWAY_BUILD_DEPS && cd /tmp/sway &&
 	for p in $SWAY_PATCHES; do patch -s -p1 < \$p || exit 1; done &&
 	{ meson setup build --prefix=/usr --sysconfdir=/etc -Dbuildtype=release -Db_lto=false \

@@ -75,10 +75,10 @@ does the reverse.
 | File | Role |
 |---|---|
 | `lxc/desktop0/build-rootfs.sh` | builds desktop0's root filesystem (rebuilds sway with the patches below) |
-| `lxc/patches/sway/sway-sandboxed-placement.patch` | sway 1.11: tagged clients can't move their windows (fullscreen on and off only where the window is: the output they name is ignored) or put popups outside their window |
-| `lxc/patches/sway/sway-bind-passthrough.patch` | sway 1.11: `bindsym --passthrough`: the binding runs and the key still goes to the focused window (for the label's Ctrl+Alt bindings) |
-| `lxc/patches/sway/sway-title-overlay.patch` | sway 1.11: `title_overlay <seconds>`: the window's title bar drawn over its top (fullscreen, or no title bar of its own), the window keeps its size; sway's own timer hides it. With `workspace` in the same command list, the switch and the label reach the screen in the same frame (the desktop label); the label takes no clicks, they go to the window under it. Also centres titles on the whole bar, not in what the marks leave |
-| `lxc/patches/sway/sway-xdg-shell-v6.patch` | sway 1.11: `xdg_wm_base` version 6 instead of 5 (wlroots 0.19 supports it); nested Hyprland (Aquamarine) binds version 6 unconditionally and aborts on 5 |
+| `lxc/desktop0/sway/sway-sandboxed-placement.patch` | sway 1.11: tagged clients can't move their windows (fullscreen on and off only where the window is: the output they name is ignored) or put popups outside their window |
+| `lxc/desktop0/sway/sway-bind-passthrough.patch` | sway 1.11: `bindsym --passthrough`: the binding runs and the key still goes to the focused window (for the label's Ctrl+Alt bindings) |
+| `lxc/desktop0/sway/sway-title-overlay.patch` | sway 1.11: `title_overlay <seconds>`: the window's title bar drawn over its top (fullscreen, or no title bar of its own), the window keeps its size; sway's own timer hides it. With `workspace` in the same command list, the switch and the label reach the screen in the same frame (the desktop label); the label takes no clicks, they go to the window under it. Also centres titles on the whole bar, not in what the marks leave |
+| `lxc/desktop0/sway/sway-xdg-shell-v6.patch` | sway 1.11: `xdg_wm_base` version 6 instead of 5 (wlroots 0.19 supports it); nested Hyprland (Aquamarine) binds version 6 unconditionally and aborts on 5 |
 | `lxc/desktop0/bugs.md` | display bugs found on i915 (broken frames with direct scan-out, refused frames with a hidden cursor): findings, causes, fixes |
 | `lxc/desktop0/rootfs/` | desktop0's own files (copied in by the build) |
 | `…/usr/local/sbin/display-init` | desktop0's PID 1 (under `tini`): seatd (`SEATD_VTBOUND=0`), sway as `display`; restarts sway, each time after stopping the old session's processes (everything running as `display`), recreating its runtime folder, and restarting seatd if it died |
@@ -542,7 +542,7 @@ fields in `get_tree`; 1.9 and 1.10 don't.
   matches no `assign` and would open on whatever workspace is focused
   (another desktop's, or SYSTEM): it goes to the scratchpad too
   (`sandbox_app_id="^(?!desktop[1-6]$)"`, a PCRE2 "not").
-- **sway is patched** (`lxc/patches/sway/sway-sandboxed-placement.patch`, built
+- **sway is patched** (`lxc/desktop0/sway/sway-sandboxed-placement.patch`, built
   by `build-rootfs.sh`): sway's `assign`/`for_window` rules only run when a
   window appears (and on title, app id or mark changes), and stock sway lets
   any client request fullscreen *on a named output*, which moved the window
