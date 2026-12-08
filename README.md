@@ -39,7 +39,7 @@ The `desktop` service will first start `desktop0`, the compositor service, and t
 Create a container, either from the Luci-LXC Page, or with the following command:
 
 ```
-lxc-create -n $NAME -B best -t download -- -d debian -r trixie -a amd64
+lxc-create -n desktop1 -B best -t download -- -d debian -r trixie -a amd64
 ```
 
 Edit the LXC config, for example desktop1 (`/srv/lxc/desktop1/config`):
