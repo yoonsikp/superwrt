@@ -412,7 +412,7 @@ def page_pool(pool, this, p2):
             b = builds[int(c[1:]) - 1]
             if c[0] == "k":
                 if not rw("op_snap", b):
-                    ask(f"No snapshot of {b} made. [Enter]: ")
+                    ask(f"No snapshot made: {b} has one already? [Enter]: ")
             elif confirm(f"Destroy {b}?") and not rw("op_destroy", b):
                 ask(f"{b} not destroyed. [Enter]: ")
         elif c == "j" and can_join:
