@@ -1,63 +1,22 @@
 # Audio
+Install `pavucontrol` or `pulsemixer` inside the container to change the volume, output, etc.
 
-## Note:
-Use pavucontrol or pulsemixer.
+**Files**
 
-## Now: one PulseAudio on the host, shared through desktop0's sec_pulse
+- `packages.txt` — the PulseAudio packages: daemon, mixer profiles (hardware volume), and `pactl`.
+- `files-desktop/etc/init.d/pulseaudio` — the package's start script, changed to start before `desktop` and to create `/run/pulse-share` (`0750`, `pulse:165001`).
+- `files-desktop/etc/pulse/system.pa` — PulseAudio's config: load each sound card with hardware volume, one socket at `/run/pulse-share/native`.
+- `files-desktop/etc/pulse/client.conf` — points host tools like `pactl` at that socket.
+- `files-desktop/etc/hotplug.d/sound/50-pulseaudio` — adds or removes a sound card in PulseAudio when it's plugged in or pulled.
+- `lxc/desktop0/sec_pulse.c` — the filtering proxy inside desktop0
 
-One PulseAudio on the host owns the cards. Desktops reach it only through
-desktop0's `sec_pulse` (`lxc/desktop0/sec_pulse.c`), one per slot, as user
-`audio` (65001): a proxy that passes playback and output volume and mute, answers the
-lists of other programs (clients, streams, modules) empty, and refuses
-everything else, recording (mic and output monitors), modules, stream and
-mic volume, the default device, suspending, card profiles, ports and moving
-streams included
-(by command number, no state kept); at most 32 connections per slot. Its
-socket is in the desktop's slot, next to the Wayland one, so a desktop
-needs no extra mount: `/mnt/slot/pulse/native`. The host makes each
-slot's `pulse/` (`/run/desktop/N/pulse`, 65001, 0755); desktop0 mounts it at `/run/audio/N`,
-where `sec_pulse` works, and closes `/run/display` to `audio`
-(`root:display` 0750), so `audio` can't reach the Wayland sockets or the
-login. The host's `/run/pulse-share` is
-`pulse:165001` 0750 (165001: desktop0's `audio` on the host, its base
-100000 + 65001; mounted into desktop0 without an idmap): desktop0's
-`audio`, and root, only.
+**Summary**
 
-| File | What |
-|---|---|
-| `packages.txt` | `pulseaudio-daemon`, `pulseaudio-profiles` (mixer paths: hardware volume), `pulseaudio-tools` (`pactl`) |
-| `files-desktop/etc/init.d/pulseaudio` | the package's script with `START=90` (before `desktop`, S99, so the socket's folder exists when desktop0 mounts it), module loading allowed (for hotplug), creates `/run/pulse-share` (pulse:65001, 0750) |
-| `files-desktop/etc/pulse/system.pa` | replaces the package's: cards 0-31 with `module-alsa-card` (hardware volume, missing numbers skipped) instead of `module-detect` (software volume only); its one socket `/run/pulse-share/native` with `auth-anonymous=1` (not in `/var/run/pulse`: PulseAudio manages that folder and makes it root-only, so desktop1's users can't get through); switch-on-port-available, switch-on-connect |
-| `files-desktop/etc/pulse/client.conf` | host tools (`pactl`, ...) use that socket: `default-server = unix:/run/pulse-share/native` |
-| `files-desktop/etc/hotplug.d/sound/50-pulseaudio` | a card's control device `snd/controlC<N>` added: its nodes to root:pulse, then `pactl load-module module-alsa-card device_id=N`; removed: `pactl unload-module` of that card's module |
-
-**`apk upgrade` of `pulseaudio-daemon`** keeps our `/etc/init.d/pulseaudio`,
-`/etc/pulse/system.pa` and `client.conf`, and writes the package's versions
-beside them as `*.apk-new`. apk 3.0.5 (OpenWrt 25.12) protects `/etc` by
-default: a file that differs from what the old package installed is kept,
-in `/etc/init.d` too (its "symlinks only" rule only affects `apk audit`).
-Confirmed on the box with `apk fix --reinstall pulseaudio-daemon`. The
-package has no pre-upgrade script; its post-upgrade only runs
-`/etc/init.d/pulseaudio start`, a no-op while it runs (and no `enable`, so
-the `START=90` link stays). So the running PulseAudio isn't restarted: it
-keeps running the old version until `/etc/init.d/pulseaudio restart` or a
-reboot (confirmed: its pid file kept its time). After an upgrade, compare
-the `.apk-new` files and delete them; `pulseaudio.apk-new` isn't enabled,
-so it never runs.
-
-A desktop: no `/dev/snd` lines and no sound mount in its config;
-`PULSE_SERVER=unix:/mnt/slot/pulse/native` for the session (in
-`desktop-session.service`), and its own sound server masked:
-`systemctl --user mask pulseaudio.service pulseaudio.socket`. For a desktop
-that should have everything (recording included): `option full_audio '1'`
-in its section of the host's `/etc/config/desktop`, then
-`/etc/init.d/desktop restart`; its `sec_pulse` then passes every command
-(`-a`), same socket. Without the compositor there's no way in for desktops
-(the host's `/run/pulse-share` is root's and desktop0's only).
-
-Tested in an OpenWrt 25.12.6 chroot (no card, no procd): `start_service`
-gives the command without `--disallow-module-loading`; `/run/pulse-share`
-0755 and the socket 0777 after PulseAudio started; uid 1000 through a bind mount of the folder connects and plays; root
-`pactl load-module` works; the hotplug script sends
-`load-module module-alsa-card device_id=N` for `add snd/controlC<N>`.
+- **Design:** one PulseAudio on the host owns all sound cards. Desktops never talk to it directly; each goes through its own `sec_pulse` proxy in desktop0.
+- **What the proxy allows:** playback, output volume and mute. Everything else is refused: recording (microphone and output monitors), loading modules, per-stream and mic volume, changing the default device, card profiles, moving streams. Lists of other programs' streams come back empty. At most 32 connections per slot.
+- **How a desktop reaches it:** the socket sits in the desktop's slot next to the Wayland one, at `/mnt/slot/pulse/native`. No sound devices and no extra mount in the desktop's config; just `PULSE_SERVER` set and the desktop's own sound server masked.
+- **Full sound for one desktop:** `option full_audio '1'` in `/etc/config/desktop`, then restart the desktop service; that desktop's proxy passes everything, recording included.
+- **Permissions:** the proxy runs as desktop0's `audio` user, which can't reach the Wayland sockets or the login. The host's socket folder is open only to that user and root, so without the compositor a desktop has no way in.
+- **Package upgrades:** `apk upgrade` keeps the three changed files and writes the package's versions beside them as `*.apk-new`; the running PulseAudio isn't restarted. Compare and delete the `.apk-new` files afterwards.
+- **Testing:** done in an OpenWrt 25.12.6 chroot without a sound card: start-up, socket permissions, playback as an ordinary user, module loading, and the hotplug command.
 
