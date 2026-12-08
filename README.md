@@ -4,7 +4,7 @@ A lightweight container-based desktop OS built on **OpenWrt** and **LXC**. Why O
 Perfect for repurposing an old laptop as a living room PC or a mini-lab (or both!). 
 
 Boots into a minimal Wayland compositor (Sway) with tagged sockets (`security-context-v1`) for each container.
-A secure key combo (`Ctrl+Alt+1`) will switch to the desired workspace, isolated from the others.
+A secure key combo (i.e. `Ctrl+Alt+1`) will switch to the desired workspace, isolated from the others.
 Includes GPU drivers for AMD and Intel (video transcoding support) and ALSA for PulseAudio sockets.
 Quick system upgrades (<1 minute), and easily customized for your needs (ZFS hotplug, verified root, lockdown kernel).
 Minimum GPU specs : Intel HD Graphics 500, AMD GCN 1.0, or better. Software rendering otherwise.
