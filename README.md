@@ -89,10 +89,10 @@ RestartSec=2
 WantedBy=default.target
 ```
 
-## Configure desktop service (`/etc/config/desktop`)
+## Configure desktop service (/etc/config/desktop)
 Insecure inputs (i.e. USB mouse, keyboard, etc.) can be disabled, use `full_audio '1'` for full mic/monitor access.
 ```
-# Desktop settings, after changes: /etc/init.d/desktop restart
+# Desktop settings, after a change: /etc/init.d/desktop restart
 
 config desktop 'desktop0'
 	# Input devices desktop0's sway uses (lxc/desktop0/udev-seat.sh):
