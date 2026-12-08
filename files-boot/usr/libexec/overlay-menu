@@ -305,15 +305,27 @@ def header(parts, version, this):
     return p2
 
 
-def page_datasets(pools):
-    """v: every pool found, with all its datasets."""
-    cls()
-    say("All datasets:")
-    for pool in pools:
-        say(f"  {pool.name:<20} {pool.guid:<20} {pool.devs()}")
-        head, datasets = pool.lines()
-        say(*("       " + x for x in head + datasets))
-    ask("Back [Enter]: ")
+def page_datasets(this, p2):
+    """v: every pool found (read in full), with all its datasets. The ones named openwrt-overlay
+    can be opened from here too. Returns the GUID of a pool to boot from, or None."""
+    while True:
+        cls()
+        pools = scan(True)[1]
+        pick = [p for p in pools if p.is_overlay()]
+        say("All datasets:")
+        for pool in pools:
+            n = f"{pick.index(pool) + 1:2}." if pool in pick else "   "
+            say(f"{n} {pool.name:<20} {pool.guid:<20} {pool.devs()}")
+            head, datasets = pool.lines()
+            say(*("       " + x for x in head + datasets))
+        c = ask(f"Pool [{f'1-{len(pick)}, ' if pick else ''}Enter: back]: ")
+        if not (c.isdigit() and 1 <= int(c) <= len(pick)):
+            return None
+        pool = pick[int(c) - 1]
+        if pool.collision:
+            ask("ZFS member collision: unplug one. [Enter]: ")
+        elif page_pool(pool, this, p2):
+            return pool.guid
 
 
 def page_partitions(parts):
@@ -482,7 +494,10 @@ def main():
             done("new")
             return
         if c == "v":
-            page_datasets(scan(True)[1])
+            g = page_datasets(this, p2)
+            if g:
+                done(g)
+                return
         elif c == "p":
             page_partitions(parts)
         elif c.isdigit() and 1 <= int(c) <= len(shown):
