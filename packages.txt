@@ -198,6 +198,8 @@ libinput
 # rootfs (image.sh -r). desktop0's Mesa (radeonsi) drives both.
 kmod-drm-amdgpu
 amdgpu-firmware
+# Intel Lunar Lake, Battlemage: only xe drives them (feed/kernel/drm-xe, with xe-firmware)
+kmod-drm-xe
 
 # Hardware watchdog (Intel / AMD chipsets; only the matching one loads):
 # procd pings it, so a hung box resets after about 30 s, and a new slot that
