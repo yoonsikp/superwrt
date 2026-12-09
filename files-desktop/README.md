@@ -1,7 +1,7 @@
 # files-desktop
 
 Added to images with the compositor (`image.sh -F files-desktop -F <desktop0-out>`): desktop0 and its
-desktop slots, sound, the backlight (lxc/misc/compositor.md, lxc/desktop0/audio.md).
+desktop slots, sound, the backlight.
 
 ```
 etc/config/desktop                      settings: desktop0's input, per-desktop autostart
