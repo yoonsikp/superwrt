@@ -152,7 +152,7 @@ start() {
 		config_get_bool audio_out "$n" audio_out 1
 		config_get_bool audio_full "$n" audio_full 0
 		[ "$wayland" = 1 ] && first=${first:-$n} || rm -rf "/run/desktop/$n/wayland"
-		[ "$audio_out" = 1 ] || rm -rf "/run/desktop/$n/pulse"
+		[ "$audio_out" = 1 ] || [ "$audio_full" = 1 ] || rm -rf "/run/desktop/$n/pulse"
 		[ "$audio_full" = 1 ] && full="$full,$n"
 	done
 	/etc/init.d/login_sock start            # makes /run/desktop/login
