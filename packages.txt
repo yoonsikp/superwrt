@@ -297,6 +297,7 @@ coreutils-stty
 
 # The desktops (feed/utils): d0-slots starts d0, the compositor (d0-base, its Alpine rootfs),
 # and the desktop containers. What it uses, from the official repositories:
+d0-base
 d0-slots
 # its PulseAudio (/etc/init.d/d0-pulse, lxc/desktop0/audio.md); profiles: ALSA mixer paths
 # (hardware volume); tools: pactl (hotplug), paplay, ...
