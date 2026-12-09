@@ -101,21 +101,19 @@ systemctl --user daemon-reload && systemctl --user enable --now desktop-session
 ```
 
 ## Desktop Configuration
-The configuration is read from `/etc/config/desktop`. You can disable autostart, disable insecure inputs (i.e. USB mouse, keyboard, etc.), and enable `full_audio '1'` for mic/monitor access.
+The configuration is read from `/etc/config/desktop`; after changing it: `/etc/init.d/desktop restart`. Every option at its default:
 ```
-# Desktop settings, after changing: /etc/init.d/desktop restart
+config compositor '0'
+	option path '/rom/usr/share/lxc-system/desktop0'
+	option all_inputs '0'      # 1: also USB, Bluetooth and virtual input devices
+	option show_system '0'     # 1: open the host login at start
 
-config desktop 'desktop0'
-	# Input devices desktop0's sway uses (/usr/libexec/desktop0-devices):
-	#   0  built-in only (PS/2, I2C, SPI, ACPI/platform...)
-	#   1  all: also USB, Bluetooth and virtual devices (uinput/uhid)
-	# Enumerates when desktop0 starts; so no hotplug.
-	option all_input '1'
-
-# Desktops (desktop1 ... desktop6) start at boot if they exist;
-# config desktop 'desktop1'
-#	option autostart '0'
-#	option full_audio '1'
+config slot '2'
+	option lxc_dir ''          # the container in /srv/lxc started here; '': none
+	option wayland '1'
+	option audio_out '1'
+	option audio_full '0'      # 1: recording (mic, monitors) too
+	option disabled '0'        # 1: no slot at all
 ```
 
 The sway configuration can be changed at `/etc/sway/config`.

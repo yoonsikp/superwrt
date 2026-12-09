@@ -124,7 +124,7 @@ chmod 666 /dev/fuse
 
 # Unfiltered PulseAudio for every host user (and any desktop that mounts
 # /run/pulse-share), mic included; undone by a pulseaudio restart. Better:
-# full_audio=1 for the desktop in /etc/config/desktop.
+# audio_full=1 for its slot in /etc/config/desktop.
 #chmod 0755 /run/pulse-share
 
 EOF

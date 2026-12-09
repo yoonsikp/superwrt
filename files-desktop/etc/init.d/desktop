@@ -8,11 +8,8 @@ STOP=10                               # stop early on shutdown
 # fstab mounts such as /srv, and the network are up):
 #   1. /run/desktop/1..6 (the slots) and the Ctrl+Alt+0 login
 #      bridge (/etc/init.d/login_sock)
-#   2. desktop0, the trusted compositor, from its own read-only LXC
-#      directory in the image ($SYSPATH below), not the LXC directory of
-#      the desktops
-#   3. every desktop1..desktop6 that exists (unless autostart 0 in
-#      /etc/config/desktop), once desktop0's sockets are up
+#   2. desktop0, the trusted compositor (/etc/config/desktop: compositor '0')
+#   3. each slot's container (slot N: lxc_dir), once desktop0's sockets are up
 #      (each gets its slot through /run/desktop-lxc, see below)
 # There is no console on the screen (kernel built without VTs, kernel-config).
 #   /etc/init.d/desktop start|stop|restart|enable|disable
@@ -23,11 +20,11 @@ SLOTS="1 2 3 4 5 6"
 LXCPATH=$(sed -n 's/^[[:space:]]*lxc\.lxcpath[[:space:]]*=[[:space:]]*//p' \
 	/etc/lxc/lxc.conf 2>/dev/null)
 LXCPATH=${LXCPATH:-/srv/lxc}
-# desktop0's own LXC directory, read-only in the image (verified; the overlay
-# can't hide it): /rom/usr/share/lxc-system/desktop0/{config,rootfs}
-SYSPATH=/rom/usr/share/lxc-system
+config_load desktop
+config_get D0_PATH 0 path /rom/usr/share/lxc-system/desktop0
+D0_DIR=${D0_PATH%/*} D0_NAME=${D0_PATH##*/}
 
-running() { lxc-ls -P "${2:-$LXCPATH}" --running -1 | grep -qx "$1"; }  # running NAME [LXCPATH]
+running() { lxc-ls -P "${2:-$LXCPATH}" --running -1 | grep -qxF -- "$1"; }  # running NAME [LXCPATH]
 exists() { [ -f "$LXCPATH/$1/config" ]; }
 
 # Every desktop gets a private entry point: /run/desktop-lxc/N, owned
@@ -42,16 +39,15 @@ exists() { [ -f "$LXCPATH/$1/config" ]; }
 # Non-root host users get through neither /run/desktop nor this folder.
 # /run/desktop-lxc/guard (empty): with this mount a desktop can't start without an ID map:
 #   lxc.mount.entry = /run/desktop-lxc/guard mnt/unpriv none bind,ro,idmap=container,create=dir 0 0
-# The functions below take the slot number N (container desktopN)
-idmap_root() {  # idmap_root N u|g -> host id of desktopN's root
+idmap_root() {  # idmap_root NAME u|g -> host id of the container's root
 	sed -n "s/^[[:space:]]*lxc\.idmap[[:space:]]*=[[:space:]]*$2[[:space:]]\{1,\}0[[:space:]]\{1,\}\([0-9]\{1,\}\)[[:space:]].*/\1/p" \
-		"$LXCPATH/desktop$1/config" | head -n1
+		"$LXCPATH/$1/config" | head -n1
 }
 mounted() { grep -q " /run/desktop-lxc/$1/$2 " /proc/mounts; }   # mounted N slot|dev
-entry_point_up() {  # /run/desktop-lxc/N, with the slot /run/desktop/N at slot, and dev
+entry_point_up() {  # entry_point_up N NAME: /run/desktop-lxc/N, with the slot /run/desktop/N at slot, and dev
 	local uid gid
-	uid=$(idmap_root "$1" u); uid=${uid:-0}   # privileged: root
-	gid=$(idmap_root "$1" g)
+	uid=$(idmap_root "$2" u); uid=${uid:-0}   # privileged: root
+	gid=$(idmap_root "$2" g)
 	mkdir -p "/run/desktop-lxc/$1/slot" "/run/desktop-lxc/$1/dev"
 	chmod 711 /run/desktop-lxc
 	chmod 700 "/run/desktop-lxc/$1"
@@ -73,7 +69,7 @@ entry_point_down() {
 # needs. Its input devices and GPU cards: /usr/libexec/desktop0-devices (also run
 # by /etc/hotplug.d/{drm,input}/50-desktop0 for later ones).
 D0=/run/desktop-lxc/0
-D0_ID=$(sed -n 's/^lxc.idmap = u 0 \([0-9][0-9]*\) .*/\1/p' "$SYSPATH/desktop0/config")   # what lxc-start uses
+D0_ID=$(sed -n 's/^lxc.idmap = u 0 \([0-9][0-9]*\) .*/\1/p' "$D0_PATH/config")   # what lxc-start uses
 
 desktop0_up() {
 	local n f
@@ -84,8 +80,12 @@ desktop0_up() {
 	chown "$D0_ID:$D0_ID" "$D0"
 	for n in $SLOTS; do
 		mkdir -p "$D0/$n-wayland" "$D0/$n-pulse"
-		grep -q " $D0/$n-wayland " /proc/mounts || mount --bind "/run/desktop/$n/wayland" "$D0/$n-wayland"
-		grep -q " $D0/$n-pulse " /proc/mounts || mount --bind "/run/desktop/$n/pulse" "$D0/$n-pulse"
+		chown 65000:65000 "$D0/$n-wayland"   # a slot without the folder: desktop0's socket goes nowhere
+		chown 65001:65001 "$D0/$n-pulse"
+		[ -d "/run/desktop/$n/wayland" ] && ! grep -q " $D0/$n-wayland " /proc/mounts &&
+			mount --bind "/run/desktop/$n/wayland" "$D0/$n-wayland"
+		[ -d "/run/desktop/$n/pulse" ] && ! grep -q " $D0/$n-pulse " /proc/mounts &&
+			mount --bind "/run/desktop/$n/pulse" "$D0/$n-pulse"
 	done
 	if [ -d /run/desktop/login ]; then
 		mkdir -p "$D0/login"
@@ -139,55 +139,55 @@ start() {
 	# in desktop0 that makes its socket: wayland/ for sec_ctx_wl (display, 65000),
 	# pulse/ for sec_pulse (audio, 65001). desktop0 gets each mounted on its
 	# own, a desktop its whole slot (at /mnt/slot).
+	full= first=
 	for n in $SLOTS; do
+		config_get_bool off "$n" disabled 0
+		[ "$off" = 1 ] && { rm -rf "/run/desktop/$n"; continue; }
 		mkdir -p "/run/desktop/$n/wayland" "/run/desktop/$n/pulse"
 		chown root:root "/run/desktop/$n"
 		chmod 755 "/run/desktop/$n" "/run/desktop/$n/wayland" "/run/desktop/$n/pulse"
 		chown 65000:65000 "/run/desktop/$n/wayland"
 		chown 65001:65001 "/run/desktop/$n/pulse"
+		config_get_bool wayland "$n" wayland 1
+		config_get_bool audio_out "$n" audio_out 1
+		config_get_bool audio_full "$n" audio_full 0
+		[ "$wayland" = 1 ] && first=${first:-$n} || rm -rf "/run/desktop/$n/wayland"
+		[ "$audio_out" = 1 ] || rm -rf "/run/desktop/$n/pulse"
+		[ "$audio_full" = 1 ] && full="$full,$n"
 	done
 	/etc/init.d/login_sock start            # makes /run/desktop/login
 	desktop0_up
 
-	# Slots whose desktop has full_audio=1: their sec_pulse passes
-	# everything, recording included (display-init), e.g. "2,5"
-	# No desktops: SYSTEM's login opens instead (SHOW_SYSTEM=1)
-	full_audio= show_system=1
-	for n in $SLOTS; do
-		[ "$(uci -q get "desktop.desktop$n.full_audio")" = 1 ] && full_audio=${full_audio:+$full_audio,}$n
-		exists "desktop$n" && show_system=0
-	done
-	if ! running desktop0 "$SYSPATH" &&
-	   ! lxc-start -P "$SYSPATH" -n desktop0 -s "lxc.environment=SEC_PULSE_FULL=$full_audio" \
-		-s "lxc.environment=SHOW_SYSTEM=$show_system"; then
+	config_get_bool show 0 show_system 0
+	if ! running "$D0_NAME" "$D0_DIR" &&
+	   ! lxc-start -P "$D0_DIR" -n "$D0_NAME" -s "lxc.environment=SEC_PULSE_FULL=${full#,}" \
+		-s "lxc.environment=SHOW_SYSTEM=$show"; then
 		logger -t desktop "desktop0 (compositor) failed to start"
 		return 1
 	fi
 
 	i=0
-	while [ ! -S /run/desktop/1/wayland/wayland-0 ] && [ $i -lt 30 ]; do
+	while [ -n "$first" ] && [ ! -S "/run/desktop/$first/wayland/wayland-0" ] && [ $i -lt 30 ]; do
 		sleep 1; i=$((i + 1))
 	done
-	[ -S /run/desktop/1/wayland/wayland-0 ] ||
-		logger -t desktop "desktop0 sockets not up after 30s, starting desktops anyway"
+	[ $i -lt 30 ] || logger -t desktop "desktop0 sockets not up after 30s, starting desktops anyway"
 
 	for n in $SLOTS; do
-		c=desktop$n
-		exists "$c" || continue
-		running "$c" && continue
+		config_get_bool off "$n" disabled 0
+		config_get ctr "$n" lxc_dir
+		case $ctr in */*|.|..) logger -t desktop "slot $n not started: lxc_dir '$ctr' isn't a name"; continue ;; esac
+		[ "$off" = 0 ] && [ -n "$ctr" ] && exists "$ctr" || continue
+		running "$ctr" && continue
 		# an unprivileged desktop's root must map above desktop0's range (100000-165535),
 		# or it could be desktop0's users on the host; new desktops use N * 1000000
 		min=$((${D0_ID:-100000} + 65536))
-		uid=$(idmap_root "$n" u) gid=$(idmap_root "$n" g)
+		uid=$(idmap_root "$ctr" u) gid=$(idmap_root "$ctr" g)
 		if [ -n "$uid$gid" ] && { [ "${uid:-0}" -lt "$min" ] || [ "${gid:-0}" -lt "$min" ]; }; then
-			logger -t desktop "$c not started: its root is host uid ${uid:-?}, gid ${gid:-?}; desktops need $min or more"
+			logger -t desktop "$ctr not started: its root is host uid ${uid:-?}, gid ${gid:-?}; desktops need $min or more"
 			continue
 		fi
-		# the entry point also for one not started here (autostart 0 in
-		# /etc/config/desktop): it can still be started by hand
-		entry_point_up "$n"
-		[ "$(uci -q get "desktop.$c.autostart")" = 0 ] && continue
-		lxc-start -n "$c" || logger -t desktop "$c failed to start"
+		entry_point_up "$n" "$ctr"
+		lxc-start -n "$ctr" || logger -t desktop "$ctr failed to start"
 	done
 }
 
@@ -199,11 +199,12 @@ start() {
 stop() {
 	trap '' TERM HUP
 	for n in $SLOTS; do
-		running "desktop$n" && lxc-stop -n "desktop$n" -t 22 &
+		config_get ctr "$n" lxc_dir
+		[ -n "$ctr" ] && running "$ctr" && lxc-stop -n "$ctr" -t 22 &
 	done
 	wait
 	for n in $SLOTS; do entry_point_down "$n"; done
-	running desktop0 "$SYSPATH" && lxc-stop -P "$SYSPATH" -n desktop0 -t 2
+	running "$D0_NAME" "$D0_DIR" && lxc-stop -P "$D0_DIR" -n "$D0_NAME" -t 2
 	desktop0_down
 	# only if it runs: stopping a stopped procd service prints "Command failed: Not found"
 	if /etc/init.d/login_sock running; then /etc/init.d/login_sock stop; fi

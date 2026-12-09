@@ -47,7 +47,7 @@ editable command line or failsafe mode.
       `/etc/rc.common` or `/usr/bin/lxc-start`. Options:
   - [ ] Discard the overlay outside an allowlist at boot
 - [x] **Unfiltered PulseAudio only for chosen desktops**: the second,
-      open socket. A desktop gets everything only with `full_audio=1` in
+      open socket. A desktop gets everything only with `audio_full=1` in
       `/etc/config/desktop` (its `sec_pulse -a`), through its own slot.
 - [ ] **`sec_pulse`**:
   - [ ] one user (`audio`) for all slots: a desktop that takes over its

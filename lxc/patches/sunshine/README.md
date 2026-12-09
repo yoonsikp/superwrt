@@ -232,5 +232,5 @@ leaves out:
 
 **Sound** isn't streamed: Sunshine records the monitor of its own
 `sink-sunshine-stereo`, which desktop0's `sec_pulse` refuses ("pa_simple_new()
-failed: Access denied"; see `../../desktop0/audio.md`, `full_audio` for a
+failed: Access denied"; see `../../desktop0/audio.md`, `audio_full` for a
 desktop that may record).

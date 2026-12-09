@@ -89,7 +89,7 @@ does the reverse.
 | `lxc/desktop0/sec_pulse.c` | PulseAudio proxy per slot: playback yes, recording no ([audio.md](../desktop0/audio.md)) |
 | `lxc/desktop0/Makefile` | builds `sec_ctx_wl` and `sec_pulse` (inside the build) |
 | `files-desktop/usr/libexec/desktop0-devices` | on the host: which input devices and GPU cards desktop0 gets (the device files' group), and their fake udev database (`/run/desktop0-udev`, desktop0's `/run/udev`, read-only) |
-| `files-desktop/etc/config/desktop` | host settings: `all_input` (below) |
+| `files-desktop/etc/config/desktop` | host settings: desktop0 and the slots (below) |
 | `files-desktop/usr/share/lxc-system/desktop0/config` | desktop0's LXC config, used from `/rom` (read-only, verified) |
 | `lxc/misc/desktop.conf` | the config every desktop image carries (LXC's base, devices, render node, FUSE, TUN); a desktop from an image: [README.md](README.md) |
 | `README.md`, "Autostart a graphical session" | for desktop1…6: their session (nested sway) as a systemd user service, `desktop-session.service` |
@@ -132,7 +132,7 @@ injected can type into the compositor. To use all input devices, on the
 host:
 
 ```sh
-uci set desktop.desktop0.all_input=1
+uci set desktop.0.all_inputs=1
 uci commit desktop
 /etc/init.d/desktop restart
 ```
@@ -304,10 +304,9 @@ lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,crea
 ```
 
 and start it (`lxc-start -n desktop2`, the first time: `lxc-attach`
-needs it running; afterwards `/etc/init.d/desktop` starts it at boot,
-unless `option autostart '0'` in its section of `/etc/config/desktop`,
-e.g. `uci set desktop.desktop2=desktop && uci set desktop.desktop2.autostart=0 && uci commit desktop`;
-its slot is made anyway, so `lxc-start -n desktop2` by hand still works).
+needs it running; afterwards `/etc/init.d/desktop` starts it at boot, as
+`option lxc_dir 'desktop2'` in slot '2' of `/etc/config/desktop`; `''` there:
+not started).
 `/etc/init.d/desktop restart` (or start) sets up the entry point; a bare
 `lxc-start` before that fails with the slot mount.
 

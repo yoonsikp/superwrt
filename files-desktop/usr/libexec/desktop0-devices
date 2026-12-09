@@ -9,14 +9,13 @@ when a device comes or goes. For each device it sets two things:
 2. A description in /run/desktop0-udev, which desktop0 sees read-only as /run/udev. There is no
    udevd; libinput and wlroots only use a device that has one (what udev's input_id would write).
 
-Input: built-in devices only, or all of them with all_input=1 in /etc/config/desktop.
+Input: built-in devices only, or all of them with all_inputs=1 in /etc/config/desktop.
 A device plugged in later is used once sway restarts (no udev events in desktop0).
 """
 import fcntl, glob, os, re, struct, subprocess
 
 SYS, DEV = os.environ.get("SYS", "/sys"), os.environ.get("DEV", "/dev")   # other paths: tests
 OUT = os.environ.get("OUT", "/run/desktop0-udev")
-CONFIG = os.environ.get("CONFIG", "/rom/usr/share/lxc-system/desktop0/config")
 
 # Buses that can't be hot-plugged (linux/input.h BUS_*):
 # ISA, I8042 (PS/2), I2C, HOST (ACPI/platform), SPI, RMI, INTEL_ISHTP, AMD_SFH (sensor hubs)
@@ -39,6 +38,11 @@ def read(path):
             return f.read().strip()
     except OSError:
         return ""
+
+
+def uci(key, default):   # uci("desktop.0.path", ...)
+    out = subprocess.run(["uci", "-q", "get", key], capture_output=True, text=True).stdout.strip()
+    return out or default
 
 
 def bits(path):
@@ -134,9 +138,9 @@ def describe(sysdir, tags, **props):
 
 
 os.umask(0o022)   # LuCI's rpcd runs us with 077; desktop0's users must be able to read OUT
+CONFIG = os.environ.get("CONFIG") or uci("desktop.0.path", "/rom/usr/share/lxc-system/desktop0") + "/config"
 GID = int(re.search(r"^lxc\.idmap = g 0 (\d+) ", read(CONFIG), re.M)[1])
-uci = subprocess.run(["uci", "-q", "get", "desktop.desktop0.all_input"], capture_output=True, text=True)
-all_input = uci.stdout.strip() == "1"
+all_input = uci("desktop.0.all_inputs", "0") == "1"
 for d in ("data", "tags/seat", "tags/master-of-seat", "tags/uaccess"):
     os.makedirs(f"{OUT}/{d}", exist_ok=True)
 fcntl.flock(os.open(OUT, os.O_RDONLY), fcntl.LOCK_EX)   # one run at a time (hotplug)

@@ -1,21 +1,30 @@
-# Desktop settings (kept across sysupgrade, like all of /etc/config).
 # Apply changes: /etc/init.d/desktop restart
+#   compositor '0': path, all_inputs, show_system (open the host login)
+#   slot '1'..'6': lxc_dir ('': none started), wayland, audio_out, audio_full (recording too), disabled
 
-config desktop 'desktop0'
+config compositor '0'
+	option path '/rom/usr/share/lxc-system/desktop0'
 	# Input devices desktop0's sway uses (/usr/libexec/desktop0-devices):
 	#   0  built-in only (PS/2, I2C, SPI, ACPI/platform...)
 	#   1  all: also USB, Bluetooth and virtual devices (uinput/uhid)
-	# Read when desktop0 starts; devices plugged in later need a restart.
-	option all_input '1'
+	option all_inputs '1'
+	option show_system '0'
 
-# Desktops (desktop1 ... desktop6) start at boot if they exist; to keep one
-# from starting (its slot is still made: lxc-start -n desktopN by hand):
-# config desktop 'desktop2'
-#	option autostart '0'
-#
-# Sound through a desktop's slot (/mnt/slot/pulse/native) is filtered: no
-# recording (mic or output monitors), no stream or mic volume. To give one
-# desktop everything, recording included (applies after
-# /etc/init.d/desktop restart):
-# config desktop 'desktop3'
-#	option full_audio '1'
+config slot '1'
+	option lxc_dir 'desktop1'
+	option audio_full '1'
+
+config slot '2'
+	option lxc_dir 'desktop2'
+
+config slot '3'
+	option lxc_dir 'desktop3'
+
+config slot '4'
+	option lxc_dir 'desktop4'
+
+config slot '5'
+	option lxc_dir 'desktop5'
+
+config slot '6'
+	option lxc_dir 'desktop6'

@@ -148,7 +148,7 @@ lxc.cgroup2.devices.allow = c 13:* rwm
 # container still starts without them)
 # Their owners are the host's. The host's /usr/libexec/desktop0-devices gives
 # the ones desktop0 gets (GPU cards; built-in input devices, or all with
-# all_input=1 in /etc/config/desktop) the group 100000 (desktop0's root:
+# all_inputs=1 in /etc/config/desktop) the group 100000 (desktop0's root:
 # seatd opens them and hands them to sway), 0660; renderD* 0666. The others
 # stay the host root's: desktop0 can't open them, and its root isn't their
 # owner, so it can't chmod or chown them.

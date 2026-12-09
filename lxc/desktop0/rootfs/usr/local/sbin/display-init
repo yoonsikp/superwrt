@@ -48,7 +48,7 @@ done
 # (/run/pulse-share, mounted from the host): playback and controls pass,
 # recording (mic, output monitors) and other desktops' streams don't. Not
 # touched by stop_session: sound keeps running through sway restarts.
-# Slots in SEC_PULSE_FULL (e.g. "2,5", from full_audio=1 in the host's
+# Slots in SEC_PULSE_FULL (e.g. "2,5", from audio_full=1 in the host's
 # /etc/config/desktop) get everything, recording included (sec_pulse -a).
 for d in /run/audio/[1-6]; do
 	[ -d "$d" ] || continue
