@@ -8,7 +8,7 @@ Includes GPU drivers for AMD and Intel (video transcoding support) and ALSA for 
 System upgrades take less than a minute, and it's designed to be reliable (ZFS hotplug, verified root, lockdown kernel).
 Minimum GPU required : Intel HD Graphics 500, AMD GCN 1.0, or better. Has a software rendering fallback.
 
-Perfect for a mini-lab (e.g. Jellyfin) or resurrecting an old laptop as your living room PC (e.g. hardware accelerated browser). 
+Perfect for a mini-lab (e.g. Jellyfin) or resurrecting an old laptop as your living room PC. 
 
 ## Code Review and LLM Usage
 All code outside of `./lxc/` folder has been thoroughly reviewed, tested, and is to the best of my knowledge secure.
