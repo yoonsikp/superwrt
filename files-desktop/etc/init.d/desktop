@@ -128,7 +128,7 @@ start() {
 	mkdir -p /run/desktop /run/desktop-lxc/guard
 	chmod 700 /run/desktop
 	chmod 711 /run/desktop-lxc
-	chmod 755 /run/desktop-lxc/guard
+	chmod 711 /run/desktop-lxc/guard
 	# A slot (root's) holds one folder per service, each owned by the user
 	# in desktop0 that makes its socket: wayland/ for sec_ctx_wl (display, 65000),
 	# pulse/ for sec_pulse (audio, 65001). desktop0 gets each mounted on its
