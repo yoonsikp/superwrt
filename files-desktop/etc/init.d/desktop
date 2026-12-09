@@ -41,7 +41,7 @@ exists() { [ -f "$LXCPATH/$1/config" ]; }
 #   lxc.mount.entry = /run/desktop-lxc/N/dev mnt/dev none bind,ro,create=dir 0 0
 # Non-root host users get through neither /run/desktop nor this folder.
 # /run/desktop-lxc/guard (empty): with this mount a desktop can't start without an ID map:
-#   lxc.mount.entry = /run/desktop-lxc/guard mnt/unprivileged none bind,ro,idmap=container,create=dir 0 0
+#   lxc.mount.entry = /run/desktop-lxc/guard mnt/unpriv none bind,ro,idmap=container,create=dir 0 0
 # The functions below take the slot number N (container desktopN)
 idmap_root() {  # idmap_root N u|g -> host id of desktopN's root
 	sed -n "s/^[[:space:]]*lxc\.idmap[[:space:]]*=[[:space:]]*$2[[:space:]]\{1,\}0[[:space:]]\{1,\}\([0-9]\{1,\}\)[[:space:]].*/\1/p" \
