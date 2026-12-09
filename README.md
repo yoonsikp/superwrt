@@ -101,15 +101,15 @@ systemctl --user daemon-reload && systemctl --user enable --now desktop-session
 ```
 
 ## Desktop Configuration
-The configuration is read from `/etc/config/desktop`; after changing it: `/etc/init.d/desktop restart`. Every option at its default:
+The configuration is read from `/etc/config/desktop`; after changing it: `/etc/init.d/desktop restart`. These are the default values if missing:
 ```
 config compositor '0'
 	option path '/rom/usr/share/lxc-system/desktop0'
-	option all_inputs '0'      # 1: also USB, Bluetooth and virtual input devices
-	option show_system '0'     # 1: open the host login at start
+	option all_inputs '0'      # 1: allow USB, Bluetooth and virtual input devices
+	option show_system '0'     # 1: show the system login shell after boot
 
 config slot '2'
-	option lxc_dir ''          # the container in /srv/lxc started here; '': none
+	option container_dir ''    # the container's directory, '' is invalid
 	option wayland '1'
 	option audio_out '1'
 	option audio_full '0'      # 1: recording (mic, monitors) too
