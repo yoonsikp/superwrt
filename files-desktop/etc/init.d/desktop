@@ -139,10 +139,11 @@ start() {
 	# in desktop0 that makes its socket: wayland/ for sec_ctx_wl (display, 65000),
 	# pulse/ for sec_pulse (audio, 65001). desktop0 gets each mounted on its
 	# own, a desktop its whole slot (at /mnt/slot).
-	full= first=
+	full= first= any=
 	for n in $SLOTS; do
 		config_get_bool off "$n" disabled 0
 		[ "$off" = 1 ] && { rm -rf "/run/desktop/$n"; continue; }
+		config_get ctr "$n" container_name; [ -n "$ctr" ] && exists "$ctr" && any=1
 		mkdir -p "/run/desktop/$n/wayland" "/run/desktop/$n/pulse"
 		chown root:root "/run/desktop/$n"
 		chmod 755 "/run/desktop/$n" "/run/desktop/$n/wayland" "/run/desktop/$n/pulse"
@@ -159,6 +160,7 @@ start() {
 	desktop0_up
 
 	config_get_bool show 0 show_system 0
+	[ -n "$any" ] || show=1      # no desktop to start: open the login
 	if ! running "$D0_NAME" "$D0_DIR" &&
 	   ! lxc-start -P "$D0_DIR" -n "$D0_NAME" -s "lxc.environment=SEC_PULSE_FULL=${full#,}" \
 		-s "lxc.environment=SHOW_SYSTEM=$show"; then
