@@ -41,13 +41,22 @@ N * 1000000).
    the hostname from steps 1 and 2. Append to `/srv/lxc/desktop1/config`:
 
    ```
+   # Guards against accidental starts as privileged
+   lxc.mount.entry = /run/desktop-lxc/guard mnt/unpriv none bind,ro,idmap=container,create=dir 0 0
+   # Standard import for unprivileged containers
    lxc.include = /usr/share/lxc/config/userns.conf
+
+   # Unique UID and GID
    lxc.idmap = u 0 1000000 65536
    lxc.idmap = g 0 1000000 65536
+
+   # Make the rootfs appear with expected permissions
    lxc.rootfs.options = idmap=container
+
+   # Our Wayland/PulseAudio mount, and devices mount
    lxc.mount.entry = /run/desktop-lxc/1/slot mnt/slot none bind,create=dir 0 0
    lxc.mount.entry = /run/desktop-lxc/1/dev mnt/dev none bind,ro,create=dir 0 0
-   lxc.mount.entry = /run/desktop-lxc/guard mnt/unpriv none bind,ro,idmap=container,create=dir 0 0
+ 
    ```
 
    Don't start it before this: until then it's privileged, its root the
