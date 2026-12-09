@@ -45,7 +45,7 @@ N * 1000000).
    lxc.idmap = u 0 1000000 65536
    lxc.idmap = g 0 1000000 65536
    lxc.rootfs.options = idmap=container
-   lxc.mount.entry = /run/desktop-lxc/1/share mnt/slot none bind,create=dir 0 0
+   lxc.mount.entry = /run/desktop-lxc/1/slot mnt/slot none bind,create=dir 0 0
    lxc.mount.entry = /run/desktop-lxc/1/dev mnt/dev none bind,ro,create=dir 0 0
    lxc.mount.entry = /run/desktop-lxc/guard mnt/unpriv none bind,ro,idmap=container,create=dir 0 0
    ```

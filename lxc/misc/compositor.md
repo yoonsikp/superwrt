@@ -18,7 +18,7 @@ OpenWrt host ── /etc/init.d/desktop ──┬─ desktop0  /rom/usr/share/lx
   no VTs (no console on the screen)   │    seatd + sway + sec_ctx_wl; card0, renderD128, /dev/input
   login_sock: /bin/login on           │    slots' wayland/ + pulse/, login/ (each mounted)
   /run/desktop/login/login.sock       │
-                                      ├─ desktop1  /run/desktop-lxc/1/share at /mnt/slot (wayland/, pulse/), renderD128 opt.
+                                      ├─ desktop1  /run/desktop-lxc/1/slot at /mnt/slot (wayland/, pulse/), renderD128 opt.
                                       └─ …desktop6
 ```
 
@@ -169,7 +169,7 @@ optionally the render node, and no `card0`, `/dev/input`, `/dev/tty*` or
 seatd:
 
 ```
-lxc.mount.entry = /run/desktop-lxc/1/share mnt/slot none bind,create=dir 0 0
+lxc.mount.entry = /run/desktop-lxc/1/slot mnt/slot none bind,create=dir 0 0
 lxc.cgroup2.devices.allow = c 226:128 rwm
 lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0
 ```
@@ -241,7 +241,7 @@ difference for the slot: LXC mounts an unprivileged container's
 `lxc.mount.entry` lines *as its root*, which can't get through the host's
 root-only `/run/desktop`. So `/etc/init.d/desktop` gives every desktop its
 own entry point before starting it: `/run/desktop-lxc/N` (owned by that
-container's root, 0700) with its slot folder bind-mounted at `share`, removed
+container's root, 0700) with its slot folder bind-mounted at `slot`, removed
 again on stop. Privileged desktops get one too (owned by root), so every
 desktop's config mounts its slot the same way. (An LXC hook can't do this:
 hooks run inside the container's user namespace too.)
@@ -284,7 +284,7 @@ lines alone: no `/etc/subuid`, root's `lxc-start` writes the mapping itself.
 Then add to `<lxcpath>/desktop2/config`:
 
 ```
-lxc.mount.entry = /run/desktop-lxc/2/share mnt/slot none bind,create=dir 0 0
+lxc.mount.entry = /run/desktop-lxc/2/slot mnt/slot none bind,create=dir 0 0
 # Devices: once the container has its own cgroup2 rule, everything not
 # listed is refused, and the download template's common.conf only allows
 # the basics with cgroup v1 keys (ignored here). So: null, zero, full,
