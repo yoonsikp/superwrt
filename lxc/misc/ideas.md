@@ -1,7 +1,6 @@
-# Ideas: unprivileged containers
+# Ideas:
 
-Ideas not built yet. What is done: desktop0 and the desktops unprivileged
-(`compositor.md`), shared disks (`README.md`).
+Ideas not built yet.
 
 ## Device ownership
 
