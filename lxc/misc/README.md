@@ -47,7 +47,7 @@ N * 1000000).
    lxc.rootfs.options = idmap=container
    lxc.mount.entry = /run/desktop-lxc/1/share mnt/slot none bind,create=dir 0 0
    lxc.mount.entry = /run/desktop-lxc/1/dev mnt/dev none bind,ro,create=dir 0 0
-   lxc.mount.entry = /run/unprivileged guard none bind,ro,idmap=container,create=dir 0 0
+   lxc.mount.entry = /run/desktop-lxc/guard mnt/unprivileged none bind,ro,idmap=container,create=dir 0 0
    ```
 
    Don't start it before this: until then it's privileged, its root the
