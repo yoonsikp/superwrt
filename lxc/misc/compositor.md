@@ -43,7 +43,7 @@ OpenWrt host ── /etc/init.d/d0 ──┬─ d0  /rom/usr/share/lxc-system/d0
    (`feed/utils/d0-base`: the script prints its version and hash lines).
 
 2. **In the image:** `packages.txt` lists `d0-slots` (the host side,
-   `feed/utils/d0-slots`), which brings `d0-base`. The default rootfs size
+   `feed/utils/d0-slots`) and `d0-base`. The default rootfs size
    (image.sh `-r`, 192 MiB) has room for it.
 
    It ends up in the main squashfs at `/usr/share/lxc-system/d0/rootfs`;

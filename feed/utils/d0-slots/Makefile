@@ -10,7 +10,6 @@ define Package/d0-slots
   SECTION:=utils
   CATEGORY:=Utilities
   TITLE:=Desktop slots: starts d0 (the compositor) and the desktops, shares sound
-  DEPENDS:=+d0-base
   PKGARCH:=all
 endef
 
