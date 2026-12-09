@@ -280,11 +280,6 @@ rsync
 # /etc/config/system.
 kmod-zram
 zram-swap
-# zram with error correction: kmod-zram-ecc (feed/kernel/zram-ecc) in place of
-# kmod-zram (it provides it, for zram-swap): bit flips in swapped-out pages
-# are corrected on swap-in; counters in /sys/block/zram0/fec_stat. To use it,
-# comment out kmod-zram above and uncomment:
-# kmod-zram-ecc
 
 # Boot: mkdisk.sh makes the ESP; the x86 target's default
 # grub2-bios-setup only served OpenWrt's BIOS GRUB

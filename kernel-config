@@ -109,8 +109,7 @@ CONFIG_MODULE_SIG_KEY_TYPE_RSA=y
 # (mkdisk.sh), so blocks of the rootfs that read back wrong are rebuilt
 # instead of failing. Corrected data still has to match its hash, so FEC
 # can't be used to change the rootfs. Selects REED_SOLOMON (and DEC8), built
-# in with dm-verity: kmod-reed-solomon is then empty. kmod-zram-ecc
-# (feed/kernel/zram-ecc) uses the same library.
+# in with dm-verity: kmod-reed-solomon is then empty.
 CONFIG_DM_VERITY_FEC=y
 # CONFIG_DM_DEBUG_BLOCK_MANAGER_LOCKING is not set
 # Intel SGX enclaves: not used
