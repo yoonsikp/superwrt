@@ -113,7 +113,7 @@ config slot '2'
 	option wayland '1'
 	option audio_out '1'
 	option audio_full '0'      # 1: recording (mic, monitors) too
-	option disabled '0'        # 1: no slot at all
+	option disabled '0'        # 1: not started and no slot made
 ```
 
 The sway configuration can be changed at `/etc/sway/config`.
