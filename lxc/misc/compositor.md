@@ -305,7 +305,7 @@ lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,crea
 
 and start it (`lxc-start -n desktop2`, the first time: `lxc-attach`
 needs it running; afterwards `/etc/init.d/desktop` starts it at boot, as
-`option lxc_dir 'desktop2'` in slot '2' of `/etc/config/desktop`; `''` there:
+`option container_name 'desktop2'` in slot '2' of `/etc/config/desktop`; `''` there:
 not started).
 `/etc/init.d/desktop restart` (or start) sets up the entry point; a bare
 `lxc-start` before that fails with the slot mount.

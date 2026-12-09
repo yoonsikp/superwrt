@@ -9,7 +9,7 @@ STOP=10                               # stop early on shutdown
 #   1. /run/desktop/1..6 (the slots) and the Ctrl+Alt+0 login
 #      bridge (/etc/init.d/login_sock)
 #   2. desktop0, the trusted compositor (/etc/config/desktop: compositor '0')
-#   3. each slot's container (slot N: lxc_dir), once desktop0's sockets are up
+#   3. each slot's container (slot N: container_name), once desktop0's sockets are up
 #      (each gets its slot through /run/desktop-lxc, see below)
 # There is no console on the screen (kernel built without VTs, kernel-config).
 #   /etc/init.d/desktop start|stop|restart|enable|disable
@@ -174,8 +174,8 @@ start() {
 
 	for n in $SLOTS; do
 		config_get_bool off "$n" disabled 0
-		config_get ctr "$n" lxc_dir
-		case $ctr in */*|.|..) logger -t desktop "slot $n not started: lxc_dir '$ctr' isn't a name"; continue ;; esac
+		config_get ctr "$n" container_name
+		case $ctr in */*|.|..) logger -t desktop "slot $n not started: container_name '$ctr' isn't a name"; continue ;; esac
 		[ "$off" = 0 ] && [ -n "$ctr" ] && exists "$ctr" || continue
 		running "$ctr" && continue
 		# an unprivileged desktop's root must map above desktop0's range (100000-165535),
@@ -199,7 +199,7 @@ start() {
 stop() {
 	trap '' TERM HUP
 	for n in $SLOTS; do
-		config_get ctr "$n" lxc_dir
+		config_get ctr "$n" container_name
 		[ -n "$ctr" ] && running "$ctr" && lxc-stop -n "$ctr" -t 22 &
 	done
 	wait

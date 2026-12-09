@@ -1,6 +1,6 @@
 # Apply changes: /etc/init.d/desktop restart
 #   compositor '0': path, all_inputs, show_system (open the host login)
-#   slot '1'..'6': lxc_dir ('': none started), wayland, audio_out, audio_full (recording too), disabled
+#   slot '1'..'6': container_name ('': none started), wayland, audio_out, audio_full (recording too), disabled
 
 config compositor '0'
 	option path '/rom/usr/share/lxc-system/desktop0'
@@ -11,20 +11,20 @@ config compositor '0'
 	option show_system '0'
 
 config slot '1'
-	option lxc_dir 'desktop1'
+	option container_name 'desktop1'
 	option audio_full '1'
 
 config slot '2'
-	option lxc_dir 'desktop2'
+	option container_name 'desktop2'
 
 config slot '3'
-	option lxc_dir 'desktop3'
+	option container_name 'desktop3'
 
 config slot '4'
-	option lxc_dir 'desktop4'
+	option container_name 'desktop4'
 
 config slot '5'
-	option lxc_dir 'desktop5'
+	option container_name 'desktop5'
 
 config slot '6'
-	option lxc_dir 'desktop6'
+	option container_name 'desktop6'
