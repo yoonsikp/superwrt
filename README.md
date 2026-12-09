@@ -109,7 +109,7 @@ config compositor '0'
 	option show_system '0'     # 1: show the system login shell after boot
 
 config slot '2'
-	option container_dir ''    # the container's directory, '' is invalid
+	option container_name ''   # the container name must not be empty
 	option wayland '1'
 	option audio_out '1'
 	option audio_full '0'      # 1: recording (mic, monitors) too
