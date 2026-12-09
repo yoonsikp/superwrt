@@ -139,11 +139,8 @@ lxc/          - secure compositor, desktop patches, and container builder
 ```
 
 ## TODO
-- Ephemeral ZFS LXC starts
-- ZFS LXC cloning
-- ZFS Encryption / PBKDF
-- ZFS Root?
-- FIDO2 Key support
+- Ephemeral ZFS LXC and cloning
+- ZFS Encryption / PBKDF - already works on a branch
+- ZFS Root - already works on a branch
+- FIDO2 Key support - already works on a branch
 - tpm2-pkcs11 (SSH key for openwrt in TPM)
-
-
