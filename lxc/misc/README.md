@@ -60,7 +60,7 @@ N * 1000000).
  
    ```
 
-   Take out the first five lines, then container root becomes the host root, with only namespace separation.
+   Take out the first five lines, then it becomes privileged again (container root becomes host root, with only namespace separation).
    
 5. **Start and check:**
 
