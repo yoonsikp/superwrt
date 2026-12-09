@@ -60,12 +60,9 @@ N * 1000000).
  
    ```
 
-   Don't start it before this: until then it's privileged, its root the
-   box's root. With the last line it can't start without the `lxc.idmap` lines.
-   On purpose, for finding out whether a problem comes from the map: take
-   out the first four lines and the last; the files' owners fit either way.
-
-4. **Start and check:**
+   Take out the first five lines, then container root becomes the host root, with only namespace separation.
+   
+5. **Start and check:**
 
    ```sh
    /etc/init.d/desktop restart
