@@ -1,7 +1,9 @@
 #!/bin/sh
 # d0's root filesystem: Alpine x86_64 with sway (patched), seatd, foot, Mesa (no LLVM), sec_ctx_wl
-#   lxc/desktop0/build-rootfs.sh OUTDIR    -> OUTDIR/d0-base-VERSION.tar.zst (rootfs/), the d0-base package's
-#   source (feed/utils/d0-base). VERSION: today's date and the last commit to lxc/desktop0
+#   lxc/desktop0/build-rootfs.sh OUTDIR    -> two ways into an image:
+#     OUTDIR/d0-base-VERSION.tar.zst (rootfs/): the d0-base package's source (feed/utils/d0-base).
+#       VERSION: today's date and the last commit to lxc/desktop0
+#     OUTDIR/files: the same rootfs and d0's LXC config, for image.sh -F OUTDIR/files (without d0-base)
 # As a normal user it runs in a user namespace: that user is root, its /etc/subuid, /etc/subgid ranges the
 # other IDs (needs uidmap). Owners don't matter in the image (erofs --all-root). Not x86_64: qemu-user-static.
 # Env: ALPINE=3.23, MIRROR, EXTRA_CA=FILE (trusted during the build only), SWAY_SOURCE=FILE (+ SWAY_SHA512),
@@ -40,7 +42,7 @@ fi
 OUT=$(mkdir -p "$1" && cd "$1" && pwd)
 command -v zstd >/dev/null || die "zstd not found"
 V=$(date -u +%Y.%m.%d)-$(git -C "$HERE" log -1 --abbrev=7 --format=%h -- .) || die "no git history for $HERE"
-ROOT=$OUT/rootfs
+D0=$OUT/files/usr/share/lxc-system/d0 ROOT=$D0/rootfs
 [ ! -e "$ROOT" ] || die "$ROOT exists; remove it first"
 [ "$(uname -m)" = $ARCH ] || [ -e /proc/sys/fs/binfmt_misc/qemu-x86_64 ] || die "not x86_64 and no qemu-x86_64 binfmt"
 fetch() { curl -fsSL -o "$2" "$1"; }
@@ -170,7 +172,8 @@ cleanup; trap - EXIT INT TERM
 
 log "packing"
 TAR=$OUT/d0-base-$V.tar.zst
-tar -C "$OUT" -c rootfs | zstd -q -T0 -19 -o "$TAR"
+cp "$HERE/../../feed/utils/d0-base/files/config" "$D0/config"
+tar -C "$D0" -c rootfs | zstd -q -T0 -19 -o "$TAR"
 
 # The output to the user who ran this
 if [ "${BUILD_USERNS:-}" = 1 ]; then chown -R 0:0 "$OUT"

@@ -31,6 +31,9 @@ It writes `./d0-out/d0-base-VERSION.tar.zst` and prints the `PKG_VERSION` and `P
 the package's Makefile. Upload the archive as a release asset (tag `d0-base-VERSION`), or copy it
 into `<openwrt-dir>/dl/` for a local build.
 
+Without the package: take `d0-base` out of `packages.txt` and pass `-F ./d0-out/files` to `image.sh`
+(the same rootfs with d0's LXC config, laid out for the image).
+
 ## Bootable Image
 
 ### image.sh
