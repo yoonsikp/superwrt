@@ -46,8 +46,6 @@ Edit the LXC config, for example desktop1 (`/srv/lxc/desktop1/config`):
 ```
 # Add this mount, replacing /1/ with the desired workspace (e.g. 1 to 6)
 lxc.mount.entry = /run/desktop-lxc/1/slot mnt/slot none bind,create=dir 0 0
-# Devices the host gives this desktop (none yet), same number
-lxc.mount.entry = /run/desktop-lxc/1/dev mnt/dev none bind,ro,create=dir 0 0
 
 # Make sure it's bridged to the local network
 lxc.net.0.link = br-lan
