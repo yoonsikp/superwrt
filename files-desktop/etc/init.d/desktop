@@ -43,6 +43,10 @@ exists() { [ -f "$LXCPATH/$1/config" ]; }
 # still opens for writing):
 #   lxc.mount.entry = /run/desktop-lxc/N/dev mnt/dev none bind,ro,create=dir 0 0
 # Non-root host users get through neither /run/desktop nor this folder.
+# /run/desktop-lxc/unprivileged, one empty folder for all: a desktop that mounts
+# it with idmap=container can't start without an ID map (the kernel refuses:
+# "Failed to idmap detached mount"), whoever starts it; tested on the box:
+#   lxc.mount.entry = /run/desktop-lxc/unprivileged mnt/unprivileged none bind,ro,idmap=container,create=dir 0 0
 # The functions below take the slot number N (container desktopN)
 idmap_root() {  # idmap_root N u|g -> host id of desktopN's root
 	sed -n "s/^[[:space:]]*lxc\.idmap[[:space:]]*=[[:space:]]*$2[[:space:]]\{1,\}0[[:space:]]\{1,\}\([0-9]\{1,\}\)[[:space:]].*/\1/p" \
@@ -126,8 +130,10 @@ start() {
 	# Root only: slots and the login socket are reached through their own
 	# bind mounts (desktop0 gets each, a desktop only its own slot)
 	# (modes set explicitly: LuCI's rpcd runs this with umask 077)
-	mkdir -p /run/desktop
+	mkdir -p /run/desktop /run/desktop-lxc/unprivileged
 	chmod 700 /run/desktop
+	chmod 711 /run/desktop-lxc
+	chmod 755 /run/desktop-lxc/unprivileged
 	# A slot (root's) holds one folder per service, each owned by the user
 	# in desktop0 that makes its socket: wayland/ for sec_ctx_wl (display, 65000),
 	# pulse/ for sec_pulse (audio, 65001). desktop0 gets each mounted on its

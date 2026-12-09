@@ -47,11 +47,16 @@ N * 1000000).
    lxc.rootfs.options = idmap=container
    lxc.mount.entry = /run/desktop-lxc/1/share mnt/slot none bind,create=dir 0 0
    lxc.mount.entry = /run/desktop-lxc/1/dev mnt/dev none bind,ro,create=dir 0 0
+   lxc.mount.entry = /run/desktop-lxc/unprivileged mnt/unprivileged none bind,ro,idmap=container,create=dir 0 0
    ```
 
    Don't start it before this: until then it's privileged, its root the
-   box's root. On purpose, for finding out whether a problem comes from the
-   map: take out the first four lines; the files' owners fit either way.
+   box's root. The last line is the guard against that happening later: an
+   empty folder, but with it the desktop doesn't start without the two
+   `lxc.idmap` lines ("Failed to idmap detached mount"), from LuCI or
+   `lxc-start` either. On purpose, for finding out whether a problem comes
+   from the map: take out the first four lines and the last; the files'
+   owners fit either way.
 
 4. **Start and check:**
 
