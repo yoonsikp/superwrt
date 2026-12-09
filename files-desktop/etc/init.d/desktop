@@ -113,6 +113,12 @@ desktop0_down() {
 }
 
 start() {
+	# uci reads a file it can't parse as empty: stop rather than run on defaults
+	if [ -e /etc/config/desktop ] && ! err=$(uci show desktop 2>&1 >/dev/null); then
+		logger -t desktop "not started, /etc/config/desktop: $err"
+		return 1
+	fi
+
 	# umask 022 (new files rw-r--r--, folders rwxr-xr-x), the Linux default.
 	# Why: LuCI's Start/Restart buttons run this through rpcd, which uses
 	# umask 077 (boot via procd and SSH give 022). 
