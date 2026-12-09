@@ -108,7 +108,8 @@ run "apk add -q --no-cache --virtual .sway-build $SWAY_BUILD_DEPS && cd /tmp/swa
 	install -m 755 build/sway/sway /usr/bin/sway && cd / && apk del -q .sway-build"
 
 # 5. Mesa without LLVM (Alpine's links libLLVM, 170 MiB): radeonsi, iris, crocus, softpipe. Stage 1 builds
-#    iris's shader tools with LLVM, stage 2 Mesa with them; libLLVM is deleted
+#    iris's shader tools with LLVM, stage 2 Mesa with them; libLLVM is deleted. Its libGL (GLX, for X11
+#    programs: none here) is left out: it needs libXxf86vm, which isn't installed
 if [ "$MESA_LLVM" = 1 ]; then
 	log "Mesa: Alpine's, with LLVM"
 else
@@ -133,7 +134,7 @@ else
 			-Dintel-rt=disabled &&
 		ninja -C build && DESTDIR=/tmp/mesa/dest meson install -C build --no-rebuild --strip; \
 		} >/tmp/build.log 2>&1 || { tail -30 /tmp/build.log; exit 1; }
-		rm -rf dest/usr/include dest/usr/lib/pkgconfig /usr/lib/dri/*_dri.so /usr/local/bin/mesa_clc /usr/local/bin/vtn_bindgen2 &&
+		rm -rf dest/usr/include dest/usr/lib/pkgconfig dest/usr/lib/libGL.so* /usr/lib/dri/*_dri.so /usr/local/bin/mesa_clc /usr/local/bin/vtn_bindgen2 &&
 		cp -a dest/usr/. /usr/ && cd / && apk del -q .mesa-build &&
 		! ldd /usr/lib/libgallium-$MESA_VERSION.so | grep -q libLLVM && rm -f /usr/lib/libLLVM*" ||
 		die "the Mesa build failed, or libgallium still needs libLLVM"
