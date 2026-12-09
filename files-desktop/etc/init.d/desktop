@@ -37,15 +37,10 @@ exists() { [ -f "$LXCPATH/$1/config" ]; }
 # root-only /run/desktop. Privileged ones (root: uid 0) use the same path, so
 # every desktop's config mounts its slot the same way:
 #   lxc.mount.entry = /run/desktop-lxc/N/share mnt/slot none bind,create=dir 0 0
-# Beside it, .../dev: for device files the host gives this desktop (none yet).
-# A tmpfs of its own, since /run is mounted nodev (a device file there can't
-# be opened). Root's, and mounted read-only in the desktop (a device file
-# still opens for writing):
+# Beside it, .../dev: device files the host gives this desktop (its own tmpfs: /run is nodev):
 #   lxc.mount.entry = /run/desktop-lxc/N/dev mnt/dev none bind,ro,create=dir 0 0
 # Non-root host users get through neither /run/desktop nor this folder.
-# /run/desktop-lxc/unprivileged, one empty folder for all: a desktop that mounts
-# it with idmap=container can't start without an ID map (the kernel refuses:
-# "Failed to idmap detached mount"), whoever starts it; tested on the box:
+# /run/desktop-lxc/unprivileged (empty): with this mount a desktop can't start without an ID map:
 #   lxc.mount.entry = /run/desktop-lxc/unprivileged mnt/unprivileged none bind,ro,idmap=container,create=dir 0 0
 # The functions below take the slot number N (container desktopN)
 idmap_root() {  # idmap_root N u|g -> host id of desktopN's root

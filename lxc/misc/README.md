@@ -51,12 +51,9 @@ N * 1000000).
    ```
 
    Don't start it before this: until then it's privileged, its root the
-   box's root. The last line is the guard against that happening later: an
-   empty folder, but with it the desktop doesn't start without the two
-   `lxc.idmap` lines ("Failed to idmap detached mount"), from LuCI or
-   `lxc-start` either. On purpose, for finding out whether a problem comes
-   from the map: take out the first four lines and the last; the files'
-   owners fit either way.
+   box's root. With the last line it can't start without the `lxc.idmap` lines.
+   On purpose, for finding out whether a problem comes from the map: take
+   out the first four lines and the last; the files' owners fit either way.
 
 4. **Start and check:**
 
