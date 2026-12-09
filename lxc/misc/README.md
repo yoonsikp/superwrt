@@ -43,6 +43,7 @@ N * 1000000).
    ```
    # Guards against accidental starts as privileged
    lxc.mount.entry = /run/desktop-lxc/guard mnt/unpriv none bind,ro,idmap=container,create=dir 0 0
+   
    # Standard import for unprivileged containers
    lxc.include = /usr/share/lxc/config/userns.conf
 
