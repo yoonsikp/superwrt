@@ -10,8 +10,10 @@ define Package/d0-slots
   SECTION:=utils
   CATEGORY:=Utilities
   TITLE:=Desktop slots: starts d0 (the compositor) and the desktops, shares sound
-  DEPENDS:=+d0-base +lxc-start +lxc-stop +lxc-ls +socat +python3-light \
-	+pulseaudio-daemon +pulseaudio-profiles +pulseaudio-tools
+  DEPENDS:=+d0-base
+  # from the official repositories, not built here (EXTRA_DEPENDS wants a version each)
+  EXTRA_DEPENDS:=lxc-start (>=0), lxc-stop (>=0), lxc-ls (>=0), socat (>=0), python3-light (>=0), \
+	pulseaudio-daemon (>=0), pulseaudio-profiles (>=0), pulseaudio-tools (>=0)
   PKGARCH:=all
 endef
 

@@ -38,21 +38,20 @@ OpenWrt host ── /etc/init.d/d0 ──┬─ d0  /rom/usr/share/lxc-system/d0
    `sway-title-overlay.patch` and `sway-xdg-shell-v6.patch`: a few minutes on x86_64, much longer
    under qemu-user (e.g. on an aarch64 build host). Checked
    against the release checksum; ~294 MB, ~88 MB in the squashfs.
-   `/etc/d0.packages` inside lists every package version.
+   `/etc/d0.packages` inside lists every package version. The result is
+   `~/d0-out/d0-base-VERSION.tar.zst`, the source of the `d0-base` package
+   (`feed/utils/d0-base`: the script prints its version and hash lines).
 
-2. **Put it in the image** together with the host overlay. The default
-   rootfs size (image.sh `-r`, 192 MiB) has room for it:
-
-   ```sh
-   ./builder/image.sh -F files-boot -F files-desktop -F ~/d0-out -p packages.txt ~/openwrt
-   ```
+2. **In the image:** `packages.txt` lists `d0-slots` (the host side,
+   `feed/utils/d0-slots`), which brings `d0-base`. The default rootfs size
+   (image.sh `-r`, 192 MiB) has room for it.
 
    It ends up in the main squashfs at `/usr/share/lxc-system/d0/rootfs`;
    d0 runs it from `/rom/...`, which nothing can write to. A
    sysupgrade updates it with the rest of the system.
 
 3. **On the box:** nothing to do. The ImageBuilder enables every init
-   script in the image, so `desktop` and `login_sock` start at boot.
+   script in the image, so `d0` and `login_sock` start at boot.
    Without rebooting: `/etc/init.d/d0 start`.
 
    `/etc/init.d/d0 disable` stops it starting at boot, but only until

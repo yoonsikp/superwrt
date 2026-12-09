@@ -6,12 +6,13 @@ PKG_VERSION:=0
 PKG_HASH:=skip
 PKG_RELEASE:=1
 
-V:=$(subst ~,-,$(PKG_VERSION))
-PKG_SOURCE:=d0-base-$(V).tar.zst
-PKG_SOURCE_URL:=https://github.com/yoonsikp/superwrt/releases/download/d0-base-$(V)
-TAR_CMD=$(HOST_TAR) -C $(1) $(TAR_OPTIONS)   # the archive holds rootfs/
+TAG:=$(subst ~,-,$(PKG_VERSION))
+PKG_SOURCE:=d0-base-$(TAG).tar.zst
+PKG_SOURCE_URL:=https://github.com/yoonsikp/superwrt/releases/download/d0-base-$(TAG)
 
 include $(INCLUDE_DIR)/package.mk
+
+TAR_CMD=$(HOST_TAR) -C $(1) $(TAR_OPTIONS)   # the archive holds rootfs/
 
 define Package/d0-base
   SECTION:=utils

@@ -22,10 +22,14 @@ TAG=v25.12.7 ./builder/build.sh ...      # use a different tag or branch
    error is the last thing on screen. 
 
 ## Generate d0 rootfs
+The `d0-base` package (`feed/utils/d0-base`) downloads a released archive. A new one:
 ```
 # For a minified build, use MESA_LLVM=0, saves about 50MB
 MESA_LLVM=1 lxc/desktop0/build-rootfs.sh ./d0-out
 ```
+It writes `./d0-out/d0-base-VERSION.tar.zst` and prints the `PKG_VERSION` and `PKG_HASH` lines for
+the package's Makefile. Upload the archive as a release asset (tag `d0-base-VERSION`), or copy it
+into `<openwrt-dir>/dl/` for a local build.
 
 ## Bootable Image
 
@@ -34,7 +38,7 @@ MESA_LLVM=1 lxc/desktop0/build-rootfs.sh ./d0-out
 ```sh
 ./builder/image.sh [options] <openwrt-dir>
 ./builder/image.sh -n lab -f firstboot/example.sh ~/openwrt
-./builder/image.sh -k ~/sb-keys -F files-boot -F ~/d0-out ~/openwrt   # with d0
+./builder/image.sh -k ~/sb-keys -F files-boot ~/openwrt
 ```
 Output: `*-uki-efi.img.gz` (README "Disk layout"). 
 
@@ -59,7 +63,7 @@ Usage: ./builder/image.sh [options] <openwrt-dir>
 Example
 ```
 SW_EFI_STUB=$(find ~/x86-stub -name linuxx64.efi.stub) ./builder/image.sh -n test7  \
--F ./files-boot -F ./files-desktop -F ~/d0-out  -f ./firstboot/ec25.sh -p ./packages.txt -s builder/splash.bmp  ~/openwrt
+-F ./files-boot -f ./firstboot/ec25.sh -p ./packages.txt -s builder/splash.bmp  ~/openwrt
 ```
 
 
@@ -128,7 +132,7 @@ release as the host's `ukify`, and point `SW_EFI_STUB` at it:
 dpkg --add-architecture amd64 && apt update    # once, so apt knows amd64 packages
 apt download systemd-boot-efi:amd64            # or fetch the .deb from packages.debian.org
 dpkg-deb -x systemd-boot-efi_*_amd64.deb ~/x86-stub
-SW_EFI_STUB=$(find ~/x86-stub -name linuxx64.efi.stub) ./builder/image.sh -k ~/sb-keys -F files-boot -F ~/d0-out ~/openwrt
+SW_EFI_STUB=$(find ~/x86-stub -name linuxx64.efi.stub) ./builder/image.sh -k ~/sb-keys -F files-boot ~/openwrt
 ```
 
 

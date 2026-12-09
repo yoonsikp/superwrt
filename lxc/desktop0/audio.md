@@ -3,8 +3,8 @@ Install `pavucontrol` or `pulsemixer` inside the container to change the volume,
 
 **Files**
 
-- `packages.txt` — the PulseAudio packages: daemon, mixer profiles (hardware volume), and `pactl`.
-- `feed/utils/d0-slots/files/etc/init.d/d0-pulse` — the package's start script, changed to start before `desktop` and to create `/run/pulse-share` (`0750`, `pulse:165001`).
+- `feed/utils/d0-slots/Makefile` — depends on the PulseAudio packages: daemon, mixer profiles (hardware volume), and `pactl`.
+- `feed/utils/d0-slots/files/etc/init.d/d0-pulse` — the start script (the package's own is switched off): starts before `d0` and creates `/run/pulse-share` (`0750`, `pulse:165001`).
 - `feed/utils/d0-slots/files/etc/pulse/d0.pa` — PulseAudio's config: load each sound card with hardware volume, one socket at `/run/pulse-share/native`.
 - `feed/utils/d0-slots/files/etc/pulse/client.conf.d/d0.conf` — points host tools like `pactl` at that socket.
 - `feed/utils/d0-slots/files/etc/hotplug.d/sound/50-d0-pulse` — adds or removes a sound card in PulseAudio when it's plugged in or pulled.

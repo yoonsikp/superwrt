@@ -163,14 +163,6 @@ kmod-sound-hda-intel
 kmod-sound-hda-codec-hdmi
 kmod-usb-audio
 alsa-utils
-# PulseAudio on the host, shared with desktop1 (lxc/desktop0/audio.md); config in
-# feed/utils/d0-slots/files/etc/pulse/d0.pa, init in feed/utils/d0-slots/files/etc/init.d/d0-pulse.
-# Pulls in libopenssl3 (new in this image).
-pulseaudio-daemon
-# ALSA mixer paths: hardware volume with module-alsa-card
-pulseaudio-profiles
-# pactl (hotplug), paplay, ...
-pulseaudio-tools
 # kmod-sound-hda-codec-realtek
 # kmod-sound-hda-codec-conexant
 # kmod-sound-hda-codec-cirrus
@@ -219,8 +211,6 @@ lxc-stop
 # template in the container's user namespace (lxc-create). No lxc-unprivileged
 # (newuidmap, /etc/subuid): root's lxc-start writes the ID mapping itself
 lxc-usernsexec
-# /usr/libexec/d0-devices is Python
-python3-light
 # xz: lxc-create's local template (images built by lxc/misc/build-brave-rootfs.sh) refuses
 # to run without the xz program (lxc-create itself comes with luci-app-lxc)
 xz
@@ -305,5 +295,6 @@ ethtool
 usbutils
 coreutils-stty
 
-# Ctrl+Alt+0 login bridge for d0 (feed/utils/d0-slots/files/etc/init.d/login_sock)
-socat
+# The desktops (feed/utils): d0-slots starts d0, the compositor (d0-base, its Alpine rootfs),
+# and the desktop containers; it brings PulseAudio, socat (the Ctrl+Alt+0 login), python3-light
+d0-slots
