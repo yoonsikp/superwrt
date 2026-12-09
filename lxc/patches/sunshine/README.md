@@ -6,9 +6,9 @@ problem is input:
 
 - Sunshine's keyboard and mouse are kernel devices made through
   `/dev/uinput` (via LizardByte's libvirtualhid). desktop1's sway runs
-  nested on desktop0 and reads no devices, and desktop0 ignores virtual
+  nested on d0 and reads no devices, and d0 ignores virtual
   devices on purpose, so those keys and clicks go nowhere.
-- Giving desktop0 those devices would let a desktop type into everything,
+- Giving d0 those devices would let a desktop type into everything,
   including Ctrl+Alt+0 (see `../../../README.md`).
 
 [`libvirtualhid-wayland-input.patch`](libvirtualhid-wayland-input.patch)
@@ -16,7 +16,7 @@ adds a Wayland path to libvirtualhid: keyboard and mouse are sent to the
 session's own compositor as a Wayland client (virtual keyboard and virtual
 pointer protocols), like wayvnc does. No kernel device, no udev, and the
 input only reaches the compositor `WAYLAND_DISPLAY` points at: desktop1's
-sway, never desktop0 (desktop0 hides these protocols from tagged desktops).
+sway, never d0 (d0 hides these protocols from tagged desktops).
 
 ## What the patch does
 
@@ -39,7 +39,7 @@ sway, never desktop0 (desktop0 hides these protocols from tagged desktops).
 
 ### Tested
 
-libvirtualhid with the patch, built on Alpine 3.23, against desktop0's
+libvirtualhid with the patch, built on Alpine 3.23, against d0's
 sway 1.11 (headless):
 
 | Test | Result |
@@ -67,7 +67,7 @@ Super (Windows key) + Enter through the Wayland keyboard fires a sway
 `Mod4+Return` binding.
 
 **On the box:** that package installed over Sunshine 2025.924 in desktop1
-(Debian trixie, nested sway on desktop0), existing config and pairing
+(Debian trixie, nested sway on d0), existing config and pairing
 kept: streaming to Moonlight on macOS with keyboard and mouse input
 working, including Cmd+Enter as `$mod+Return` once Moonlight captures
 system shortcuts (see Limits).
@@ -231,6 +231,6 @@ leaves out:
   H.264 only (no HEVC, AV1).
 
 **Sound** isn't streamed: Sunshine records the monitor of its own
-`sink-sunshine-stereo`, which desktop0's `sec_pulse` refuses ("pa_simple_new()
+`sink-sunshine-stereo`, which d0's `sec_pulse` refuses ("pa_simple_new()
 failed: Access denied"; see `../../desktop0/audio.md`, `audio_full` for a
 desktop that may record).

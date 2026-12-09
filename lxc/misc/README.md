@@ -7,7 +7,7 @@ range at start.
 
 | Script | Image |
 |---|---|
-| `build-brave-rootfs.sh` | Debian 13, Brave on desktop0, as user `brave` |
+| `build-brave-rootfs.sh` | Debian 13, Brave on d0, as user `brave` |
 | `build-kde-rootfs.sh` | Debian sid, KDE Plasma at boot, as user `user` |
 | `build-sway-rootfs.sh` | Debian 13, sway and Alacritty, behind a login screen (gtkgreet) |
 
@@ -42,7 +42,7 @@ N * 1000000).
 
    ```
    # Guards against accidental starts as privileged
-   lxc.mount.entry = /run/desktop-lxc/guard mnt/unpriv none bind,ro,idmap=container,create=dir 0 0
+   lxc.mount.entry = /run/d0-lxc/guard mnt/unpriv none bind,ro,idmap=container,create=dir 0 0
    
    # Standard import for unprivileged containers
    lxc.include = /usr/share/lxc/config/userns.conf
@@ -55,8 +55,8 @@ N * 1000000).
    lxc.rootfs.options = idmap=container
 
    # Our Wayland/PulseAudio mount, and devices mount
-   lxc.mount.entry = /run/desktop-lxc/1/slot mnt/slot none bind,create=dir 0 0
-   lxc.mount.entry = /run/desktop-lxc/1/dev mnt/dev none bind,ro,create=dir 0 0
+   lxc.mount.entry = /run/d0-lxc/1/slot mnt/slot none bind,create=dir 0 0
+   lxc.mount.entry = /run/d0-lxc/1/dev mnt/dev none bind,ro,create=dir 0 0
  
    ```
 
@@ -65,7 +65,7 @@ N * 1000000).
 5. **Start and check:**
 
    ```sh
-   /etc/init.d/desktop restart
+   /etc/init.d/d0 restart
    ```
 
 ## Notes

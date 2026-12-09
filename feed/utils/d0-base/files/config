@@ -1,0 +1,160 @@
+# d0: the trusted compositor (sway + seatd, see lxc/misc/compositor.md).
+# Its own LXC directory is /rom/usr/share/lxc-system (lxc-start -P, from
+# /etc/init.d/d0), apart from the desktops'. Like the root filesystem
+# next to it, this file is part of the image and used straight from /rom
+# (the read-only, verified erofs): neither the overlay nor root can change it.
+# By hand: lxc-attach -P /rom/usr/share/lxc-system -n d0 Settings meant to be changed live in
+# /etc/d0/sway_config and /etc/config/d0.
+
+lxc.uts.name = d0
+lxc.rootfs.path = dir:/rom/usr/share/lxc-system/d0/rootfs
+# Unprivileged: root in d0 is host uid/gid 100000 (display 165000,
+# audio 165001); desktops N get N * 1000000. /etc/init.d/d0, backlight
+# and the hotplug scripts read the number from the uid line below. The read-only rootfs (all root's in
+# the erofs) is an idmapped mount: inside, its files belong to root as before.
+lxc.idmap = u 0 100000 65536
+lxc.idmap = g 0 100000 65536
+lxc.rootfs.options = ro,idmap=container
+lxc.init.cmd = /sbin/tini -s -- /usr/local/sbin/display-init
+
+lxc.autodev = 1
+lxc.pty.max = 16
+lxc.tty.max = 0
+lxc.mount.auto = proc:mixed sys:ro cgroup:mixed
+# Capabilities: only what d0's init needs, everything else dropped
+# (after LXC's own setup: mounts, /dev). Root inside can't mount, change the
+# network, trace processes, load modules...
+#   chown         display-init gives slot and runtime folders to display;
+#                 seatd gives its socket to the seat group
+#   kill          display-init stops the old session after a sway crash
+#   setuid setgid su to display
+# Not kept: sys_admin. seatd is the first to open the display device, which
+# makes it DRM master without it (tested in a VM with a real DRM driver:
+# seatd and sway master, also after a sway crash). If sway can't get the
+# display on a box anyway, add sys_admin here first.
+lxc.cap.keep = chown kill setuid setgid
+
+# No real-time priority for sway. Tried with lxc.prlimit.rtprio = 1 (sway
+# asks for SCHED_RR 1 itself, which that limit allows): with the kernel's
+# full pre-emption (kernel-config) sway then preempts everything at 120 Hz,
+# including the decoders, browsers and desktops' compositors that make the
+# frames it shows; several videos at once felt worse. At normal priority
+# everything shares the cores fairly. (Without the limit sway's request is
+# refused; sway carries on at normal priority.)
+#
+# Instead, a larger CPU share: every container is its own cgroup, and the
+# kernel shares the CPU between them by weight (default 100 each). At 200,
+# d0 (sway and its helpers) gets twice a desktop's share while the
+# CPU is contended (1000, 10x, was tried first), so sway isn't held up behind several busy desktops; it
+# can still be delayed, so it can't starve them as real-time could. Idle
+# CPU time is still anyone's. Check (on the host):
+#   cat /sys/fs/cgroup/lxc.payload.d0/cpu.weight   (200)
+lxc.cgroup2.cpu.weight = 200
+
+# At most 512 tasks (processes and threads) in d0, so a desktop can't
+# use up the host's: about 20 for its own programs, sway's and Mesa's
+# threads, foot, and sec_pulse's at most 6 x 32 connections (one process
+# each, MAX_CLIENTS in sec_pulse.c) with their 6 restart loops
+lxc.cgroup2.pids.max = 512
+
+# Block system calls that are unsafe in privileged containers (loading
+# kernel modules, kexec, open_by_handle_at, ...): OpenWrt LXC's default
+# profile, also used by its common.conf.
+lxc.seccomp.profile = /usr/share/lxc/config/common.seccomp
+
+# No network: the compositor talks to nothing but local sockets
+lxc.net.0.type = empty
+
+# Writable state lives in RAM only
+lxc.mount.entry = tmpfs run tmpfs rw,nosuid,nodev,mode=755 0 0
+lxc.mount.entry = tmpfs tmp tmpfs rw,nosuid,nodev,mode=1777 0 0
+# POSIX shared memory (shm_open): wlroots shares keymaps and the dmabuf
+# format table with clients through it. LXC's autodev /dev has none, and
+# without it sway gets no keymap and crashes on the first key press.
+lxc.mount.entry = tmpfs dev/shm tmpfs rw,nosuid,nodev,noexec,mode=1777,create=dir 0 0
+
+# Desktop slot sockets + host login bridge (/run/d0/login/login.sock)
+# The host's /run/d0 is root-only (0700), so non-root host users
+# can't reach any slot or the login socket. LXC sets up these mounts as
+# d0's root (host 100000), which can't pass it either: like a
+# desktop, d0 gets an entry point, /run/d0-lxc/0 (100000, 0700),
+# where /etc/init.d/d0 bind-mounts each folder: each slot's wayland/
+# (N-wayland, mounted at /run/display/N, where sec_ctx_wl makes wayland-0), its
+# pulse/ (N-pulse, at /run/audio/N, below), login, pulse-share.
+# idmap=container: the host folders keep their owners (65000, 65001), seen
+# inside as display and audio; what display creates there is 65000's.
+lxc.mount.entry = /run/d0-lxc/0/1-wayland run/display/1 none bind,idmap=container,create=dir 0 0
+lxc.mount.entry = /run/d0-lxc/0/2-wayland run/display/2 none bind,idmap=container,create=dir 0 0
+lxc.mount.entry = /run/d0-lxc/0/3-wayland run/display/3 none bind,idmap=container,create=dir 0 0
+lxc.mount.entry = /run/d0-lxc/0/4-wayland run/display/4 none bind,idmap=container,create=dir 0 0
+lxc.mount.entry = /run/d0-lxc/0/5-wayland run/display/5 none bind,idmap=container,create=dir 0 0
+lxc.mount.entry = /run/d0-lxc/0/6-wayland run/display/6 none bind,idmap=container,create=dir 0 0
+lxc.mount.entry = /run/d0-lxc/0/login run/display/login none bind,idmap=container,create=dir 0 0
+
+# The host's PulseAudio socket folder, for sec_pulse (display-init), which
+# relays it into each slot without recording; optional: no PulseAudio, no
+# mount. Not idmapped: the folder's group is the host's id of d0's
+# audio (base + 65001, 165001; /etc/init.d/d0-pulse), 0750
+lxc.mount.entry = /run/d0-lxc/0/pulse-share run/pulse-share none bind,create=dir,optional 0 0
+# Each slot's pulse/, outside /run/display: sec_pulse (user audio) works
+# there, and /run/display is closed to it (display-init)
+lxc.mount.entry = /run/d0-lxc/0/1-pulse run/audio/1 none bind,idmap=container,create=dir,optional 0 0
+lxc.mount.entry = /run/d0-lxc/0/2-pulse run/audio/2 none bind,idmap=container,create=dir,optional 0 0
+lxc.mount.entry = /run/d0-lxc/0/3-pulse run/audio/3 none bind,idmap=container,create=dir,optional 0 0
+lxc.mount.entry = /run/d0-lxc/0/4-pulse run/audio/4 none bind,idmap=container,create=dir,optional 0 0
+lxc.mount.entry = /run/d0-lxc/0/5-pulse run/audio/5 none bind,idmap=container,create=dir,optional 0 0
+lxc.mount.entry = /run/d0-lxc/0/6-pulse run/audio/6 none bind,idmap=container,create=dir,optional 0 0
+
+# Local sway settings, editable on the host, read-only here
+lxc.mount.entry = /etc/d0/sway_config etc/sway/local.conf none bind,ro,optional 0 0
+
+# The screen backlight: brightness writable for the display group,
+# max_brightness read-only (/etc/init.d/backlight picks the device and links
+# it at /run/backlight); the rest of /sys stays read-only. optional: no
+# backlight, no mounts. Not idmapped: sysfs can't be, and LXC fails an
+# idmapped mount whose source is missing even with "optional" (LXC 6.0.5).
+# brightness belongs to host group 165000 (display's mapped group).
+lxc.mount.entry = /run/backlight/brightness run/backlight/brightness none bind,create=file,optional 0 0
+lxc.mount.entry = /run/backlight/max_brightness run/backlight/max_brightness none bind,ro,create=file,optional 0 0
+
+# Devices: GPU (display + render) and input, plus the basics; nothing else.
+#
+# The cgroup2 device controller decides which device files processes in
+# the container may open, by type and major:minor ("c" = character device,
+# "*" = any minor; "rwm" = read, write, mknod). It is enforced by the
+# kernel, even for root here, and whatever device files exist: first deny
+# everything, then allow the list below. Which device files *exist* inside
+# is separate: LXC's autodev /dev (the basics) plus the bind mounts at the
+# end of this file.
+lxc.cgroup2.devices.deny = a
+# /dev/null, /dev/zero, /dev/full: needed by nearly every program
+lxc.cgroup2.devices.allow = c 1:3 rwm
+lxc.cgroup2.devices.allow = c 1:5 rwm
+lxc.cgroup2.devices.allow = c 1:7 rwm
+# /dev/random, /dev/urandom: random numbers
+lxc.cgroup2.devices.allow = c 1:8 rwm
+lxc.cgroup2.devices.allow = c 1:9 rwm
+# No /dev/tty (c 5:0, a process's own controlling terminal): nothing in
+# d0 needs it (the Ctrl+Alt+0 login runs on the host, on its own pty)
+# /dev/ptmx and /dev/pts/*: pseudo-terminals (foot, the container console)
+lxc.cgroup2.devices.allow = c 5:2 rwm
+lxc.cgroup2.devices.allow = c 136:* rwm
+# /dev/dri/*: the GPU, card0 (display, DRM/KMS) and renderD128 (rendering)
+lxc.cgroup2.devices.allow = c 226:* rwm
+# /dev/input/*: any input device. Which ones d0 can open is decided by
+# the device files' group (below).
+lxc.cgroup2.devices.allow = c 13:* rwm
+# Make the host's GPU and input device files appear inside (optional: the
+# container still starts without them)
+# Their owners are the host's. The host's /usr/libexec/d0-devices gives
+# the ones d0 gets (GPU cards; built-in input devices, or all with
+# all_inputs=1 in /etc/config/d0) the group 100000 (d0's root:
+# seatd opens them and hands them to sway), 0660; renderD* 0666. The others
+# stay the host root's: d0 can't open them, and its root isn't their
+# owner, so it can't chmod or chown them.
+lxc.mount.entry = /dev/dri dev/dri none bind,optional,create=dir 0 0
+lxc.mount.entry = /dev/input dev/input none bind,optional,create=dir 0 0
+# What each of those devices is (keyboard, touchpad, seat...), also written by
+# d0-devices: there is no udevd, and libinput and wlroots read it as
+# udev's database. Read-only: d0 can't add a device to its own list.
+lxc.mount.entry = /run/d0-udev run/udev none bind,ro,create=dir 0 0

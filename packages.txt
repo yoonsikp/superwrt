@@ -164,7 +164,7 @@ kmod-sound-hda-codec-hdmi
 kmod-usb-audio
 alsa-utils
 # PulseAudio on the host, shared with desktop1 (lxc/desktop0/audio.md); config in
-# files-desktop/etc/pulse/system.pa, init in files-desktop/etc/init.d/pulseaudio.
+# feed/utils/d0-slots/files/etc/pulse/d0.pa, init in feed/utils/d0-slots/files/etc/init.d/d0-pulse.
 # Pulls in libopenssl3 (new in this image).
 pulseaudio-daemon
 # ALSA mixer paths: hardware volume with module-alsa-card
@@ -195,7 +195,7 @@ libinput
 # without the other Intel firmware). AMD: amdgpu can't start at all without
 # its GPU's firmware (PSP, SMU, display, graphics, DMA, video blobs), and
 # amdgpu-firmware holds it for every AMD GPU: 40 MB, hence the 256 MiB
-# rootfs (image.sh -r). desktop0's Mesa (radeonsi) drives both.
+# rootfs (image.sh -r). d0's Mesa (radeonsi) drives both.
 kmod-drm-amdgpu
 amdgpu-firmware
 # Intel Lunar Lake, Battlemage: only xe drives them (feed/kernel/drm-xe, with xe-firmware)
@@ -219,7 +219,7 @@ lxc-stop
 # template in the container's user namespace (lxc-create). No lxc-unprivileged
 # (newuidmap, /etc/subuid): root's lxc-start writes the ID mapping itself
 lxc-usernsexec
-# /usr/libexec/desktop0-devices is Python
+# /usr/libexec/d0-devices is Python
 python3-light
 # xz: lxc-create's local template (images built by lxc/misc/build-brave-rootfs.sh) refuses
 # to run without the xz program (lxc-create itself comes with luci-app-lxc)
@@ -305,5 +305,5 @@ ethtool
 usbutils
 coreutils-stty
 
-# Ctrl+Alt+0 login bridge for desktop0 (files-desktop/etc/init.d/login_sock)
+# Ctrl+Alt+0 login bridge for d0 (feed/utils/d0-slots/files/etc/init.d/login_sock)
 socat

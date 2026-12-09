@@ -4,19 +4,19 @@ Install `pavucontrol` or `pulsemixer` inside the container to change the volume,
 **Files**
 
 - `packages.txt` — the PulseAudio packages: daemon, mixer profiles (hardware volume), and `pactl`.
-- `files-desktop/etc/init.d/pulseaudio` — the package's start script, changed to start before `desktop` and to create `/run/pulse-share` (`0750`, `pulse:165001`).
-- `files-desktop/etc/pulse/system.pa` — PulseAudio's config: load each sound card with hardware volume, one socket at `/run/pulse-share/native`.
-- `files-desktop/etc/pulse/client.conf` — points host tools like `pactl` at that socket.
-- `files-desktop/etc/hotplug.d/sound/50-pulseaudio` — adds or removes a sound card in PulseAudio when it's plugged in or pulled.
-- `lxc/desktop0/sec_pulse.c` — the filtering proxy inside desktop0
+- `feed/utils/d0-slots/files/etc/init.d/d0-pulse` — the package's start script, changed to start before `desktop` and to create `/run/pulse-share` (`0750`, `pulse:165001`).
+- `feed/utils/d0-slots/files/etc/pulse/d0.pa` — PulseAudio's config: load each sound card with hardware volume, one socket at `/run/pulse-share/native`.
+- `feed/utils/d0-slots/files/etc/pulse/client.conf.d/d0.conf` — points host tools like `pactl` at that socket.
+- `feed/utils/d0-slots/files/etc/hotplug.d/sound/50-d0-pulse` — adds or removes a sound card in PulseAudio when it's plugged in or pulled.
+- `lxc/desktop0/sec_pulse.c` — the filtering proxy inside d0
 
 **Summary**
 
-- **Design:** one PulseAudio on the host owns all sound cards. Desktops never talk to it directly; each goes through its own `sec_pulse` proxy in desktop0.
+- **Design:** one PulseAudio on the host owns all sound cards. Desktops never talk to it directly; each goes through its own `sec_pulse` proxy in d0.
 - **What the proxy allows:** playback, output volume and mute. Everything else is refused: recording (microphone and output monitors), loading modules, per-stream and mic volume, changing the default device, card profiles, moving streams. Lists of other programs' streams come back empty. At most 32 connections per slot.
 - **How a desktop reaches it:** the socket sits in the desktop's slot next to the Wayland one, at `/mnt/slot/pulse/native`. No sound devices and no extra mount in the desktop's config; just `PULSE_SERVER` set and the desktop's own sound server masked.
-- **Full sound for one desktop:** `option audio_full '1'` in its slot's section of `/etc/config/desktop`, then restart the desktop service; that desktop's proxy passes everything, recording included.
-- **Permissions:** the proxy runs as desktop0's `audio` user, which can't reach the Wayland sockets or the login. The host's socket folder is open only to that user and root, so without the compositor a desktop has no way in.
+- **Full sound for one desktop:** `option audio_full '1'` in its slot's section of `/etc/config/d0`, then restart the desktop service; that desktop's proxy passes everything, recording included.
+- **Permissions:** the proxy runs as d0's `audio` user, which can't reach the Wayland sockets or the login. The host's socket folder is open only to that user and root, so without the compositor a desktop has no way in.
 - **Package upgrades:** `apk upgrade` keeps the three changed files and writes the package's versions beside them as `*.apk-new`; the running PulseAudio isn't restarted. Compare and delete the `.apk-new` files afterwards.
 - **Testing:** done in an OpenWrt 25.12.6 chroot without a sound card: start-up, socket permissions, playback as an ordinary user, module loading, and the hotplug command.
 

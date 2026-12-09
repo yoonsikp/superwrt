@@ -4,7 +4,7 @@
 
 # No virtual terminals: no text console on the screen (fbcon goes with it),
 # no kernel keyboard handling (Ctrl+Alt+Fn, Ctrl+Alt+Del), nothing typed in
-# sway can reach a console. The screen stays dark until desktop0's sway
+# sway can reach a console. The screen stays dark until d0's sway
 # starts; boot and kernel messages only on the serial console.
 # Needs patches/0001-kernel-cut-fbdev-out-of-the-DRM-kmod-chain.patch on
 # OpenWrt 25.12: there kmod-drm pulls in kmod-fb, whose KCONFIG forces
@@ -19,11 +19,11 @@
 # CONFIG_FB is not set
 
 # The firmware's framebuffer (UEFI GOP) as a DRM device: every machine gets
-# a card0 for desktop0's sway, also one without a GPU driver here (NVIDIA:
+# a card0 for d0's sway, also one without a GPU driver here (NVIDIA:
 # no nouveau), with software rendering at the firmware's resolution. A real
 # GPU driver (amdgpu, i915, ...) takes over the boot GPU's framebuffer when
 # it loads, so simpledrm goes and the GPU often becomes card1;
-# desktop0-devices keeps a remaining simpledrm (a boot GPU without a driver
+# d0-devices keeps a remaining simpledrm (a boot GPU without a driver
 # next to a working one) out of sway's seat. A pure DRM driver: no fbdev,
 # no console.
 CONFIG_SYSFB_SIMPLEFB=y

@@ -1,7 +1,7 @@
 #!/bin/sh
-# A KDE Plasma LXC image: Debian sid amd64 (Plasma nested in desktop0 needs KWin 6.4+, lxc/misc/compositor.md) with
+# A KDE Plasma LXC image: Debian sid amd64 (Plasma nested in d0 needs KWin 6.4+, lxc/misc/compositor.md) with
 # systemd and Debian's defaults (ifupdown with DHCP, D-Bus user session); Plasma starts at boot as user user,
-# nested on desktop0 (no login screen). Nothing unique. Built rootless with mmdebstrap (uidmap,
+# nested on d0 (no login screen). Nothing unique. Built rootless with mmdebstrap (uidmap,
 # ranges in /etc/subuid, /etc/subgid; not x86_64: qemu-user-static). Writes NAME.rootfs.tar.xz and
 # NAME.meta.tar.xz (default NAME kde-sid). On the box: README.md (lxc-create, then the desktop's map and slot).
 # user has an empty password: the lock screen unlocks with none (root stays locked; set one: passwd user)
@@ -23,13 +23,13 @@ printf 'auto lo\niface lo inet loopback\n\nauto eth0\niface eth0 inet dhcp\nifac
 # (wayland-0 in the runtime dir) into the user manager's environment, which a restart would otherwise inherit
 cat > "$HOMECFG/systemd/user/desktop-session.service" <<'EOF'
 [Unit]
-Description=Plasma on desktop0 (slot /mnt/slot)
+Description=Plasma on d0 (slot /mnt/slot)
 
 [Service]
 Environment=WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0 XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE
 Environment=PULSE_SERVER=unix:/mnt/slot/pulse/native
 ExecStart=/usr/bin/startplasma-wayland
-# Waits for desktop0 at boot, comes back after a logout or when desktop0 restarts
+# Waits for d0 at boot, comes back after a logout or when d0 restarts
 Restart=always
 RestartSec=2
 

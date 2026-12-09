@@ -34,11 +34,11 @@ exec sh -c '/usr/bin/brave-browser --ozone-platform=wayland; swaymsg exit'
 EOF
 cat > "$HOMECFG/systemd/user/browser-session.service" <<'EOF'
 [Unit]
-Description=Brave on desktop0 (slot /mnt/slot)
+Description=Brave on d0 (slot /mnt/slot)
 
 [Service]
 ExecStart=/usr/bin/sway
-# Waits for desktop0 at boot, reconnects when desktop0 restarts
+# Waits for d0 at boot, reconnects when d0 restarts
 Restart=always
 RestartSec=2
 

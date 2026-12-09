@@ -1,9 +1,9 @@
 # wlroots nested: sharp at a fractional scale (MR !5395)
 
-With desktop0's output at a fractional scale (`output HDMI-A-1 scale 1.5`),
+With d0's output at a fractional scale (`output HDMI-A-1 scale 1.5`),
 a desktop's nested sway was blurry: wlroots' Wayland backend ignores the
 parent's scale, renders its output at the window's logical size (1280x720
-for a 1920x1080 screen at 1.5) and desktop0 stretches it. KDE (KWin's own
+for a 1920x1080 screen at 1.5) and d0 stretches it. KDE (KWin's own
 nested backend) follows the parent's fractional scale and stays sharp.
 
 wlroots merge request
@@ -27,7 +27,7 @@ Tested (Debian sid chroot, headless): a headless sway at
 | Debian 0.20.2-1 | 1276x693 | 1.0 (stretched: blurry) |
 | 0.20.2-1 + this patch | 1920x1080 | 1.5 (sharp) |
 
-On the box: desktop1 (Debian sid, sway with `libwlroots-0.20`), desktop0
+On the box: desktop1 (Debian sid, sway with `libwlroots-0.20`), d0
 at `scale 1.5`: the nested sway is sharp with the patched package,
 blurry without.
 
@@ -56,7 +56,7 @@ apt-mark hold libwlroots-0.20      # else the next Debian upload replaces it
 ```
 
 then restart the desktop's session. Inside, `swaymsg -t get_outputs` shows
-the nested output (`WL-1`) at desktop0's scale. Back to Debian's:
+the nested output (`WL-1`) at d0's scale. Back to Debian's:
 `apt-mark unhold libwlroots-0.20 && apt install --allow-downgrades
 libwlroots-0.20=<Debian's version>`. Once the MR is in a wlroots release
 Debian ships, drop the hold.

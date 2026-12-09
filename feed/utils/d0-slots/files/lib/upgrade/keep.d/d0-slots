@@ -1,0 +1,3 @@
+# PulseAudio's state and its file names (/etc/init.d/d0-pulse)
+/etc/machine-id
+/etc/pulse-state/

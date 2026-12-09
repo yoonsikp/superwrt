@@ -1,0 +1,73 @@
+#!/usr/bin/pulseaudio -nF
+# PulseAudio's system instance on the host (/etc/init.d/d0-pulse, user pulse), shared
+# with the desktops (lxc/desktop0/audio.md). Unlike the package's system.pa:
+# - cards opened with module-alsa-card (their mixer: one hardware-backed
+#   volume) instead of module-detect (plain sinks, software volume only)
+# - its one socket is /run/pulse-share/native and accepts any client
+#   (auth-anonymous); desktop1 mounts /run/pulse-share at /mnt/pulse.
+#   Not in /var/run/pulse: PulseAudio manages that folder itself (it ends up
+#   root-only), so desktop1's users couldn't get through it.
+
+# Remembered (in /etc/pulse-state): each device's volume and each card's
+# profile. Not module-stream-restore: it remembers volumes and outputs per
+# app name, so one desktop's "Brave" would get another desktop's settings.
+load-module module-device-restore
+load-module module-card-restore
+
+# Sound cards present at start (0-31, the kernel's maximum), each with its mixer. Missing numbers
+# are skipped (.nofail); cards plugged in later are added with pactl
+# (/etc/hotplug.d/sound/50-d0-pulse).
+.nofail
+load-module module-alsa-card device_id=0
+load-module module-alsa-card device_id=1
+load-module module-alsa-card device_id=2
+load-module module-alsa-card device_id=3
+load-module module-alsa-card device_id=4
+load-module module-alsa-card device_id=5
+load-module module-alsa-card device_id=6
+load-module module-alsa-card device_id=7
+load-module module-alsa-card device_id=8
+load-module module-alsa-card device_id=9
+load-module module-alsa-card device_id=10
+load-module module-alsa-card device_id=11
+load-module module-alsa-card device_id=12
+load-module module-alsa-card device_id=13
+load-module module-alsa-card device_id=14
+load-module module-alsa-card device_id=15
+load-module module-alsa-card device_id=16
+load-module module-alsa-card device_id=17
+load-module module-alsa-card device_id=18
+load-module module-alsa-card device_id=19
+load-module module-alsa-card device_id=20
+load-module module-alsa-card device_id=21
+load-module module-alsa-card device_id=22
+load-module module-alsa-card device_id=23
+load-module module-alsa-card device_id=24
+load-module module-alsa-card device_id=25
+load-module module-alsa-card device_id=26
+load-module module-alsa-card device_id=27
+load-module module-alsa-card device_id=28
+load-module module-alsa-card device_id=29
+load-module module-alsa-card device_id=30
+load-module module-alsa-card device_id=31
+.fail
+
+# The socket, any client; its folder is created by /etc/init.d/d0-pulse
+# (PulseAudio doesn't create it) and decides who gets in.
+# /run/pulse-share: d0's sec_pulse (relays it into the slots: no
+# recording, or everything for desktops with audio_full=1 in
+# /etc/config/d0) and root; host tools find it via /etc/pulse/client.conf.d/d0.conf.
+load-module module-native-protocol-unix socket=/run/pulse-share/native auth-anonymous=1
+
+load-module module-default-device-restore
+# Keep a sink when no card is present
+load-module module-always-sink
+load-module module-suspend-on-idle
+# Headphones plugged into a jack: switch to them (and back)
+load-module module-switch-on-port-available
+# A card plugged in: move playback to it
+load-module module-switch-on-connect
+
+# Local additions
+.nofail
+.include /etc/pulse/system.pa.d

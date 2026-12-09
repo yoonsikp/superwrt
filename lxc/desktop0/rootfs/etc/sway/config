@@ -1,7 +1,7 @@
-# desktop0: built-in sway config (read-only, part of the OpenWrt image).
+# d0: built-in sway config (read-only, part of the OpenWrt image).
 #
 # Local settings (outputs/resolution, keyboard layout, ...) belong in the
-# host's /etc/sway/config, mounted read-only at /etc/sway/local.conf.
+# host's /etc/d0/sway_config, mounted read-only at /etc/sway/local.conf.
 # It is included first; everything after it is policy and wins over it.
 # (Defaults it may change go before it.)
 
@@ -65,7 +65,7 @@ bindsym --inhibited --passthrough Mod1+Control_R [workspace=__focused__] title_o
 # (%title, %app_id, %sandbox_app_id, a title without title_format) before
 # markup is parsed. Not escaped: the "H[app_id ...]" titles sway builds for
 # tabbed and stacked containers (container_build_representation), which a
-# desktop could fill with markup through its app id. desktop0 never uses
+# desktop could fill with markup through its app id. d0 never uses
 # those layouts (desktops can't run sway commands); keep it that way, or
 # turn markup off, before adding a tabbed or stacked layout.
 font pango:DejaVu Sans Bold $title_font_size
@@ -77,7 +77,7 @@ client.unfocused #0f0f0fd6 #0f0f0fd6 #ffffffff #0f0f0fd6 #0f0f0fd6
 # One tagged socket per slot: /run/display/N/wayland-0
 exec /usr/local/bin/slot-socket 1 2 3 4 5 6
 
-exec [ "$SHOW_SYSTEM" = 1 ] && /usr/local/bin/login-shell
+exec [ "$D0_SHOW_SYSTEM" = 1 ] && /usr/local/bin/login-shell
 
 # All desktopN windows are tagged by <sandbox_engine> = "lxc.untrusted"
 # <sandbox_app_id> describes their assigned workspace, e.g. "desktop1"

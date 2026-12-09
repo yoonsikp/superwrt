@@ -1,7 +1,7 @@
-# desktop0: display bugs
+# d0: display bugs
 
 Found on an Intel N3450 (Apollo Lake, i915), HDMI-A-1 at 1920x1080 @ 120 Hz;
-desktop0's sway 1.11 / wlroots 0.19.2 on OpenWrt v25.12.6 (Linux 6.12.112); a
+d0's sway 1.11 / wlroots 0.19.2 on OpenWrt v25.12.6 (Linux 6.12.112); a
 desktop running nested sway on Debian sid (Mesa 26.2.7). Neither bug comes
 from the containers, a desktop or OpenWrt: plain sway on this laptop has both.
 
@@ -23,7 +23,7 @@ Brave), each time sway starts showing the desktop's frames directly.
 - `INTEL_DEBUG=noccs` in the desktop (no compression) only turned the
   sparkles into black strips, so compression isn't the cause.
 - `WLR_SCENE_DISABLE_DIRECT_SCANOUT=1` in the desktop's nested sway: slightly
-  better. The same in desktop0's sway: no artifacts.
+  better. The same in d0's sway: no artifacts.
 - A similar fault was seen on AMD.
 
 **With bug 2's kernel patch** (first version, `display-init` unchanged, so
@@ -41,15 +41,15 @@ early. Half-drawn blocks show as sparkles when compressed, black strips when
 not. Seen on two GPU vendors, so most likely in wlroots' direct scan-out path,
 not in a driver.
 
-**Workaround, if it comes back:** `WLR_SCENE_DISABLE_DIRECT_SCANOUT=1` for desktop0's sway, on
+**Workaround, if it comes back:** `WLR_SCENE_DISABLE_DIRECT_SCANOUT=1` for d0's sway, on
 the `export` line in `rootfs/usr/local/sbin/display-init`. Costs one
 full-screen copy per frame of fullscreen video. To try it on the box until the
 next reboot:
 
 ```sh
-R=/rom/usr/share/lxc-system/desktop0/rootfs/usr/local/sbin/display-init
+R=/rom/usr/share/lxc-system/d0/rootfs/usr/local/sbin/display-init
 sed 's/LIBSEAT_BACKEND=seatd$/LIBSEAT_BACKEND=seatd WLR_SCENE_DISABLE_DIRECT_SCANOUT=1/' $R > /tmp/display-init
-chmod 755 /tmp/display-init && mount --bind /tmp/display-init $R && /etc/init.d/desktop restart
+chmod 755 /tmp/display-init && mount --bind /tmp/display-init $R && /etc/init.d/d0 restart
 ```
 
 ## 2. Refused frames: the screen keeps an old picture
@@ -76,7 +76,7 @@ Only while the pointer is hidden (a fullscreen video hides it, a desktop
 switch changes it).
 
 With a desktop's fullscreen client (Moonlight, YouTube) one refused frame can
-freeze the picture completely, until a key press in desktop0 itself
+freeze the picture completely, until a key press in d0 itself
 (Ctrl+Alt) makes it redraw. Seen with Moonlight: one "Resource busy", then no
 commits at all in sway's log or the kernel's, with the kernel idle (the last
 commit completed, the CRTC active). Ctrl+Alt unfroze it.
@@ -99,8 +99,8 @@ commit completed, the CRTC active). Ctrl+Alt unfroze it.
 5. sway repaints, and sends its clients their frame events, from the output's
    frame event, which only comes after a page flip. A refused commit has
    none, so the desktop's nested sway gets no frame event and draws nothing
-   more, and desktop0's sway has nothing new to draw: each waits for the
-   other. Only a change in desktop0 itself (Ctrl+Alt's label) starts it
+   more, and d0's sway has nothing new to draw: each waits for the
+   other. Only a change in d0 itself (Ctrl+Alt's label) starts it
    again.
 
 It's a race against the kernel's commit work waking up: more often under load
@@ -142,8 +142,8 @@ in a session instead of thousands, most likely the commit that showed the
 pointer again (off before, on after). The current version covers that too;
 not yet tested on the box.
 
-**Check** (after a restart; the log is in desktop0's `/run`):
+**Check** (after a restart; the log is in d0's `/run`):
 
 ```sh
-lxc-attach -P /rom/usr/share/lxc-system -n desktop0 -- grep -c "commit failed" /run/sway.log
+lxc-attach -P /rom/usr/share/lxc-system -n d0 -- grep -c "commit failed" /run/sway.log
 ```

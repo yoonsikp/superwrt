@@ -1,0 +1,27 @@
+# Local sway settings for d0 (the compositor). Mounted read-only into
+# d0 and included before its built-in policy (keys, desktop slots,
+# tagging), which can't be overridden here. Kept across sysupgrade.
+# Apply: /etc/init.d/d0 restart, or inside d0:
+#   su -s /bin/sh display -c 'SWAYSOCK=$(ls /run/user/65000/sway-ipc.*) swaymsg reload'
+#
+# Examples:
+# output eDP-1 mode 1920x1080@60Hz
+# output HDMI-A-1 mode 1920x1080 position 1920 0
+# input type:keyboard xkb_layout us
+# input 6127:24814:Lenovo_TrackPoint_Keyboard_II_Mouse {
+#    accel_profile flat
+# }
+
+input "type:touchpad" {
+    dwt enabled
+    tap enabled
+    natural_scroll enabled
+}
+
+seat * hide_cursor 3000
+
+# Brightness keys (laptop screen; /etc/init.d/backlight, d0's config), in
+# steps of a tenth, never fully dark:
+bindsym XF86MonBrightnessUp   exec sh -c 'b=/run/backlight; m=$(cat $b/max_brightness); n=$(( $(cat $b/brightness) + m / 10 )); [ $n -gt $m ] && n=$m; echo $n > $b/brightness'
+bindsym XF86MonBrightnessDown exec sh -c 'b=/run/backlight; m=$(cat $b/max_brightness); n=$(( $(cat $b/brightness) - m / 10 )); [ $n -lt 1 ] && n=1; echo $n > $b/brightness'
+

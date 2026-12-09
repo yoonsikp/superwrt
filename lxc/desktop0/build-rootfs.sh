@@ -1,6 +1,7 @@
 #!/bin/sh
-# desktop0's root filesystem: Alpine x86_64 with sway (patched), seatd, foot, Mesa (no LLVM), sec_ctx_wl
-#   lxc/desktop0/build-rootfs.sh OUTDIR    -> OUTDIR/usr/share/lxc-system/desktop0/rootfs, for image.sh -F OUTDIR
+# d0's root filesystem: Alpine x86_64 with sway (patched), seatd, foot, Mesa (no LLVM), sec_ctx_wl
+#   lxc/desktop0/build-rootfs.sh OUTDIR    -> OUTDIR/d0-base-VERSION.tar.zst (rootfs/), the d0-base package's
+#   source (feed/utils/d0-base). VERSION: today's date and the last commit to lxc/desktop0
 # As a normal user it runs in a user namespace: that user is root, its /etc/subuid, /etc/subgid ranges the
 # other IDs (needs uidmap). Owners don't matter in the image (erofs --all-root). Not x86_64: qemu-user-static.
 # Env: ALPINE=3.23, MIRROR, EXTRA_CA=FILE (trusted during the build only), SWAY_SOURCE=FILE (+ SWAY_SHA512),
@@ -37,7 +38,9 @@ if [ "$(id -u)" != 0 ]; then
 	BUILD_USERNS=1 exec unshare --map-root-user --map-auto --mount --pid --fork --kill-child -- "$0" "$@"
 fi
 OUT=$(mkdir -p "$1" && cd "$1" && pwd)
-ROOT=$OUT/usr/share/lxc-system/desktop0/rootfs
+command -v zstd >/dev/null || die "zstd not found"
+V=$(date -u +%Y.%m.%d)-$(git -C "$HERE" log -1 --abbrev=7 --format=%h -- .) || die "no git history for $HERE"
+ROOT=$OUT/rootfs
 [ ! -e "$ROOT" ] || die "$ROOT exists; remove it first"
 [ "$(uname -m)" = $ARCH ] || [ -e /proc/sys/fs/binfmt_misc/qemu-x86_64 ] || die "not x86_64 and no qemu-x86_64 binfmt"
 fetch() { curl -fsSL -o "$2" "$1"; }
@@ -158,14 +161,20 @@ if [ -n "$EXTRA_CA" ]; then
 fi
 rm -rf "$ROOT/etc/resolv.conf" "$ROOT/var/cache/apk/"* "$ROOT/root/.ash_history"
 {
-	echo "# desktop0 rootfs, built $(date -u +%Y-%m-%dT%H:%M:%SZ): Alpine $(cat "$ROOT/etc/alpine-release"), $(run 'sway --version')"
+	echo "# d0 rootfs, built $(date -u +%Y-%m-%dT%H:%M:%SZ): Alpine $(cat "$ROOT/etc/alpine-release"), $(run 'sway --version')"
 	echo "# sway rebuilt with $SWAY_PATCHES"
 	if [ "$MESA_LLVM" = 1 ]; then echo "# Mesa: Alpine's, with LLVM"; else echo "# Mesa $MESA_VERSION without LLVM"; fi
 	awk '/^P:/ { p = substr($0, 3) } /^V:/ { print p "-" substr($0, 3) }' "$ROOT/lib/apk/db/installed" | sort
-} > "$ROOT/etc/desktop0.packages"
+} > "$ROOT/etc/d0.packages"
 cleanup; trap - EXIT INT TERM
 
-# The output to the user who ran this, so image.sh can read all of it (/etc/shadow too)
+log "packing"
+TAR=$OUT/d0-base-$V.tar.zst
+tar -C "$OUT" -c rootfs | zstd -q -T0 -19 -o "$TAR"
+
+# The output to the user who ran this
 if [ "${BUILD_USERNS:-}" = 1 ]; then chown -R 0:0 "$OUT"
 elif [ -n "${SUDO_UID:-}" ]; then chown -R "$SUDO_UID:${SUDO_GID:-$SUDO_UID}" "$OUT"; fi
-log "done: $ROOT ($(du -sh "$ROOT" | cut -f1)); image.sh -F $OUT"
+log "done: $TAR ($(du -h "$TAR" | cut -f1)). For feed/utils/d0-base/Makefile:"
+echo "PKG_VERSION:=$(echo "$V" | tr - "~")"
+echo "PKG_HASH:=$(sha256sum "$TAR" | cut -d' ' -f1)"

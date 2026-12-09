@@ -1,0 +1,4 @@
+# /etc/init.d/d0-pulse runs PulseAudio; the pulseaudio-daemon package's script would start a second one
+/etc/init.d/pulseaudio disable
+/etc/init.d/pulseaudio stop 2>/dev/null
+exit 0

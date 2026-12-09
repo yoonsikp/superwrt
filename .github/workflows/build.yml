@@ -1,4 +1,4 @@
-# Manual build: OpenWrt (build.sh) + desktop0 rootfs + bootable image (image.sh),
+# Manual build: OpenWrt (build.sh) + d0 rootfs + bootable image (image.sh),
 # uploaded as a workflow artifact and, optionally, published as a GitHub Release.
 # Run it from Actions -> "Build image" -> "Run workflow".
 #
@@ -19,7 +19,7 @@ on:
         description: Variant name (image.sh -n)
         default: default
       mesa_llvm:
-        description: Keep Alpine's Mesa with LLVM in desktop0 (faster build, bigger)
+        description: Keep Alpine's Mesa with LLVM in d0 (faster build, bigger)
         type: boolean
         default: true
       release:
@@ -122,9 +122,9 @@ jobs:
           path: .ccache
           key: ccache-${{ inputs.openwrt_tag }}-${{ github.run_id }}
 
-      - name: Build desktop0 rootfs
+      - name: Build d0 rootfs
         run: |
-          sudo MESA_LLVM=${{ inputs.mesa_llvm && '1' || '' }} lxc/desktop0/build-rootfs.sh "$RUNNER_TEMP/desktop0-out"
+          sudo MESA_LLVM=${{ inputs.mesa_llvm && '1' || '' }} lxc/desktop0/build-rootfs.sh "$RUNNER_TEMP/d0-out"
 
       - name: Secure Boot keys
         id: keys
@@ -144,7 +144,7 @@ jobs:
           NAME: ${{ inputs.name }}
           KEYDIR: ${{ steps.keys.outputs.dir }}
         run: |
-          ./builder/image.sh -n "$NAME" -F ./files-boot -F ./files-desktop -F "$RUNNER_TEMP/desktop0-out" \
+          ./builder/image.sh -n "$NAME" -F ./files-boot -F ./files-desktop -F "$RUNNER_TEMP/d0-out" \
             ${FIRSTBOOT:+-f "$FIRSTBOOT"} ${KEYDIR:+-k "$KEYDIR"} -p ./packages.txt -s builder/splash.bmp "$TREE"
           rm -rf "$RUNNER_TEMP/sb-keys"
           mkdir -p out

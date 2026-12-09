@@ -1,6 +1,6 @@
 # KWin nested: scroll source, wheel steps and scroll stops
 
-A KDE desktop runs KWin nested inside desktop0 (`lxc/misc/compositor.md`, "KDE
+A KDE desktop runs KWin nested inside d0 (`lxc/misc/compositor.md`, "KDE
 Plasma in a desktop"). KWin's nested Wayland backend passes every scroll
 event on as a continuous scroll of unknown source (in its code: `TODO: Send
 discreteDelta and source as well`, still there in 6.8.3 and master). So in

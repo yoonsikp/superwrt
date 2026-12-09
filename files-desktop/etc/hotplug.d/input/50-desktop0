@@ -1,5 +1,0 @@
-# An input device came or went: desktop0's access to the devices and its device list
-# again (/usr/libexec/desktop0-devices). Does nothing until /etc/init.d/desktop has
-# run the script once (it makes this folder).
-case $DEVNAME in input/event*) ;; *) exit 0 ;; esac
-[ -d /run/desktop0-udev ] && /usr/libexec/desktop0-devices >/dev/null 2>&1

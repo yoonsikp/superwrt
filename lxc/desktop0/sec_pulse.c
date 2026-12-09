@@ -1,7 +1,7 @@
 // sec_pulse: a PulseAudio native-protocol proxy that blocks recording.
 //   sec_pulse [-a] LISTEN_SOCKET UPSTREAM_SOCKET
 // -a: full access, every command passed on (recording included), for a
-// desktop with audio_full=1 in the host's /etc/config/desktop
+// desktop with audio_full=1 in the host's /etc/config/d0
 // Clients connect to LISTEN_SOCKET (at most MAX_CLIENTS at a time); each
 // connection is relayed to UPSTREAM_SOCKET packet by packet. Client
 // commands are checked against an allowlist, statelessly (by command
@@ -13,7 +13,7 @@
 // suspending devices, card profiles and ports, ...) gets "access denied"
 // and never reaches the server. Needs the server started with --disable-shm (no
 // shared memory or passed file descriptors: all audio goes through the
-// socket). In desktop0, display-init runs one per slot as user "audio".
+// socket). In d0, display-init runs one per slot as user "audio".
 #define _GNU_SOURCE
 #include <arpa/inet.h>
 #include <errno.h>

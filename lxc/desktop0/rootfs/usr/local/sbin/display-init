@@ -1,8 +1,8 @@
 #!/bin/sh
-# desktop0's init (PID 1 under tini): seatd without VTs, then sway as user
+# d0's init (PID 1 under tini): seatd without VTs, then sway as user
 # "display", restarted if it exits. Logs: /run/seatd.log, /run/sway.log
 # (tmpfs). Its devices and their descriptions (/run/udev) come from the host
-# (/usr/libexec/desktop0-devices).
+# (/usr/libexec/d0-devices).
 
 # LXC starts init without /usr/local in PATH (busybox's default is
 # /sbin:/usr/sbin:/bin:/usr/bin); sway and its scripts need sec_ctx_wl from
@@ -10,21 +10,21 @@
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 # umask 022 (new files rw-r--r--, folders rwxr-xr-x), the Linux default.
-# Why: desktop0 inherits the umask of whoever started it. Boot (procd) and
+# Why: d0 inherits the umask of whoever started it. Boot (procd) and
 # SSH give 022, but LuCI's Start button goes through rpcd, which uses 077;
 # with that, folders here came out root-only and sway (as "display") could
 # neither create its socket nor read the device database. This makes all of
-# desktop0 (seatd, sway and what it starts, the logs) behave
+# d0 (seatd, sway and what it starts, the logs) behave
 # the same however it was started; the important folders also set their
 # modes explicitly.
-# Why it's safe: nothing in desktop0 writes secrets; what must be private
+# Why it's safe: nothing in d0 writes secrets; what must be private
 # sets its own mode (the Wayland runtime folder 700, seatd's socket for the
 # seat group, the slot sockets). Anything secret added later must chmod
 # itself (e.g. 600), not rely on the umask.
 umask 022
 
-show_system=0; [ "${SHOW_SYSTEM:-0}" = 1 ] && show_system=1
-unset SHOW_SYSTEM
+show_system=0; [ "${D0_SHOW_SYSTEM:-0}" = 1 ] && show_system=1
+unset D0_SHOW_SYSTEM
 
 # Slot directories come from the host (each slot's wayland/ at
 # /run/display/1..6, bind-mounted on its own); the compositor's user creates
@@ -34,7 +34,7 @@ unset SHOW_SYSTEM
 chmod 750 /run/display
 chown root:display /run/display
 # Mode before owner: once a folder belongs to display, root can't change its
-# mode without the fowner capability, which desktop0 doesn't keep (the host
+# mode without the fowner capability, which d0 doesn't keep (the host
 # sets 755 too; the chmod only matters while the folder is still root's).
 for d in /run/display/[1-6]; do
 	[ -d "$d" ] || continue
@@ -48,12 +48,12 @@ done
 # (/run/pulse-share, mounted from the host): playback and controls pass,
 # recording (mic, output monitors) and other desktops' streams don't. Not
 # touched by stop_session: sound keeps running through sway restarts.
-# Slots in SEC_PULSE_FULL (e.g. "2,5", from audio_full=1 in the host's
-# /etc/config/desktop) get everything, recording included (sec_pulse -a).
+# Slots in D0_PULSE_FULL (e.g. "2,5", from audio_full=1 in the host's
+# /etc/config/d0) get everything, recording included (sec_pulse -a).
 for d in /run/audio/[1-6]; do
 	[ -d "$d" ] || continue
 	opt=
-	case ",${SEC_PULSE_FULL:-}," in *,"${d##*/}",*) opt=-a ;; esac
+	case ",${D0_PULSE_FULL:-}," in *,"${d##*/}",*) opt=-a ;; esac
 	(
 		while :; do
 			su -s /bin/sh audio -c "exec sec_pulse $opt $d/native /run/pulse-share/native" \
@@ -104,14 +104,14 @@ stop_session() {
 }
 
 # A fresh runtime folder for each sway (old sockets of a crashed one gone).
-# Explicit modes for every level: whoever starts desktop0 decides the umask
+# Explicit modes for every level: whoever starts d0 decides the umask
 # (LuCI's rpcd uses 077, which made /run/user root-only and sway unable to
 # create its socket)
 reset_runtime_dir() {
 	if [ -d "$RUNTIME_DIR" ]; then
 		# The folder is display's (700): display empties it itself, root
 		# then removes the empty folder from root's /run/user. Root doing
-		# it all would need dac_override, which desktop0 doesn't keep.
+		# it all would need dac_override, which d0 doesn't keep.
 		su -s /bin/sh display -c "rm -rf $RUNTIME_DIR/* $RUNTIME_DIR/.[!.]* $RUNTIME_DIR/..?*"
 		rmdir "$RUNTIME_DIR" ||
 			echo "$(date) $RUNTIME_DIR not empty, reusing it" >>/run/sway.log
@@ -127,7 +127,7 @@ while :; do
 	reset_runtime_dir
 	ensure_seatd
 	su -s /bin/sh display -c "
-		export XDG_RUNTIME_DIR=$RUNTIME_DIR LIBSEAT_BACKEND=seatd SHOW_SYSTEM=$show_system
+		export XDG_RUNTIME_DIR=$RUNTIME_DIR LIBSEAT_BACKEND=seatd D0_SHOW_SYSTEM=$show_system
 		exec sway" >>/run/sway.log 2>&1
 	echo "$(date) sway exited ($?), restarting" >>/run/sway.log
 	sleep 2

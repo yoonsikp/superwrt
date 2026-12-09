@@ -1,6 +1,6 @@
 #!/bin/sh
 # A sway LXC image: Debian amd64 with systemd and Debian's defaults (ifupdown with DHCP, D-Bus user session),
-# a login screen (greetd, gtkgreet) and sway as the session, nested on desktop0, with Alacritty as its terminal.
+# a login screen (greetd, gtkgreet) and sway as the session, nested on d0, with Alacritty as its terminal.
 # Nothing unique. Built rootless with mmdebstrap (uidmap, ranges in /etc/subuid, /etc/subgid; not x86_64:
 # qemu-user-static). Writes NAME.rootfs.tar.xz and NAME.meta.tar.xz (default NAME sway-trixie). On the box:
 # README.md (lxc-create, then the desktop's map and slot).
@@ -20,7 +20,7 @@ FILES=$META/files
 mkdir -p "$FILES/etc/network" "$FILES/etc/sysctl.d" "$FILES/etc/greetd" "$FILES/etc/sway/config-vars.d" "$FILES/usr/local/bin"
 printf 'auto lo\niface lo inet loopback\n\nauto eth0\niface eth0 inet dhcp\niface eth0 inet6 auto\n' \
 	> "$FILES/etc/network/interfaces"
-# Login screen: greetd (no VT in a container) runs gtkgreet straight on desktop0 (its window: fullscreen on the
+# Login screen: greetd (no VT in a container) runs gtkgreet straight on d0 (its window: fullscreen on the
 # desktop's workspace; sway draws decorations, so GTK draws no title bar), in Breeze Dark. The one session,
 # sway (below), preselected; -x: a fixed list, no command typed in
 cat > "$FILES/etc/greetd/config.toml" <<EOF
@@ -32,7 +32,7 @@ command = "env WAYLAND_DISPLAY=$SLOT/wayland/wayland-0 GTK_THEME=Breeze-Dark gtk
 user = "_greetd"
 EOF
 echo sway > "$FILES/etc/greetd/environments"
-# The session: sway, nested on desktop0 through the slot
+# The session: sway, nested on d0 through the slot
 cat > "$FILES/usr/local/bin/sway-session" <<EOF
 #!/bin/sh
 export WAYLAND_DISPLAY=$SLOT/wayland/wayland-0 XDG_SESSION_TYPE=wayland
