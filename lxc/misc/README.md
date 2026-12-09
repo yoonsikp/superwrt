@@ -3,7 +3,7 @@
 How to make a desktop (desktop1 … desktop6) from an image built by one of
 the scripts here, with an idmapped rootfs: its files keep the owners they
 have inside (root 0, user 1000), and LXC maps them to the desktop's host
-range at start. How desktop0 and the slots work: `compositor.md`.
+range at start.
 
 | Script | Image |
 |---|---|
