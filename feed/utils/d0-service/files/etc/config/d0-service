@@ -1,11 +1,13 @@
 # d0-service: Configuration for Desktop Containers 
-#   compositor '0': path, all_inputs, show_system (login terminal)
+#   compositor '0': path, desktops, all_inputs, show_system (login terminal)
+#   	desktops: the folder of desktops started through d0-sanitize (not used yet)
 #   	all_inputs: 0  built-in only (PS/2, I2C, SPI, ACPI/platform...)
 #   	all_inputs: 1  +USB, Bluetooth and virtual devices (uinput/uhid)
 #   slot '1'..'6': container_name, wayland, audio_out, audio_full, disabled
 
 config compositor '0'
 	option path '/rom/usr/share/lxc-system/d0'
+	option desktops '/srv/desktops'
 	option all_inputs '1'
 	option show_system '0'
 
