@@ -18,6 +18,7 @@ etc/init.d/mount_propagate                disks mounted under /mnt later reach t
 etc/d0/sway_config                        local sway settings for d0
 etc/hotplug.d/{input,drm}/50-d0-device    a device came or went: usr/libexec/d0-devices again
 usr/libexec/d0-devices                    which input devices and GPU cards d0 gets
+usr/libexec/d0-sanitize                   a desktop's config, filtered for LXC (not used yet; ../tests)
 lib/upgrade/keep.d/d0-service             kept across sysupgrade: machine-id, PulseAudio state
 ```
 

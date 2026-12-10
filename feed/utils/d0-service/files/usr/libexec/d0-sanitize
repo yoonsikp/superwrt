@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""d0-sanitize SLOT NAME < config: desktop NAME's config as d0 start gives it to LXC.
+
+stdin   the owner's file (/srv/desktops/NAME/config): text to this program, never read by LXC
+stdout  common.conf, the slot's ID range, the rootfs and the slot's folders (always, whatever
+        the file says), then the file's approved lines in their order, then userns.conf
+stderr  each line left out
+"""
+import os
+import re
+import sys
+
+DESKTOPS = os.environ.get("DESKTOPS", "/srv/desktops")   # option desktops, /etc/config/d0-service
+COMMON = "/usr/share/lxc/config/common.conf"
+USERNS = "/usr/share/lxc/config/userns.conf"
+RUN = "/run/d0-lxc"
+
+# key -> the one value allowed
+VERBATIM = {
+    "lxc.arch": "linux64",
+    "lxc.rootfs.options": "idmap=container",
+    "lxc.net.0.type": "veth",
+    "lxc.net.0.link": "br-lan",
+    "lxc.net.0.flags": "up",
+}
+# key -> what its value must look like (re.A: a-z and 0-9 only, no look-alike letters)
+LABEL = r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"   # of a host name: no hyphen first or last
+MATCH = {
+    "lxc.uts.name": re.compile(rf"(?!.{{65}}){LABEL}(\.{LABEL})*\.?", re.A | re.I),   # at most 64, the kernel's limit
+    "lxc.net.0.hwaddr": re.compile(r"[0-9a-f]{2}(:[0-9a-f]{2}){5}", re.A | re.I),
+}
+RENDER = re.compile(r"/dev/dri/(renderD[1-9][0-9]{2}) dev/dri/\1 none bind,optional,create=file 0 0")   # 128 and up
+
+
+def parse(text):
+    """Config text -> (key, value) pairs; a value's spaces and tabs become single spaces.
+    Comments and blank lines are dropped; a line without '=' has the value None."""
+    for line in text.splitlines():
+        key, equals, value = line.partition("=")
+        key = key.strip()
+        if key and not key.startswith("#"):
+            yield key, " ".join(value.split()) if equals else None
+
+
+def mount(value):
+    """The mount line if it is a render node."""
+    if len(value.split()) == 4:
+        value += " 0 0"
+    return value if RENDER.fullmatch(value) else None
+
+
+def approved(key, value):
+    """The value to pass on, or None."""
+    if value is None:
+        return None
+    if key == "lxc.mount.entry":
+        return mount(value)
+    if VERBATIM.get(key) == value or (key in MATCH and MATCH[key].fullmatch(value)):
+        return value
+    return None
+
+
+def sanitize(text, slot, name):
+    """-> (lines for LXC, lines left out)."""
+    rootfs = f"dir:{DESKTOPS}/{name}/rootfs"
+    fixed = [
+        f"lxc.include = {COMMON}",
+        f"lxc.idmap = u 0 {slot * 1000000} 65536",   # without a map the desktop would be privileged
+        f"lxc.idmap = g 0 {slot * 1000000} 65536",
+        f"lxc.rootfs.path = {rootfs}",               # without a rootfs it would run on the host's
+        f"lxc.mount.entry = {RUN}/{slot}/slot mnt/slot none bind,create=dir 0 0",
+        f"lxc.mount.entry = {RUN}/{slot}/dev mnt/dev none bind,ro,create=dir 0 0",
+        f"lxc.mount.entry = {RUN}/{slot}/share mnt/share none rbind,rslave,optional,create=dir 0 0",
+    ]
+    # in the file, these only repeat what is fixed
+    redundant = {"lxc.include": (COMMON, USERNS)}
+    passed, left_out = [], []
+    for key, value in parse(text):
+        if key in ("lxc.idmap", "lxc.rootfs.path") or value in redundant.get(key, ()):
+            continue
+        if key == "lxc.mount.entry" and value and value.startswith(RUN + "/"):
+            continue   # the slot's folders are fixed too, whichever slot the file names
+        value_out = approved(key, value)
+        if value_out is None:
+            left_out.append(key if value is None else f"{key} = {value}")
+        else:
+            passed.append(f"{key} = {value_out}")
+    return fixed + passed + [f"lxc.include = {USERNS}"], left_out
+
+
+def is_name(name):
+    """A container's folder name, as /etc/init.d/d0-service takes it; and one line, as it is written out."""
+    return name not in ("", ".", "..") and "/" not in name and name.isprintable()
+
+
+def main():
+    if len(sys.argv) != 3 or sys.argv[1] not in list("123456") or not is_name(sys.argv[2]):
+        sys.exit("usage: d0-sanitize SLOT NAME < config   (SLOT 1-6)")
+    text = sys.stdin.buffer.read().decode("utf-8", "replace")
+    lines, left_out = sanitize(text, int(sys.argv[1]), sys.argv[2])
+    print("\n".join(lines))
+    for line in left_out:
+        print(f"left out: {line!r}", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()
