@@ -10,7 +10,7 @@ import os
 import re
 import sys
 
-DESKTOPS = os.environ.get("DESKTOPS", "/srv/desktops")   # option desktops, /etc/config/d0-service
+DESKTOPS_PATH = os.environ.get("DESKTOPS_PATH", "/srv/desktops")   # option desktops, /etc/config/d0-service
 COMMON = "/usr/share/lxc/config/common.conf"
 USERNS = "/usr/share/lxc/config/userns.conf"
 RUN = "/run/d0-lxc"
@@ -61,7 +61,7 @@ def approved(key, value):
 
 def sanitize(text, slot, name):
     """-> (lines for LXC, lines left out)."""
-    rootfs = f"dir:{DESKTOPS}/{name}/rootfs"
+    rootfs = f"dir:{DESKTOPS_PATH}/{name}/rootfs"
     pairs = list(parse(text))
     fixed = [
         f"lxc.include = {COMMON}",

@@ -197,9 +197,9 @@ failed += not ok
 print("ok  " if ok else "FAIL", "a name with a space, an underscore and a dot")
 
 r = subprocess.run([sys.executable, "-B", TOOL, "3", "desktop3"], input=b"", capture_output=True,
-                   env={**os.environ, "DESKTOPS": "/mnt/big/desks"})
+                   env={**os.environ, "DESKTOPS_PATH": "/mnt/big/desks"})
 ok = "lxc.rootfs.path = dir:/mnt/big/desks/desktop3/rootfs" in r.stdout.decode().splitlines()
 failed += not ok
-print("ok  " if ok else "FAIL", "another folder for the desktops (DESKTOPS)")
+print("ok  " if ok else "FAIL", "another folder for the desktops (DESKTOPS_PATH)")
 
 sys.exit(1 if failed else 0)

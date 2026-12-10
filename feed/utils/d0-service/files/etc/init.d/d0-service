@@ -18,12 +18,8 @@ STOP=10                               # stop early on shutdown
 # a 'disable' lasts until the next sysupgrade.
 
 SLOTS="1 2 3 4 5 6"
-LXCPATH=$(sed -n 's/^[[:space:]]*lxc\.lxcpath[[:space:]]*=[[:space:]]*//p' \
-	/etc/lxc/lxc.conf 2>/dev/null)
-LXCPATH=${LXCPATH:-/srv/lxc}   # LXC's own folder: not ours, but a desktop's name may run from there
 config_load d0-service
 config_get D0_PATH 0 path /rom/usr/share/lxc-system/d0
-config_get DESKTOPS 0 desktops /srv/desktops
 D0_DIR=${D0_PATH%/*} D0_NAME=${D0_PATH##*/}
 RUNLXC=/run/d0-lxc/lxc   # LXC's folder for the running desktops: NAME/config, sanitized
 . /lib/functions/d0.sh   # running_in, home, slot_of, exists, is_mount, mounted, entry_point_up, entry_point_down

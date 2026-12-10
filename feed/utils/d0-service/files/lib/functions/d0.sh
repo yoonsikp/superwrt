@@ -1,4 +1,9 @@
-# For /etc/init.d/d0-service and /usr/bin/d0, which set SLOTS, DESKTOPS and RUNLXC and load the config.
+# For /etc/init.d/d0-service and /usr/bin/d0, which set SLOTS and RUNLXC and load the config (config_load d0-service).
+
+config_get DESKTOPS_PATH 0 desktops /srv/desktops   # the desktops' folder: NAME/config, NAME/rootfs
+LXCPATH=$(sed -n 's/^[[:space:]]*lxc\.lxcpath[[:space:]]*=[[:space:]]*//p' \
+	/etc/lxc/lxc.conf 2>/dev/null)
+LXCPATH=${LXCPATH:-/srv/lxc}   # LXC's own folder: not ours, but a desktop's name may run from there
 
 # running_in FOLDER NAME: asked of the kernel, not of LXC (whose tools load the container's config).
 # A running container's monitor listens on the socket "@FOLDER/NAME/command"; where that is too
@@ -17,7 +22,7 @@ running_in() {
 # or lxc-start by hand); fails if it runs from neither
 home() {
 	if running_in "$RUNLXC" "$1"; then echo "$RUNLXC"
-	elif running_in "$DESKTOPS" "$1"; then echo "$DESKTOPS"
+	elif running_in "$DESKTOPS_PATH" "$1"; then echo "$DESKTOPS_PATH"
 	else return 1
 	fi
 }
@@ -32,8 +37,8 @@ slot_of() {  # slot_of NAME -> its slot's number; fails if no enabled slot names
 	return 1
 }
 
-# a desktop: a real folder with a config and a rootfs, no link on the way out of $DESKTOPS
-exists() { [ -f "$DESKTOPS/$1/config" ] && [ -d "$DESKTOPS/$1/rootfs" ] && [ ! -L "$DESKTOPS/$1" ] && [ ! -L "$DESKTOPS/$1/rootfs" ]; }
+# a desktop: a real folder with a config and a rootfs, no link on the way out of $DESKTOPS_PATH
+exists() { [ -f "$DESKTOPS_PATH/$1/config" ] && [ -d "$DESKTOPS_PATH/$1/rootfs" ] && [ ! -L "$DESKTOPS_PATH/$1" ] && [ ! -L "$DESKTOPS_PATH/$1/rootfs" ]; }
 
 # /proc/mounts has a folder's real path, and /run is a link (to /tmp/run)
 is_mount() { grep -q " $(readlink -f "$1") " /proc/mounts; }
