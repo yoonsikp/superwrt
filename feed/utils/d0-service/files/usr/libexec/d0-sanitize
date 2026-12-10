@@ -69,23 +69,24 @@ def approved(key, value, slot):
 def sanitize(text, slot, name):
     """-> (lines for LXC, lines left out)."""
     rootfs = f"dir:{LXCPATH}/{name}/rootfs"
-    first = [
+    fixed = [
         f"lxc.include = {COMMON}",
         f"lxc.idmap = u 0 {slot * 1000000} 65536",   # without a map the desktop would be privileged
         f"lxc.idmap = g 0 {slot * 1000000} 65536",
         f"lxc.rootfs.path = {rootfs}",               # without a rootfs it would run on the host's
     ]
-    ours = {"lxc.include": (COMMON, USERNS), "lxc.rootfs.path": (rootfs,)}
+    # in the file, these only repeat what is fixed
+    redundant = {"lxc.include": (COMMON, USERNS), "lxc.rootfs.path": (rootfs,)}
     passed, left_out = [], []
     for key, value in parse(text):
-        if key == "lxc.idmap" or value in ours.get(key, ()):
-            continue   # written here
+        if key == "lxc.idmap" or value in redundant.get(key, ()):
+            continue
         value_out = approved(key, value, slot)
         if value_out is None:
             left_out.append(key if value is None else f"{key} = {value}")
         else:
             passed.append(f"{key} = {value_out}")
-    return first + passed + [f"lxc.include = {USERNS}"], left_out
+    return fixed + passed + [f"lxc.include = {USERNS}"], left_out
 
 
 def main():
