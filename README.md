@@ -12,7 +12,7 @@ Perfect for a mini-lab (e.g. Jellyfin) or resurrecting an old laptop as your liv
 
 ## Code Review and LLM Usage
 All code outside of `./lxc/` folder has been thoroughly reviewed, tested, and is to the best of my knowledge secure.
-The`./lxc/` folder is still under constant development, and does not have the same security guarantee, but is still thoroughly tested and will be reviewed as well. Feel free to replace desktop0 with your own!
+The`./lxc/` folder is still under constant development, and does not have the same security guarantee, but is still thoroughly tested and will be reviewed as well. Feel free to replace d0 with your own!
 
 ## Quick Build
 Use the GitHub Action if you don't want to build it on your own machine (~2 hours).
@@ -45,7 +45,7 @@ lxc-create -n desktop1 -B best -t download -- -d debian -r trixie -a amd64
 Edit the LXC config, for example: `/srv/lxc/desktop1/config`:
 ```
 # Add this mount, replacing /1/ with the desired workspace (e.g. 1 to 6)
-lxc.mount.entry = /run/desktop-lxc/1/slot mnt/slot none bind,create=dir 0 0
+lxc.mount.entry = /run/d0-lxc/1/slot mnt/slot none bind,create=dir 0 0
 
 # Make sure it's bridged to the local network
 lxc.net.0.link = br-lan
@@ -55,7 +55,7 @@ lxc.cgroup2.devices.allow = c 226:128 rwm
 lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0
 ```
 
-Run `/etc/init.d/desktop restart` to load the new config. Attach to the container with `lxc-attach desktop1`, and run:
+Run `/etc/init.d/d0-slots restart` to load the new config. Attach to the container with `lxc-attach desktop1`, and run:
 ```
 # Wayland (mouse, keyboard, display)
 export WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0
@@ -101,10 +101,10 @@ systemctl --user daemon-reload && systemctl --user enable --now desktop-session
 ```
 
 ## Desktop Configuration
-The configuration is read from `/etc/config/desktop`; after changing it: `/etc/init.d/desktop restart`. These are the default values if missing:
+The configuration is read from `/etc/config/d0-slots`; after changing it: `/etc/init.d/d0-slots restart`. These are the default values if missing:
 ```
 config compositor '0'
-	option path '/rom/usr/share/lxc-system/desktop0'
+	option path '/rom/usr/share/lxc-system/d0'
 	option all_inputs '0'      # 1: allow USB, Bluetooth and virtual input devices
 	option show_system '0'     # 1: show the system login shell after boot
 
@@ -116,7 +116,7 @@ config slot '2'
 	option disabled '0'        # 1: not started and no slot made
 ```
 
-The sway configuration can be changed at `/etc/sway/config`.
+The sway configuration can be changed at `/etc/d0/sway_config`.
 
 
 ## Files
@@ -130,7 +130,6 @@ packages.txt  - packages for image.sh (on top of the target defaults)
 
 feed/         - local package feed (backport hid-multitouch-custom, openzfs)
 files-boot/   - files added to every image (inittab, verified boot, sysupgrade)
-files-desktop/ - files for the optional compositor (desktop0, desktops, PulseAudio, backlight)
 firstboot/    - sample first-boot (uci-defaults) scripts
 patches/      - kernel patches (backport disable `kmod-fb`, kernel module signing, DRM: no EBUSY for a hidden cursor plane, PARTUUID in partition events)
 lxc/          - secure compositor, desktop patches, and container builder
