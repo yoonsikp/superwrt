@@ -30,7 +30,7 @@ D0=/run/d0-lxc/0
 D0_ID=$(sed -n 's/^lxc.idmap = u 0 \([0-9][0-9]*\) .*/\1/p' "$D0_PATH/config")   # what lxc-start uses
 
 d0_up() {
-	local n f
+	local n
 	[ -n "$D0_ID" ] || { logger -t d0-service "d0: no uid line in its config"; return 1; }
 	mkdir -p "$D0"
 	chmod 711 /run/d0-lxc
