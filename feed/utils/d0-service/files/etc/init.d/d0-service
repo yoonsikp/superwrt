@@ -21,8 +21,7 @@ SLOTS="1 2 3 4 5 6"
 config_load d0-service
 config_get D0_PATH 0 path /rom/usr/share/lxc-system/d0
 D0_DIR=${D0_PATH%/*} D0_NAME=${D0_PATH##*/}
-RUNLXC=/run/d0-lxc/lxc   # LXC's folder for the running desktops: NAME/config, sanitized
-. /lib/functions/d0.sh   # running_in, home, slot_of, exists, is_mount, mounted, entry_point_up, entry_point_down
+. /lib/functions/d0.sh   # running_in, slot_of, exists, is_mount, mounted, entry_point_up, entry_point_down
 
 # d0 is unprivileged (host uid/gid D0_ID, 100000: its config): LXC sets up its
 # mounts as that user, which can't pass the root-only /run/d0. Its entry
@@ -92,10 +91,10 @@ start() {
 	# Root only: slots and the login socket are reached through their own
 	# bind mounts (d0 gets each, a desktop only its own slot)
 	# (modes set explicitly: LuCI's rpcd runs this with umask 077)
-	mkdir -p /run/d0 "$RUNLXC" /run/d0-lxc/guard
+	mkdir -p /run/d0 /run/d0-lxc/lxc /run/d0-lxc/guard
 	chmod 700 /run/d0
 	chmod 711 /run/d0-lxc
-	chmod 711 "$RUNLXC" /run/d0-lxc/guard
+	chmod 711 /run/d0-lxc/lxc /run/d0-lxc/guard
 	# A slot (root's) holds one folder per service, each owned by the user
 	# in d0 that makes its socket: wayland/ for sec_ctx_wl (display, 65000),
 	# pulse/ for sec_pulse (audio, 65001). d0 gets each mounted on its
@@ -158,7 +157,7 @@ stop() {
 	done
 	wait
 	for n in $SLOTS; do entry_point_down "$n"; done
-	rm -rf "$RUNLXC"
+	rm -rf /run/d0-lxc/lxc
 	running_in "$D0_DIR" "$D0_NAME" && lxc-stop -P "$D0_DIR" -n "$D0_NAME" -t 2
 	d0_down
 	# only if it runs: stopping a stopped procd service prints "Command failed: Not found"

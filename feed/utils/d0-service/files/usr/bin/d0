@@ -8,12 +8,22 @@
 #   d0 show NAME                the config LXC has, or would get
 . /lib/functions.sh
 . /lib/functions/d0.sh
+RUNLXC=/run/d0-lxc/lxc   # LXC's folder for the running desktops: NAME/config, sanitized
 
 die() { echo "d0: $*" >&2; exit 1; }
 log() { echo "d0: $*" >&2; logger -t d0-service "$*"; }   # also what the service's own starts say
 fail() { log "$*"; exit 1; }
 # sanitized N NAME: NAME's config for LXC on stdout, the lines left out on stderr
 sanitized() { DESKTOPS_PATH=$DESKTOPS_PATH /usr/libexec/d0-sanitize "$1" "$2" < "$DESKTOPS_PATH/$2/config"; }
+
+# home NAME -> LXC's folder NAME runs from: sanitized, or the desktops' own (d0 start NAME --unsafe,
+# or lxc-start by hand); fails if it runs from neither
+home() {
+	if running_in "$RUNLXC" "$1"; then echo "$RUNLXC"
+	elif running_in "$DESKTOPS_PATH" "$1"; then echo "$DESKTOPS_PATH"
+	else return 1
+	fi
+}
 
 cmd=$1 name=$2
 case $cmd in

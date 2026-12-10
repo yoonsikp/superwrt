@@ -1,4 +1,4 @@
-# For /etc/init.d/d0-service and /usr/bin/d0, which set SLOTS and RUNLXC and load the config (config_load d0-service).
+# For /etc/init.d/d0-service and /usr/bin/d0, which set SLOTS and load the config (config_load d0-service).
 
 config_get DESKTOPS_PATH 0 desktops /srv/desktops   # the desktops' folder: NAME/config, NAME/rootfs
 LXCPATH=$(sed -n 's/^[[:space:]]*lxc\.lxcpath[[:space:]]*=[[:space:]]*//p' \
@@ -16,15 +16,6 @@ running_in() {
 		case $line in *" @$sock") return 0 ;; esac   # a line ending in the socket's name
 	done < /proc/net/unix
 	return 1
-}
-
-# home NAME -> LXC's folder NAME runs from: sanitized, or the desktops' own (d0 start NAME --unsafe,
-# or lxc-start by hand); fails if it runs from neither
-home() {
-	if running_in "$RUNLXC" "$1"; then echo "$RUNLXC"
-	elif running_in "$DESKTOPS_PATH" "$1"; then echo "$DESKTOPS_PATH"
-	else return 1
-	fi
 }
 
 slot_of() {  # slot_of NAME -> its slot's number; fails if no enabled slot names it
