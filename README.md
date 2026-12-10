@@ -27,14 +27,14 @@ git clone https://github.com/yoonsikp/superwrt/ && cd superwrt
 ./builder/build.sh  ./builder/openwrt/
 
 # Generate d0 rootfs, for a minified build, use MESA_LLVM=0
-MESA_LLVM=1 lxc/desktop0/build-rootfs.sh ./d0-out
+MESA_LLVM=1 lxc/d0/build-rootfs.sh ./d0-out
 
 # Create final image with specified packages
 ./builder/image.sh -F ./files-boot -F ./d0-out/files -f ./firstboot/ec25.sh ./builder/openwrt
 ```
 
 ## d0: the central compositor
-The `d0` service will first start a minimal Alpine container with Sway (Wayland) and a PulseAudio proxy installed (`./lxc/desktop0`). After that, the containers are started in order from `/srv/lxc`, each desktop receiving a tagged Wayland socket that can only output to a single workspace - fullscreen for direct GPU scanout. Pressing `Ctrl+Alt+<n>` switches to the `[n]`th workspace. Holding `Ctrl+Alt` will flash the current desktop number. Lastly, press `Ctrl+Alt+0` for a trusted login shell. 
+The `d0` service will first start a minimal Alpine container with Sway (Wayland) and a PulseAudio proxy installed (`./lxc/d0`). After that, the containers are started in order from `/srv/lxc`, each desktop receiving a tagged Wayland socket that can only output to a single workspace - fullscreen for direct GPU scanout. Pressing `Ctrl+Alt+<n>` switches to the `[n]`th workspace. Holding `Ctrl+Alt` will flash the current desktop number. Lastly, press `Ctrl+Alt+0` for a trusted login shell. 
 
 Create a container, either from the Luci-LXC Page, or with the following command on the host:
 

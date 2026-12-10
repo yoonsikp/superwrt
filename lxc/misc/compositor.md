@@ -29,7 +29,7 @@ OpenWrt host ── /etc/init.d/d0 ──┬─ d0  /rom/usr/share/lxc-system/d0
    script header):
 
    ```sh
-   lxc/desktop0/build-rootfs.sh ~/d0-out
+   lxc/d0/build-rootfs.sh ~/d0-out
    ```
 
    Alpine 3.23 (sway ≥ 1.11 is required for the tag rules), sway rebuilt
@@ -77,20 +77,20 @@ does the reverse.
 
 | File | Role |
 |---|---|
-| `lxc/desktop0/build-rootfs.sh` | builds d0's root filesystem (rebuilds sway with the patches below) |
-| `lxc/desktop0/sway/sway-sandboxed-placement.patch` | sway 1.11: tagged clients can't move their windows (fullscreen on and off only where the window is: the output they name is ignored) or put popups outside their window |
-| `lxc/desktop0/sway/sway-bind-passthrough.patch` | sway 1.11: `bindsym --passthrough`: the binding runs and the key still goes to the focused window (for the label's Ctrl+Alt bindings) |
-| `lxc/desktop0/sway/sway-title-overlay.patch` | sway 1.11: `title_overlay <seconds>`: the window's title bar drawn over its top (fullscreen, or no title bar of its own), the window keeps its size; sway's own timer hides it. With `workspace` in the same command list, the switch and the label reach the screen in the same frame (the desktop label); the label takes no clicks, they go to the window under it. Also centres titles on the whole bar, not in what the marks leave |
-| `lxc/desktop0/sway/sway-xdg-shell-v6.patch` | sway 1.11: `xdg_wm_base` version 6 instead of 5 (wlroots 0.19 supports it); nested Hyprland (Aquamarine) binds version 6 unconditionally and aborts on 5 |
-| `lxc/desktop0/bugfixes.md` | display bugs found on i915 (broken frames with direct scan-out, refused frames with a hidden cursor): findings, causes, fixes |
-| `lxc/desktop0/rootfs/` | d0's own files (copied in by the build) |
+| `lxc/d0/build-rootfs.sh` | builds d0's root filesystem (rebuilds sway with the patches below) |
+| `lxc/d0/sway/sway-sandboxed-placement.patch` | sway 1.11: tagged clients can't move their windows (fullscreen on and off only where the window is: the output they name is ignored) or put popups outside their window |
+| `lxc/d0/sway/sway-bind-passthrough.patch` | sway 1.11: `bindsym --passthrough`: the binding runs and the key still goes to the focused window (for the label's Ctrl+Alt bindings) |
+| `lxc/d0/sway/sway-title-overlay.patch` | sway 1.11: `title_overlay <seconds>`: the window's title bar drawn over its top (fullscreen, or no title bar of its own), the window keeps its size; sway's own timer hides it. With `workspace` in the same command list, the switch and the label reach the screen in the same frame (the desktop label); the label takes no clicks, they go to the window under it. Also centres titles on the whole bar, not in what the marks leave |
+| `lxc/d0/sway/sway-xdg-shell-v6.patch` | sway 1.11: `xdg_wm_base` version 6 instead of 5 (wlroots 0.19 supports it); nested Hyprland (Aquamarine) binds version 6 unconditionally and aborts on 5 |
+| `lxc/d0/bugfixes.md` | display bugs found on i915 (broken frames with direct scan-out, refused frames with a hidden cursor): findings, causes, fixes |
+| `lxc/d0/rootfs/` | d0's own files (copied in by the build) |
 | `…/usr/local/sbin/display-init` | d0's PID 1 (under `tini`): seatd (`SEATD_VTBOUND=0`), sway as `display`; restarts sway, each time after stopping the old session's processes (everything running as `display`), recreating its runtime folder, and restarting seatd if it died |
 | `…/etc/sway/config` | built-in sway config: keys, slot sockets, tag rules, the desktop label (title bars, `title_overlay` in the key bindings) |
 | `…/usr/local/bin/slot-socket` | one `sec_ctx_wl` per slot, restarted if it exits, stops with sway |
 | `…/usr/local/bin/login-shell` | Ctrl+Alt+0: switch to `SYSTEM`, focus the root shell there or start one (app id `system-login-shell`, assigned to `SYSTEM`); one start at a time (`flock`); foot with JetBrains Mono 11 (`monospace` for what it lacks), no middle-click paste |
-| `lxc/desktop0/sec_ctx_wl.c` | creates a tagged socket (see below) |
-| `lxc/desktop0/sec_pulse.c` | PulseAudio proxy per slot: playback yes, recording no ([audio.md](../desktop0/audio.md)) |
-| `lxc/desktop0/Makefile` | builds `sec_ctx_wl` and `sec_pulse` (inside the build) |
+| `lxc/d0/sec_ctx_wl.c` | creates a tagged socket (see below) |
+| `lxc/d0/sec_pulse.c` | PulseAudio proxy per slot: playback yes, recording no ([audio.md](../d0/audio.md)) |
+| `lxc/d0/Makefile` | builds `sec_ctx_wl` and `sec_pulse` (inside the build) |
 | `feed/utils/d0-slots/files/usr/libexec/d0-devices` | on the host: which input devices and GPU cards d0 gets (the device files' group), and their fake udev database (`/run/d0-udev`, d0's `/run/udev`, read-only) |
 | `feed/utils/d0-slots/files/etc/config/d0` | host settings: d0 and the slots (below) |
 | `feed/utils/d0-base/files/config` | d0's LXC config, used from `/rom` (read-only, verified) |
@@ -366,7 +366,7 @@ Snags:
 - Tested: Debian 13 unprivileged (picture, input, Brave). Not tested yet:
   Fedora 45, and sound in an unprivileged desktop (the socket folder is
   0755, the socket 0777, so its uid 2001000 should get through, as uid 1000
-  did in the chroot test in `lxc/desktop0/audio.md`).
+  did in the chroot test in `lxc/d0/audio.md`).
 
 - The container's rootfs path must be passable (`x`) for its root (host
   uid 2000000): fine under `/srv/lxc` (0755), not under a 0700 directory.
@@ -544,7 +544,7 @@ fields in `get_tree`; 1.9 and 1.10 don't.
   matches no `assign` and would open on whatever workspace is focused
   (another desktop's, or SYSTEM): it goes to the scratchpad too
   (`sandbox_app_id="^(?!desktop[1-6]$)"`, a PCRE2 "not").
-- **sway is patched** (`lxc/desktop0/sway/sway-sandboxed-placement.patch`, built
+- **sway is patched** (`lxc/d0/sway/sway-sandboxed-placement.patch`, built
   by `build-rootfs.sh`): sway's `assign`/`for_window` rules only run when a
   window appears (and on title, app id or mark changes), and stock sway lets
   any client request fullscreen *on a named output*, which moved the window
@@ -807,4 +807,4 @@ its own, from the same source).
 - **Unprivileged containers:** desktops: above ("Unprivileged desktop");
   d0 and the render node's ownership: `ideas.md`.
 - **Audio:** not part of d0; desktops keep their own (PulseAudio with
-  `/dev/snd`) for now. Plan: `lxc/desktop0/audio.md`.
+  `/dev/snd`) for now. Plan: `lxc/d0/audio.md`.

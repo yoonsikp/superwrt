@@ -24,7 +24,7 @@ TAG=v25.12.7 ./builder/build.sh ...      # use a different tag or branch
 ## Generate d0 rootfs
 ```
 # For a minified build, use MESA_LLVM=0, saves about 50MB
-MESA_LLVM=1 lxc/desktop0/build-rootfs.sh ./d0-out
+MESA_LLVM=1 lxc/d0/build-rootfs.sh ./d0-out
 ```
 `./d0-out/files` goes into the image with `image.sh -F ./d0-out/files`: the rootfs and d0's LXC config.
 
@@ -138,7 +138,7 @@ SW_EFI_STUB=$(find ~/x86-stub -name linuxx64.efi.stub) ./builder/image.sh -k ~/s
 ```
 
 
-`lxc/desktop0/build-rootfs.sh` runs x86-64 Alpine in a chroot, so it also needs qemu-user with binfmt:
+`lxc/d0/build-rootfs.sh` runs x86-64 Alpine in a chroot, so it also needs qemu-user with binfmt:
 
 ```sh
 sudo apt install qemu-user-static binfmt-support

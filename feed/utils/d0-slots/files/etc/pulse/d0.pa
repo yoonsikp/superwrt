@@ -1,6 +1,6 @@
 #!/usr/bin/pulseaudio -nF
 # PulseAudio's system instance on the host (/etc/init.d/d0-pulse, user pulse), shared
-# with the desktops (lxc/desktop0/audio.md). Unlike the package's system.pa:
+# with the desktops (lxc/d0/audio.md). Unlike the package's system.pa:
 # - cards opened with module-alsa-card (their mixer: one hardware-backed
 #   volume) instead of module-detect (plain sinks, software volume only)
 # - its one socket is /run/pulse-share/native and accepts any client

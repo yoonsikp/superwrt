@@ -8,7 +8,7 @@ Install `pavucontrol` or `pulsemixer` inside the container to change the volume,
 - `feed/utils/d0-slots/files/etc/pulse/d0.pa` — PulseAudio's config: load each sound card with hardware volume, one socket at `/run/pulse-share/native`.
 - `feed/utils/d0-slots/files/etc/pulse/client.conf.d/d0.conf` — points host tools like `pactl` at that socket.
 - `feed/utils/d0-slots/files/etc/hotplug.d/sound/50-d0-pulse` — adds or removes a sound card in PulseAudio when it's plugged in or pulled.
-- `lxc/desktop0/sec_pulse.c` — the filtering proxy inside d0
+- `lxc/d0/sec_pulse.c` — the filtering proxy inside d0
 
 **Summary**
 

@@ -4,7 +4,7 @@ START=90
 STOP=65
 USE_PROCD=1
 
-# PulseAudio's system instance for d0 (lxc/desktop0/audio.md), on /etc/pulse/d0.pa.
+# PulseAudio's system instance for d0 (lxc/d0/audio.md), on /etc/pulse/d0.pa.
 # The pulseaudio-daemon package's own script is switched off (/etc/uci-defaults/50-d0-pulse).
 # - before /etc/init.d/d0 (S99), so /run/pulse-share exists when d0 mounts it
 # - module loading allowed: sound cards plugged in later are added with pactl

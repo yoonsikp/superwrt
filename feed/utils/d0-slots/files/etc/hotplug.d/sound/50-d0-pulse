@@ -1,5 +1,5 @@
 # Sound card added or removed: add it to / remove it from PulseAudio with
-# pactl, by its control device snd/controlC<N> (lxc/desktop0/audio.md).
+# pactl, by its control device snd/controlC<N> (lxc/d0/audio.md).
 # Sourced by procd's hotplug (no #!), with the kernel's uevent variables.
 
 case "$ACTION" in add|remove) ;; *) return 0 ;; esac

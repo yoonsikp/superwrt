@@ -1,8 +1,8 @@
 #!/bin/sh
 # d0's root filesystem: Alpine x86_64 with sway (patched), seatd, foot, Mesa (no LLVM), sec_ctx_wl
-#   lxc/desktop0/build-rootfs.sh OUTDIR    -> two ways into an image:
+#   lxc/d0/build-rootfs.sh OUTDIR    -> two ways into an image:
 #     OUTDIR/d0-base-VERSION.tar.zst (rootfs/): the d0-base package's source (feed/utils/d0-base).
-#       VERSION: today's date and the last commit to lxc/desktop0
+#       VERSION: today's date and the last commit to lxc/d0
 #     OUTDIR/files: the same rootfs and d0's LXC config, for image.sh -F OUTDIR/files (without d0-base)
 # As a normal user it runs in a user namespace: that user is root, its /etc/subuid, /etc/subgid ranges the
 # other IDs (needs uidmap). Owners don't matter in the image (erofs --all-root). Not x86_64: qemu-user-static.

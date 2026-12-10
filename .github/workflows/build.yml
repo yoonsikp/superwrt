@@ -124,7 +124,7 @@ jobs:
 
       - name: Build d0 rootfs
         run: |
-          sudo MESA_LLVM=${{ inputs.mesa_llvm && '1' || '' }} lxc/desktop0/build-rootfs.sh "$RUNNER_TEMP/d0-out"
+          sudo MESA_LLVM=${{ inputs.mesa_llvm && '1' || '' }} lxc/d0/build-rootfs.sh "$RUNNER_TEMP/d0-out"
 
       - name: Secure Boot keys
         id: keys
