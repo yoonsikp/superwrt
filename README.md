@@ -105,6 +105,7 @@ The configuration is read from `/etc/config/d0-service`; after changing it: `/et
 ```
 config compositor '0'
 	option path '/rom/usr/share/lxc-system/d0'
+	option desktops '/srv/desktops'   # for desktops started through d0-sanitize (not used yet)
 	option all_inputs '0'      # 1: allow USB, Bluetooth and virtual input devices
 	option show_system '0'     # 1: show the system login shell after boot
 
