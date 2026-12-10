@@ -34,7 +34,7 @@ MESA_LLVM=1 lxc/d0/build-rootfs.sh ./d0-out
 ```
 
 ## d0: the central compositor
-The `d0-slots` service will first start `d0`, a minimal Alpine container with Sway (Wayland) and a PulseAudio proxy installed. After that, the containers from `/etc/config/d0-slots` are started in order, each container receiving a PulseAudio socket and a Wayland socket isolated to a specific workspace (fullscreen by default). Pressing `Ctrl+Alt+<n>` switches to the `[n]`th workspace. Holding `Ctrl+Alt` will flash the current workspace number. Lastly, `Ctrl+Alt+0` brings you to a trusted login shell. 
+The `d0-slots` service will first start `d0`, a minimal Alpine container with Sway (Wayland) and a PulseAudio proxy installed. After that, the containers from `/etc/config/d0-slots` are started in order, each container receiving a PulseAudio socket and a Wayland socket that only shows on a specific Sway workspace (fullscreen by default). Pressing `Ctrl+Alt+<n>` switches to the `[n]`th workspace. Holding `Ctrl+Alt` will flash the current workspace number. Lastly, `Ctrl+Alt+0` brings you to a trusted login shell. 
 
 Create a container, either from the Luci-LXC Page, or with the following command on the host:
 
