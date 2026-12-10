@@ -199,9 +199,10 @@ kmod-drm-xe
 kmod-itco-wdt
 kmod-sp5100-tco
 
-# Containers (LXC)
-luci-app-lxc
+# Containers (LXC). No luci-app-lxc: its page starts a container from its own config, past d0-service
 lxc-attach
+# lxc-create brings the templates and /usr/share/lxc/config (common.conf, userns.conf, common.seccomp)
+lxc-create
 lxc-device
 lxc-execute
 lxc-ls
@@ -212,7 +213,7 @@ lxc-stop
 # (newuidmap, /etc/subuid): root's lxc-start writes the ID mapping itself
 lxc-usernsexec
 # xz: lxc-create's local template (images built by lxc/misc/build-brave-rootfs.sh) refuses
-# to run without the xz program (lxc-create itself comes with luci-app-lxc)
+# to run without the xz program
 xz
 # util-linux mount (2.41, /usr/bin/mount: found before BusyBox's /bin/mount in
 # PATH): idmapped binds for shares between desktops

@@ -36,7 +36,7 @@ MESA_LLVM=1 lxc/d0/build-rootfs.sh ./d0-out
 ## d0: the central compositor
 The [`d0-service`](feed/utils/d0-service) will first start [`d0`](lxc/d0/), a minimal Alpine container with Sway (Wayland) and a PulseAudio proxy installed. After that, the containers from `/etc/config/d0-service` are started in order, each container receiving a PulseAudio socket and a Wayland socket that only displays on a specific Sway workspace. Pressing `Ctrl+Alt+<n>` switches to the `[n]`th workspace (fullscreen by default). Holding `Ctrl+Alt` will flash the current workspace number. Lastly, `Ctrl+Alt+0` always brings you to a trusted login shell. 
 
-Create a container, either from the Luci-LXC Page, or with the following command on the host:
+Create a container with the following command on the host:
 
 ```
 lxc-create -n desktop1 -B best -t download -- -d debian -r trixie -a amd64
