@@ -1,4 +1,4 @@
-# d0: display bugs
+# display bugs
 
 Found on an Intel N3450 (Apollo Lake, i915), HDMI-A-1 at 1920x1080 @ 120 Hz;
 d0's sway 1.11 / wlroots 0.19.2 on OpenWrt v25.12.6 (Linux 6.12.112); a
