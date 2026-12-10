@@ -128,7 +128,7 @@ diffconfig    - build selection, based on the official x86/64 release
 kernel-config - extra kernel build flags (e.g. no VTs, lockdown mode)
 packages.txt  - packages for image.sh (on top of the target defaults)
 
-feed/         - local package feed (backport hid-multitouch-custom, openzfs)
+feed/         - local package feed (d0-slots, d0-base, openzfs, drm-xe, hid-multitouch-custom)
 files-boot/   - files added to every image (inittab, verified boot, sysupgrade)
 firstboot/    - sample first-boot (uci-defaults) scripts
 patches/      - kernel patches (backport disable `kmod-fb`, kernel module signing, DRM: no EBUSY for a hidden cursor plane, PARTUUID in partition events)
