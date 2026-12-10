@@ -10,11 +10,13 @@ lxc.uts.name = d0
 lxc.rootfs.path = dir:/rom/usr/share/lxc-system/d0/rootfs
 # Unprivileged: root in d0 is host uid/gid 100000 (display 165000,
 # audio 165001); desktops N get N * 1000000. /etc/init.d/d0-slots, backlight
-# and the hotplug scripts read the number from the uid line below. The read-only rootfs (all root's in
-# the erofs) is an idmapped mount: inside, its files belong to root as before.
+# and the hotplug scripts read the number from the uid line below.
 lxc.idmap = u 0 100000 65536
 lxc.idmap = g 0 100000 65536
-lxc.rootfs.options = ro,idmap=container
+# The rootfs is host root's (the erofs): inside, its files show as "nobody". d0 runs the same;
+# it only can't read /etc/shadow and /root. Can be idmapped if desired (ro,idmap=container:
+# root's inside), on a filesystem that allows it (erofs, squashfs, ext4, ZFS; not overlayfs).
+lxc.rootfs.options = ro
 lxc.init.cmd = /sbin/tini -s -- /usr/local/sbin/display-init
 
 lxc.autodev = 1
