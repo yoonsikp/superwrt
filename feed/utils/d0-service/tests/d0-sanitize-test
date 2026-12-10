@@ -151,7 +151,8 @@ lxc.uts.name = two
 check("carriage returns, no final newline, a NUL",
       "lxc.arch = linux64\r\nlxc.uts.name = ok\r\nlxc.hook.start = \xff\x00x", ["lxc.arch = linux64", "lxc.uts.name = ok"], 1)
 
-for args in (["0", "x"], ["7", "x"], ["12", "x"], ["", "x"], ["3", "../x"], ["3", "a/b"], ["3", ""], ["3"], []):
+for args in (["0", "x"], ["7", "x"], ["12", "x"], ["", "x"], ["3", "../x"], ["3", "a/b"], ["3", ""], ["3", "."],
+             ["3", ".."], ["3", "x\nlxc.cap.keep = sys_admin"], ["3", "x\ry"], ["3", "x\u2028y"], ["3"], []):
     r = subprocess.run([sys.executable, "-B", TOOL, *args], input=b"", capture_output=True)
     ok = r.returncode != 0 and not r.stdout
     failed += not ok
@@ -162,5 +163,10 @@ ok = out[1:4] == ["lxc.idmap = u 0 1000000 65536", "lxc.idmap = g 0 1000000 6553
                   "lxc.rootfs.path = dir:/srv/lxc/work-1/rootfs"] and len(out) == 5 and len(err) == 1
 failed += not ok
 print("ok  " if ok else "FAIL", "slot 1: its own range and rootfs, another slot's mount left out")
+
+rc, out, err = run("", name="my desk_1.old")
+ok = rc == 0 and out[3] == "lxc.rootfs.path = dir:/srv/lxc/my desk_1.old/rootfs" and len(out) == 5
+failed += not ok
+print("ok  " if ok else "FAIL", "a name with a space, an underscore and a dot")
 
 sys.exit(1 if failed else 0)
