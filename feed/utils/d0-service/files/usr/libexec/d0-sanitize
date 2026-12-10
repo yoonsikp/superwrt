@@ -74,8 +74,7 @@ def sanitize(text, slot, name):
     ]
     # in the file, these only repeat what is fixed
     redundant = {"lxc.include": (COMMON, USERNS)}
-    # nodev: a device file that came with the rootfs must not open the host's device (userns.conf leaves
-    # no device filter). The file's last clean rootfs options line may add idmap=container
+    # nodev: a device file that came with the rootfs must not open the host's device
     options = "nodev"
     passed, left_out = [], []
     for key, value in pairs:
