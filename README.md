@@ -42,21 +42,20 @@ Create a container with the following command on the host:
 lxc-create -P /srv/desktops -n desktop1 -B best -t download -- -d debian -r trixie -a amd64
 ```
 
-Edit the LXC config, for example: `/srv/desktops/desktop1/config`. The workspace is the slot that names the container in `/etc/config/d0-service`; `d0-service` sets its mounts, ID range and root filesystem itself, and of this file only passes a few lines on to LXC (`/usr/libexec/d0-sanitize`):
+Edit the LXC config, for example: `/srv/lxc/desktop1/config`:
 ```
-# Its files as its own root's (desktops run unprivileged)
-lxc.rootfs.options = idmap=container
+# Add this mount, replacing /1/ with the desired workspace (e.g. 1 to 6)
+lxc.mount.entry = /run/d0-lxc/1/slot mnt/slot none bind,create=dir 0 0
 
 # Make sure it's bridged to the local network
-lxc.net.0.type = veth
 lxc.net.0.link = br-lan
-lxc.net.0.flags = up
 
 # For GPU acceleration add the following
+lxc.cgroup2.devices.allow = c 226:128 rwm
 lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0
 ```
 
-Run `/etc/init.d/d0-service restart` to load the new config. Attach to the container with `lxc-attach -P /run/d0-lxc/lxc -n desktop1`, and run:
+Run `d0 start desktop1 --unsafe` to start it with this config (placeholder: not built yet). Attach to the container with `lxc-attach desktop1`, and run:
 ```
 # Wayland (mouse, keyboard, display)
 export WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0
