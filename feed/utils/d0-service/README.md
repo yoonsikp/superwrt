@@ -19,6 +19,7 @@ etc/d0/sway_config                        local sway settings for d0
 etc/hotplug.d/{input,drm}/50-d0-device    a device came or went: usr/libexec/d0-devices again
 usr/libexec/d0-devices                    which input devices and GPU cards d0 gets
 usr/libexec/d0-sanitize                   a desktop's config, filtered for LXC (../tests)
+usr/libexec/d0-fnv1a                      the hash in the socket name of a container with a long name
 usr/bin/d0                                lxc-* style command: d0 ls | start NAME [--unsafe] | stop | attach | show
 lib/functions/d0.sh                       shared library functions
 lib/upgrade/keep.d/d0-service             kept across sysupgrade: machine-id, PulseAudio state

@@ -33,10 +33,7 @@ RUNLXC=/run/d0-lxc/lxc   # LXC's folder for the running desktops: NAME/config, s
 # (LXC 7.0: lxc_make_abstract_socket_name).
 running_in() {
 	local sock="$1/$2/command"
-	[ "$(printf %s "$sock" | wc -c)" -lt 106 ] || sock=lxc/$(python3 -c 'import sys
-h = 0xcbf29ce484222325
-for b in sys.argv[1].encode(): h = (h ^ b) * 0x100000001b3 & 0xffffffffffffffff
-print("%016x" % h)' "$1/$2")/command
+	[ "$(printf %s "$sock" | wc -c)" -lt 106 ] || sock=lxc/$(/usr/libexec/d0-fnv1a "$1/$2")/command
 	awk -v s=" @$sock" 'substr($0, length($0) - length(s) + 1) == s { found = 1 } END { exit !found }' /proc/net/unix
 }
 # a desktop: a real folder with a config and a rootfs, no link on the way out of $DESKTOPS

@@ -1,0 +1,11 @@
+#!/usr/bin/env python3
+"""d0-fnv1a TEXT: its FNV-1a hash (64 bit), 16 hex digits.
+
+LXC names a container's socket "lxc/HASH/command", HASH being this of "FOLDER/NAME", where the plain
+"FOLDER/NAME/command" is too long (LXC 7.0: lxc_make_abstract_socket_name, fnv_64a_buf)."""
+import sys
+
+h = 0xcbf29ce484222325
+for byte in sys.argv[1].encode():
+    h = (h ^ byte) * 0x100000001b3 & 0xffffffffffffffff
+print("%016x" % h)
