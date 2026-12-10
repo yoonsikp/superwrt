@@ -19,8 +19,8 @@ etc/d0/sway_config                        local sway settings for d0
 etc/hotplug.d/{input,drm}/50-d0-device    a device came or went: usr/libexec/d0-devices again
 usr/libexec/d0-devices                    which input devices and GPU cards d0 gets
 usr/libexec/d0-sanitize                   a desktop's config, filtered for LXC (../tests)
-usr/bin/d0                                one desktop: d0 ls | start NAME [--unsafe] | stop | attach | show
-lib/functions/d0.sh                       what the service and d0 share: the settings, the slots' folders
+usr/bin/d0                                lxc-* style command: d0 ls | start NAME [--unsafe] | stop | attach | show
+lib/functions/d0.sh                       shared library functions
 lib/upgrade/keep.d/d0-service             kept across sysupgrade: machine-id, PulseAudio state
 ```
 
