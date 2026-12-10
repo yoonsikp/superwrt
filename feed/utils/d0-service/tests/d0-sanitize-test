@@ -63,7 +63,7 @@ lxc.include = /usr/share/lxc/config/userns.conf
     "lxc.net.0.hwaddr = 10:66:6a:7c:6b:da",
     "lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0",
     "lxc.rootfs.options = idmap=container",
-], 2)
+], 1)
 
 check("empty file: still unprivileged, on its own rootfs", "", [], 0)
 
@@ -132,9 +132,9 @@ lxc.arch
 = value without a key
 """
 # '= value without a key' has an empty key: skipped like a blank line; a rootfs path and /run/d0-lxc
-# lines are fixed, so the file's are dropped quietly
+# lines are fixed, so the file's are dropped quietly, as is a devices.allow line
 check("hostile: nothing passes", hostile, [],
-      sum("= /run/d0-lxc/" not in line and not line.startswith("lxc.rootfs.path")
+      sum("= /run/d0-lxc/" not in line and not line.startswith(("lxc.rootfs.path", "lxc.cgroup2.devices.allow"))
           for line in hostile.strip().splitlines()) - 1)
 
 check("an idmap of its own is replaced, not passed", """
