@@ -2,8 +2,8 @@ include $(TOPDIR)/rules.mk
 
 # d0's root filesystem, built by lxc/desktop0/build-rootfs.sh (it prints these two)
 PKG_NAME:=d0-base
-PKG_VERSION:=2026.12.09~3a99a93
-PKG_HASH:=833343bdc0784aa1102254f7b1da321b4f324774f23bf826258cce71d55f4c2f
+PKG_VERSION:=2026.12.09~6a70766
+PKG_HASH:=8018252fb1fdac21c18750549a84b9463b75eaf2581e65d24e949f70b1b2bb5b
 PKG_RELEASE:=1
 
 TAG:=$(subst ~,-,$(PKG_VERSION))
