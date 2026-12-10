@@ -158,7 +158,7 @@ stop() {
 	trap '' TERM HUP
 	for n in $SLOTS; do
 		config_get ctr "$n" container_name
-		[ -n "$ctr" ] && d0 stop "$ctr" 2>/dev/null &
+		[ -n "$ctr" ] && d0 stop "$ctr" -t 22 2>/dev/null &
 	done
 	wait
 	for n in $SLOTS; do entry_point_down "$n"; done
