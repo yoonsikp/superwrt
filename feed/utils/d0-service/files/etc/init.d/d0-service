@@ -10,50 +10,16 @@ STOP=10                               # stop early on shutdown
 #      bridge (/etc/init.d/d0-login)
 #   2. d0, the trusted compositor (/etc/config/d0-service: compositor '0')
 #   3. each slot's desktop (slot N: container_name, a folder of 'option desktops'), once
-#      d0's sockets are up. LXC never reads a desktop's own config: it gets what
-#      /usr/libexec/d0-sanitize makes of it, in $RUNLXC
+#      d0's sockets are up: d0 start NAME. LXC never reads a desktop's own config: it gets
+#      what /usr/libexec/d0-sanitize makes of it (d0 start NAME --unsafe, by hand: the config itself)
 # There is no console on the screen (kernel built without VTs, kernel-config).
 #   /etc/init.d/d0-service start|stop|restart|enable|disable
 # Enabled by the image build (the ImageBuilder enables every init script);
 # a 'disable' lasts until the next sysupgrade.
 
-SLOTS="1 2 3 4 5 6"
-config_load d0-service
+. /lib/functions/d0.sh   # the settings, the slots' folders; /usr/bin/d0 starts and stops one desktop
 config_get D0_PATH 0 path /rom/usr/share/lxc-system/d0
-config_get DESKTOPS 0 desktops /srv/desktops
 D0_DIR=${D0_PATH%/*} D0_NAME=${D0_PATH##*/}
-RUNLXC=/run/d0-lxc/lxc   # LXC's folder for the running desktops: NAME/config, sanitized
-
-running() { lxc-ls -P "${2:-$RUNLXC}" --running -1 2>/dev/null | grep -qxF -- "$1"; }  # running NAME [LXC's folder]
-# a real folder with a config and a rootfs, no link on the way out of $DESKTOPS
-exists() { [ -f "$DESKTOPS/$1/config" ] && [ -d "$DESKTOPS/$1/rootfs" ] && [ ! -L "$DESKTOPS/$1" ] && [ ! -L "$DESKTOPS/$1/rootfs" ]; }
-
-# Every desktop gets a private entry point: /run/d0-lxc/N, owned by its root
-# (host uid N * 1000000, as d0-sanitize writes its ID range), 0700, with its slot
-# folder bind-mounted at .../slot: LXC sets up a desktop's mounts as that user,
-# which can't get through the root-only /run/d0. Beside it, .../dev: device files
-# the host gives this desktop (its own tmpfs: /run is nodev). d0-sanitize writes
-# the mount lines for both. Non-root host users get through neither folder.
-# /run/d0-lxc/guard (empty) is for a container run by LXC itself (lxc/misc/README.md,
-# "By hand"): mounted with idmap=container, it can't start without an ID map.
-# /proc/mounts has a folder's real path, and /run is a link (to /tmp/run)
-is_mount() { grep -q " $(readlink -f "$1") " /proc/mounts; }
-mounted() { is_mount "/run/d0-lxc/$1/$2"; }   # mounted N slot|dev
-entry_point_up() {  # entry_point_up N: /run/d0-lxc/N, with the slot /run/d0/N at slot, and dev
-	mkdir -p "/run/d0-lxc/$1/slot" "/run/d0-lxc/$1/dev"
-	chmod 711 /run/d0-lxc
-	chmod 700 "/run/d0-lxc/$1"
-	chown "$(($1 * 1000000)):$(($1 * 1000000))" "/run/d0-lxc/$1"
-	mounted "$1" slot || mount --bind "/run/d0/$1" "/run/d0-lxc/$1/slot"
-	mounted "$1" dev || mount -t tmpfs -o nosuid,noexec,mode=755,size=64k tmpfs "/run/d0-lxc/$1/dev"
-}
-entry_point_down() {
-	[ -d "/run/d0-lxc/$1" ] || return 0
-	mounted "$1" slot && umount "/run/d0-lxc/$1/slot"
-	mounted "$1" dev && umount "/run/d0-lxc/$1/dev"
-	rmdir "/run/d0-lxc/$1/slot" "/run/d0-lxc/$1/dev" "/run/d0-lxc/$1" 2>/dev/null
-	return 0
-}
 
 # d0 is unprivileged (host uid/gid D0_ID, 100000: its config): LXC sets up its
 # mounts as that user, which can't pass the root-only /run/d0. Its entry
@@ -123,8 +89,8 @@ start() {
 	# Root only: slots and the login socket are reached through their own
 	# bind mounts (d0 gets each, a desktop only its own slot)
 	# (modes set explicitly: LuCI's rpcd runs this with umask 077)
-	mkdir -p /run/d0 "$RUNLXC" /run/d0-lxc/guard
-	chmod 700 /run/d0
+	mkdir -p /run/d0 "$RUNLXC" "$UNSAFE" /run/d0-lxc/guard
+	chmod 700 /run/d0 "$UNSAFE"
 	chmod 711 /run/d0-lxc
 	chmod 711 "$RUNLXC" /run/d0-lxc/guard
 	# A slot (root's) holds one folder per service, each owned by the user
@@ -154,7 +120,7 @@ start() {
 
 	config_get_bool show 0 show_system 0
 	[ -n "$any" ] || show=1      # no desktop to start: open the login
-	if ! running "$D0_NAME" "$D0_DIR" &&
+	if ! running_in "$D0_DIR" "$D0_NAME" &&
 	   ! lxc-start -P "$D0_DIR" -n "$D0_NAME" -s "lxc.environment=D0_PULSE_FULL=${full#,}" \
 		-s "lxc.environment=D0_SHOW_SYSTEM=$show"; then
 		logger -t d0-service "d0 (compositor) failed to start"
@@ -172,15 +138,7 @@ start() {
 		config_get ctr "$n" container_name
 		case $ctr in */*|.|..) logger -t d0-service "slot $n not started: container_name '$ctr' isn't a name"; continue ;; esac
 		[ "$off" = 0 ] && [ -n "$ctr" ] && exists "$ctr" || continue
-		running "$ctr" && continue
-		mkdir -p "$RUNLXC/$ctr"   # passable for the desktop's root: LXC wants that of its folder
-		if ! DESKTOPS=$DESKTOPS /usr/libexec/d0-sanitize "$n" "$ctr" < "$DESKTOPS/$ctr/config" \
-			> "$RUNLXC/$ctr/config" 2> "$RUNLXC/$ctr/left-out"; then
-			logger -t d0-service "$ctr not started: $(cat "$RUNLXC/$ctr/left-out")"
-			continue
-		fi
-		[ -s "$RUNLXC/$ctr/left-out" ] && logger -t d0-service "$ctr: $(cat "$RUNLXC/$ctr/left-out")"
-		lxc-start -P "$RUNLXC" -n "$ctr" || logger -t d0-service "$ctr failed to start"
+		running "$ctr" || d0 start "$ctr" 2>/dev/null   # it logs what it says
 	done
 }
 
@@ -193,12 +151,12 @@ stop() {
 	trap '' TERM HUP
 	for n in $SLOTS; do
 		config_get ctr "$n" container_name
-		[ -n "$ctr" ] && running "$ctr" && lxc-stop -P "$RUNLXC" -n "$ctr" -t 22 &
+		[ -n "$ctr" ] && d0 stop "$ctr" 2>/dev/null &
 	done
 	wait
 	for n in $SLOTS; do entry_point_down "$n"; done
-	rm -rf "$RUNLXC"
-	running "$D0_NAME" "$D0_DIR" && lxc-stop -P "$D0_DIR" -n "$D0_NAME" -t 2
+	rm -rf "$RUNLXC" "$UNSAFE"
+	running_in "$D0_DIR" "$D0_NAME" && lxc-stop -P "$D0_DIR" -n "$D0_NAME" -t 2
 	d0_down
 	# only if it runs: stopping a stopped procd service prints "Command failed: Not found"
 	if /etc/init.d/d0-login running; then /etc/init.d/d0-login stop; fi

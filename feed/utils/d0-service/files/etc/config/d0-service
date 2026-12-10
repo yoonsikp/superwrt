@@ -1,6 +1,6 @@
 # d0-service: Configuration for Desktop Containers 
 #   compositor '0': path, desktops, all_inputs, show_system (login terminal)
-#   	desktops: the folder of desktops started through d0-sanitize (not used yet)
+#   	desktops: the desktops' folder (NAME/config, NAME/rootfs); see also: d0
 #   	all_inputs: 0  built-in only (PS/2, I2C, SPI, ACPI/platform...)
 #   	all_inputs: 1  +USB, Bluetooth and virtual devices (uinput/uhid)
 #   slot '1'..'6': container_name, wayland, audio_out, audio_full, disabled

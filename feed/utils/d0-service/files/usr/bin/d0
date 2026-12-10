@@ -1,0 +1,70 @@
+#!/bin/sh
+# d0: the desktops of /etc/config/d0-service, one at a time (/etc/init.d/d0-service: all of them, and d0).
+#   d0 ls                       each slot's desktop: running, running (unsafe), stopped, missing
+#   d0 start NAME [--unsafe]    LXC gets what /usr/libexec/d0-sanitize makes of NAME's config;
+#                               --unsafe: the config itself, as written (lxc/misc/README.md, "By hand")
+#   d0 stop NAME
+#   d0 attach NAME [COMMAND...] a shell in it, or COMMAND
+#   d0 show NAME                the config LXC has, or would get
+. /lib/functions.sh
+. /lib/functions/d0.sh
+
+die() { echo "d0: $*" >&2; exit 1; }
+log() { echo "d0: $*" >&2; logger -t d0-service "$*"; }   # also what the service's own starts say
+fail() { log "$*"; exit 1; }
+# sanitized N NAME: NAME's config for LXC on stdout, the lines left out on stderr
+sanitized() { DESKTOPS=$DESKTOPS /usr/libexec/d0-sanitize "$1" "$2" < "$DESKTOPS/$2/config"; }
+
+cmd=$1 name=$2
+case $cmd in
+ls)
+	for n in $SLOTS; do
+		config_get name "$n" container_name
+		[ -n "$name" ] || continue
+		if running "$name"; then state=running; [ -e "$UNSAFE/$name" ] && state="running (unsafe)"
+		elif exists "$name"; then state=stopped
+		else state=missing; fi
+		echo "$n  $name  $state"
+	done
+	exit ;;
+start|stop|attach|show)
+	case $name in ''|*/*|.|..) die "$cmd: which desktop? (a name, as in /etc/config/d0-service)" ;; esac ;;
+*)
+	sed -n '3,8s/^# //p' "$0" >&2; exit 1 ;;
+esac
+
+case $cmd in
+start)
+	n=$(slot_of "$name") || die "$name is in no enabled slot of /etc/config/d0-service"
+	exists "$name" || fail "$name not started: $DESKTOPS/$name has no config and rootfs folder"
+	mounted "$n" slot || die "slot $n isn't set up: /etc/init.d/d0-service start"
+	exec 9> /run/d0-lxc/lock; flock 9   # one start at a time (9>&- below: LXC's monitor mustn't keep the lock)
+	running "$name" && die "$name is already running"
+	rm -f "$UNSAFE/$name"
+	if [ "$3" = --unsafe ]; then
+		mkdir -p "$UNSAFE" && : > "$UNSAFE/$name"
+		lxc-start -P "$DESKTOPS" -n "$name" 9>&- || { rm -f "$UNSAFE/$name"; fail "$name (unsafe) failed to start"; }
+	else
+		mkdir -p "$RUNLXC/$name"   # passable for the desktop's root: LXC wants that of its folder
+		left_out=$(sanitized "$n" "$name" 2>&1 > "$RUNLXC/$name/config") || fail "$name not started: $left_out"
+		[ -z "$left_out" ] || log "$name: $left_out"
+		lxc-start -P "$RUNLXC" -n "$name" 9>&- || fail "$name failed to start"
+	fi ;;
+stop)
+	running "$name" && lxc-stop -P "$(home "$name")" -n "$name" -t 22
+	rm -rf "$UNSAFE/$name" "$RUNLXC/$name" ;;
+attach)
+	running "$name" || die "$name isn't running"
+	shift 2
+	# --clear-env: nothing of this shell's environment goes into the desktop
+	set -- lxc-attach --clear-env --keep-var TERM -P "$(home "$name")" -n "$name" ${1:+--} "$@"
+	exec "$@" ;;
+show)
+	if [ -e "$UNSAFE/$name" ]; then cat "$DESKTOPS/$name/config"
+	elif running "$name"; then cat "$RUNLXC/$name/config"
+	else
+		n=$(slot_of "$name") || die "$name is in no enabled slot of /etc/config/d0-service"
+		exists "$name" || die "$DESKTOPS/$name has no config and rootfs folder"
+		sanitized "$n" "$name"
+	fi ;;
+esac
