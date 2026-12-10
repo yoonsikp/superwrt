@@ -144,7 +144,7 @@ jobs:
           NAME: ${{ inputs.name }}
           KEYDIR: ${{ steps.keys.outputs.dir }}
         run: |
-          ./builder/image.sh -n "$NAME" -F ./files-boot -F "$RUNNER_TEMP/d0-out/files" \
+          ./builder/image.sh -n "$NAME" -F ./boot-files -F "$RUNNER_TEMP/d0-out/files" \
             ${FIRSTBOOT:+-f "$FIRSTBOOT"} ${KEYDIR:+-k "$KEYDIR"} -p ./packages.txt -s builder/splash.bmp "$TREE"
           rm -rf "$RUNNER_TEMP/sb-keys"
           mkdir -p out

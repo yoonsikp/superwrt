@@ -1,6 +1,6 @@
-# files-boot
+# boot-files
 
-Added to every image (`image.sh -F files-boot`): the verified boot, the overlay and sysupgrade for the
+Added to every image (`image.sh -F boot-files`): the verified boot, the overlay and sysupgrade for the
 superwrt disk layout (README "Disk Layout").
 
 ```

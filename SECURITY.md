@@ -9,7 +9,7 @@ So there's no tty1…tty63 and no `/dev/fb0`: no login or shell on the screen, n
 kernel key handling (Ctrl+Alt+Fn, Ctrl+Alt+Del do nothing), and nothing typed in
 sway can reach a console. The screen stays dark until d0's sway starts;
 boot and kernel messages only go to the serial console, where
-`files-boot/etc/inittab` runs just `/bin/login` (always asks for the password).
+`boot-files/etc/inittab` runs just `/bin/login` (always asks for the password).
 
 With a strong UEFI firmware and Secure Boot, this is a verified chain of not accepting any user input from power-on to d0.
 

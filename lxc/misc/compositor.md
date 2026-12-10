@@ -47,7 +47,7 @@ OpenWrt host ─ /etc/init.d/d0-service ─┬─ d0  /rom/usr/share/lxc-system/
    size (image.sh `-r`, 192 MiB) has room for it:
 
    ```sh
-   ./builder/image.sh -F files-boot -F ~/d0-out/files -p packages.txt ~/openwrt
+   ./builder/image.sh -F boot-files -F ~/d0-out/files -p packages.txt ~/openwrt
    ```
 
    It ends up in the main squashfs at `/usr/share/lxc-system/d0/rootfs`;

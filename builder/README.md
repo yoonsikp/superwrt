@@ -40,7 +40,7 @@ release asset (tag `d0-base-VERSION`), or copy it into `<openwrt-dir>/dl/`; add 
 ```sh
 ./builder/image.sh [options] <openwrt-dir>
 ./builder/image.sh -n lab -f firstboot/example.sh ~/openwrt
-./builder/image.sh -k ~/sb-keys -F files-boot -F ~/d0-out/files ~/openwrt   # with d0
+./builder/image.sh -k ~/sb-keys -F boot-files -F ~/d0-out/files ~/openwrt   # with d0
 ```
 Output: `*-uki-efi.img.gz` (README "Disk layout"). 
 
@@ -65,7 +65,7 @@ Usage: ./builder/image.sh [options] <openwrt-dir>
 Example
 ```
 SW_EFI_STUB=$(find ~/x86-stub -name linuxx64.efi.stub) ./builder/image.sh -n test7  \
--F ./files-boot -F ~/d0-out/files -f ./firstboot/ec25.sh -p ./packages.txt -s builder/splash.bmp  ~/openwrt
+-F ./boot-files -F ~/d0-out/files -f ./firstboot/ec25.sh -p ./packages.txt -s builder/splash.bmp  ~/openwrt
 ```
 
 
@@ -134,7 +134,7 @@ release as the host's `ukify`, and point `SW_EFI_STUB` at it:
 dpkg --add-architecture amd64 && apt update    # once, so apt knows amd64 packages
 apt download systemd-boot-efi:amd64            # or fetch the .deb from packages.debian.org
 dpkg-deb -x systemd-boot-efi_*_amd64.deb ~/x86-stub
-SW_EFI_STUB=$(find ~/x86-stub -name linuxx64.efi.stub) ./builder/image.sh -k ~/sb-keys -F files-boot -F ~/d0-out/files ~/openwrt
+SW_EFI_STUB=$(find ~/x86-stub -name linuxx64.efi.stub) ./builder/image.sh -k ~/sb-keys -F boot-files -F ~/d0-out/files ~/openwrt
 ```
 
 
