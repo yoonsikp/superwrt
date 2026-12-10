@@ -83,6 +83,9 @@ check("render nodes have three digits", "".join(
     f"lxc.mount.entry = /dev/dri/renderD{n} dev/dri/renderD{n} none bind,optional,create=file 0 0\n"
     for n in ("1000", "12", "028", "", "128x")), [], 5)
 
+check("LXC's three names for 64-bit x86", "lxc.arch = x86_64\nlxc.arch = amd64\nlxc.arch = i686\n",
+      ["lxc.arch = x86_64", "lxc.arch = amd64"], 1)
+
 hostile = """
 lxc.hook.pre-start = /bin/sh -c 'id > /pwned'
 lxc.hook.mount = /tmp/x

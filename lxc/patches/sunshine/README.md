@@ -93,11 +93,11 @@ system shortcuts (see Limits).
 
 ## Build Sunshine with the patched libvirtualhid (Debian trixie, inside the desktop)
 
-As root inside the desktop (e.g. `lxc-attach -n desktop1`). Sunshine's own
+As root inside the desktop (e.g. `lxc-attach -P /run/d0-lxc/lxc -n desktop1`). Sunshine's own
 script installs the build dependencies; the build itself is done by hand
 so CPM uses the local, patched libvirtualhid instead of downloading it.
 Copy `libvirtualhid-wayland-input.patch` into the desktop first (e.g. from
-the host to `/srv/lxc/desktop1/rootfs/root/`).
+the host to `/srv/desktops/desktop1/rootfs/root/`).
 
 ```sh
 apt install -y git ca-certificates

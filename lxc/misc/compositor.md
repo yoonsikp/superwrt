@@ -68,9 +68,9 @@ starts d0 from its own LXC directory in the image (`lxc-start -P
 /rom/usr/share/lxc-system -n d0`: config and rootfs read-only and
 verified, independent of `lxc.conf`; by hand too, e.g. `lxc-attach -P
 /rom/usr/share/lxc-system -n d0`), waits for its
-sockets, then starts every `desktop1`…`desktop6` that exists in the LXC
-directory (lxcpath from `/etc/lxc/lxc.conf`, default `/srv/lxc`; a separate
-disk on `/srv` is fine). `stop`
+sockets, then starts each slot's desktop from the desktops' folder (`option
+desktops`, default `/srv/desktops`; a separate disk on `/srv` is fine), giving
+LXC what `/usr/libexec/d0-sanitize` makes of its config. `stop`
 does the reverse.
 
 ## What's where
@@ -193,7 +193,7 @@ a login, and systemd provides `XDG_RUNTIME_DIR` and a session bus, so
 PipeWire/PulseAudio work too. The unit is in the top
 [`README.md`](../../README.md) ("Autostart a graphical session"); save it
 in the desktop as `desktop-session.service` (e.g. from the host to
-`/srv/lxc/desktopN/rootfs/root/`), then inside, as root (`USER` = the
+`/srv/desktops/desktopN/rootfs/root/`), then inside, as root (`USER` = the
 desktop's user):
 
 ```sh
@@ -249,71 +249,13 @@ again on stop. Privileged desktops get one too (owned by root), so every
 desktop's config mounts its slot the same way. (An LXC hook can't do this:
 hooks run inside the container's user namespace too.)
 
-On the host:
+On the host: create it in the desktops' folder and name it in a slot of
+`/etc/config/d0-service` (`README.md` next to this file, "Create"; the top
+`README.md` for one from LXC's image server). The folder must be on a data
+disk, not the overlay (128 MiB). `d0-service` starts it unprivileged, with
+the slot's ID range, from what `/usr/libexec/d0-sanitize` makes of its config.
 
-```sh
-# 1. Kernel support (OpenWrt's default) and the render node
-zcat /proc/config.gz | grep CONFIG_USER_NS     # CONFIG_USER_NS=y
-ls -l /dev/dri/renderD128                       # crw-rw-rw-: usable as is;
-                                                # otherwise ideas.md, "Device ownership"
-# 2. Where containers live: lxc.lxcpath in /etc/lxc/lxc.conf (read by the
-#    LXC tools and /etc/init.d/d0-service; default /srv/lxc). It must be on a
-#    data disk, not the overlay (128 MiB), and every directory on the way
-#    passable (x) for host uid 2000000, e.g. 0755. Once, your path:
-grep -q '^lxc.lxcpath' /etc/lxc/lxc.conf || echo 'lxc.lxcpath = /srv/lxc' >> /etc/lxc/lxc.conf
-# 3. Initial config (lxc-create copies it into the container's config;
-#    the file itself can go afterwards); the rest below. For a desktop from
-#    one of our images instead: README.md
-cat > /tmp/desktop2.conf <<'EOF'
-lxc.include = /usr/share/lxc/config/userns.conf
-lxc.idmap = u 0 2000000 65536
-lxc.idmap = g 0 2000000 65536
-lxc.net.0.type = veth
-lxc.net.0.link = br-lan
-lxc.net.0.flags = up
-EOF
-
-# 4. Create it from the LXC image server (rootfs owned by 2000000), either
-lxc-create -n desktop2 -f /tmp/desktop2.conf -t download -- -d debian -r trixie -a amd64
-# or
-lxc-create -n desktop2 -f /tmp/desktop2.conf -t download -- -d fedora -r 45 -a amd64
-#    (lxc-create -n x -t download -- --list: the releases on offer)
-```
-
-Unprivileged creation needs `lxc-usernsexec` (in `packages.txt`). The id
-range (root 2000000, its first user 2001000) is the config's `lxc.idmap`
-lines alone: no `/etc/subuid`, root's `lxc-start` writes the mapping itself.
-
-Then add to `<lxcpath>/desktop2/config`:
-
-```
-lxc.mount.entry = /run/d0-lxc/2/slot mnt/slot none bind,create=dir 0 0
-# Devices: once the container has its own cgroup2 rule, everything not
-# listed is refused, and the download template's common.conf only allows
-# the basics with cgroup v1 keys (ignored here). So: null, zero, full,
-# random, urandom, tty, console, ptmx, the terminals, and the render node
-lxc.cgroup2.devices.allow = c 1:3 rwm
-lxc.cgroup2.devices.allow = c 1:5 rwm
-lxc.cgroup2.devices.allow = c 1:7 rwm
-lxc.cgroup2.devices.allow = c 1:8 rwm
-lxc.cgroup2.devices.allow = c 1:9 rwm
-lxc.cgroup2.devices.allow = c 5:0 rwm
-lxc.cgroup2.devices.allow = c 5:1 rwm
-lxc.cgroup2.devices.allow = c 5:2 rwm
-lxc.cgroup2.devices.allow = c 136:* rwm
-lxc.cgroup2.devices.allow = c 226:128 rwm
-lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0
-# Sound: nothing to mount, the socket is in the slot (/mnt/slot/pulse/native)
-```
-
-and start it (`lxc-start -n desktop2`, the first time: `lxc-attach`
-needs it running; afterwards `/etc/init.d/d0-service` starts it at boot, as
-`option container_name 'desktop2'` in slot '2' of `/etc/config/d0-service`; `''` there:
-not started).
-`/etc/init.d/d0-service restart` (or start) sets up the entry point; a bare
-`lxc-start` before that fails with the slot mount.
-
-Inside (`lxc-attach -n desktop2`), as root, on **Debian 13**:
+Inside (`lxc-attach -P /run/d0-lxc/lxc -n desktop2`), as root, on **Debian 13**:
 
 ```sh
 apt update && apt install -y curl ca-certificates cage systemd-container
@@ -369,7 +311,7 @@ Snags:
   did in the chroot test in `lxc/d0/audio.md`).
 
 - The container's rootfs path must be passable (`x`) for its root (host
-  uid 2000000): fine under `/srv/lxc` (0755), not under a 0700 directory.
+  uid 2000000): fine under `/srv/desktops` (0755), not under a 0700 directory.
 - Logs as root: `journalctl` doesn't take `-M browser@` (`No machine
   'browser@' known`; `systemctl --user -M browser@` works). Instead:
   `su - browser -c 'XDG_RUNTIME_DIR=/run/user/1000 journalctl --user -u desktop-session'`.

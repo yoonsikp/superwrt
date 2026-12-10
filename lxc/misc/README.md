@@ -22,58 +22,42 @@ N * 1000000).
 
 1. **Network default** (once): `lxc-create` without `-f` takes
    `/etc/lxc/default.conf`, and OpenWrt's points at `lxcbr0`, which isn't
-   used here (LuCI's create uses it too):
+   used here:
 
    ```sh
    sed -i 's/^lxc.net.0.link = lxcbr0/lxc.net.0.link = br-lan/' /etc/lxc/default.conf
    ```
 
-2. **Unpack, without a map.** No `-f`: the container is privileged for now,
-   so the files are unpacked with their plain owners.
+2. **Unpack, without a map,** into the desktops' folder (`option desktops`
+   in `/etc/config/d0-service`; not LXC's own `/srv/lxc`, whose tools read
+   every config there). No `-f`: the files are unpacked with their plain owners.
 
    ```sh
-   lxc-create -n desktop1 -t local -- --metadata NAME.meta.tar.xz --fstree NAME.rootfs.tar.xz
-   chmod 700 /srv/lxc/desktop1
+   lxc-create -P /srv/desktops -n desktop1 -t local -- --metadata NAME.meta.tar.xz --fstree NAME.rootfs.tar.xz
    ```
 
-3. **Make it unprivileged, and its slot.** The image brought LXC's base and
-   the devices (`desktop.conf`); the config also has the network, a MAC and
-   the hostname from steps 1 and 2. Append to `/srv/lxc/desktop1/config`:
+3. **Its slot:** `option container_name 'desktop1'` in slot '1' of
+   `/etc/config/d0-service`. Nothing to add to the desktop's config: LXC never
+   reads that file. `d0-service` gives LXC what `/usr/libexec/d0-sanitize`
+   makes of it (in `/run/d0-lxc/lxc/desktop1/config`): unprivileged with the
+   slot's ID range (N * 1000000), the rootfs, the slot's folders, and of the
+   file itself the network (`veth` on `br-lan`), MAC, host name,
+   `lxc.rootfs.options = idmap=container` and a render node's mount. The log
+   names every other line (`logread -e d0-service`).
 
-   ```
-   # Guards against accidental starts as privileged
-   lxc.mount.entry = /run/d0-lxc/guard mnt/unpriv none bind,ro,idmap=container,create=dir 0 0
-   
-   # Standard import for unprivileged containers
-   lxc.include = /usr/share/lxc/config/userns.conf
-
-   # Unique UID and GID
-   lxc.idmap = u 0 1000000 65536
-   lxc.idmap = g 0 1000000 65536
-
-   # Make the rootfs appear with expected permissions
-   lxc.rootfs.options = idmap=container
-
-   # Our Wayland/PulseAudio mount, and devices mount
-   lxc.mount.entry = /run/d0-lxc/1/slot mnt/slot none bind,create=dir 0 0
-   lxc.mount.entry = /run/d0-lxc/1/dev mnt/dev none bind,ro,create=dir 0 0
- 
-   ```
-
-   Take out the first five lines, then it becomes privileged again (container root becomes host root, with only namespace separation).
-   
-5. **Start and check:**
+4. **Start and check:**
 
    ```sh
    /etc/init.d/d0-service restart
+   lxc-attach -P /run/d0-lxc/lxc -n desktop1
    ```
 
 ## Notes
 
-- The filesystem under `/srv/lxc` must support idmapped mounts: ext4,
+- The filesystem under `/srv/desktops` must support idmapped mounts: ext4,
   btrfs, xfs, OpenZFS 2.2+. 
 - Moving data from an older desktop whose files are shifted (e.g. owned by
-  3001000): `rsync -a --chown=1000:1000 OLD/rootfs/home/USER/ /srv/lxc/desktopN/rootfs/home/USER/`.
+  3001000): `rsync -a --chown=1000:1000 OLD/rootfs/home/USER/ /srv/desktops/desktopN/rootfs/home/USER/`.
 
 ## Disks for desktops
 

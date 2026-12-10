@@ -4,7 +4,7 @@
 # Nothing unique. Built rootless with mmdebstrap (uidmap, ranges in /etc/subuid, /etc/subgid; not x86_64:
 # qemu-user-static). Writes NAME.rootfs.tar.xz and NAME.meta.tar.xz (default NAME sway-trixie). On the box:
 # README.md (lxc-create, then the desktop's map and slot).
-# The login screen takes user without a password (root stays locked; set one: lxc-attach -n desktopN -- passwd user)
+# The login screen takes user without a password (root stays locked; set one: lxc-attach -P /run/d0-lxc/lxc -n desktopN -- passwd user)
 set -eu   # also when run as sh SCRIPT (the #! line is ignored then)
 umask 022   # the files below: root's 644/755 in the image
 RELEASE=${RELEASE:-trixie}

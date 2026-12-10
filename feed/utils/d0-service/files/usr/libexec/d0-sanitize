@@ -17,7 +17,6 @@ RUN = "/run/d0-lxc"
 
 # key -> the one value allowed
 VERBATIM = {
-    "lxc.arch": "linux64",
     "lxc.rootfs.options": "idmap=container",
     "lxc.net.0.type": "veth",
     "lxc.net.0.link": "br-lan",
@@ -26,6 +25,7 @@ VERBATIM = {
 # key -> what its value must look like (re.A: a-z and 0-9 only, no look-alike letters)
 LABEL = r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"   # of a host name: no hyphen first or last
 MATCH = {
+    "lxc.arch": re.compile(r"linux64|x86_64|amd64"),   # LXC's names for the same thing
     "lxc.uts.name": re.compile(rf"(?!.{{65}}){LABEL}(\.{LABEL})*\.?", re.A | re.I),   # at most 64, the kernel's limit
     "lxc.net.0.hwaddr": re.compile(r"[0-9a-f]{2}(:[0-9a-f]{2}){5}", re.A | re.I),
 }
