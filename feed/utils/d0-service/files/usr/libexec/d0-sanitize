@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """d0-sanitize SLOT NAME < config: desktop NAME's config as d0 start gives it to LXC.
 
-stdin   the owner's file (/srv/lxc/NAME/config): text to this program, never read by LXC
+stdin   the owner's file (/srv/desktops/NAME/config): text to this program, never read by LXC
 stdout  common.conf, the slot's ID range, the rootfs and the slot's folders (always, whatever
         the file says), then the file's approved lines in their order, then userns.conf
 stderr  each line left out
@@ -10,7 +10,7 @@ import os
 import re
 import sys
 
-LXCPATH = os.environ.get("LXCPATH", "/srv/lxc")
+DESKTOPS = os.environ.get("DESKTOPS", "/srv/desktops")   # option desktops, /etc/config/d0-service
 COMMON = "/usr/share/lxc/config/common.conf"
 USERNS = "/usr/share/lxc/config/userns.conf"
 RUN = "/run/d0-lxc"
@@ -62,7 +62,7 @@ def approved(key, value):
 
 def sanitize(text, slot, name):
     """-> (lines for LXC, lines left out)."""
-    rootfs = f"dir:{LXCPATH}/{name}/rootfs"
+    rootfs = f"dir:{DESKTOPS}/{name}/rootfs"
     fixed = [
         f"lxc.include = {COMMON}",
         f"lxc.idmap = u 0 {slot * 1000000} 65536",   # without a map the desktop would be privileged
@@ -73,10 +73,10 @@ def sanitize(text, slot, name):
         f"lxc.mount.entry = {RUN}/{slot}/share mnt/share none rbind,rslave,optional,create=dir 0 0",
     ]
     # in the file, these only repeat what is fixed
-    redundant = {"lxc.include": (COMMON, USERNS), "lxc.rootfs.path": (rootfs,)}
+    redundant = {"lxc.include": (COMMON, USERNS)}
     passed, left_out = [], []
     for key, value in parse(text):
-        if key == "lxc.idmap" or value in redundant.get(key, ()):
+        if key in ("lxc.idmap", "lxc.rootfs.path") or value in redundant.get(key, ()):
             continue
         if key == "lxc.mount.entry" and value and value.startswith(RUN + "/"):
             continue   # the slot's folders are fixed too, whichever slot the file names
