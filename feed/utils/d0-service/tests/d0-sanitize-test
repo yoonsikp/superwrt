@@ -10,10 +10,10 @@ HEAD = [
     "lxc.idmap = u 0 3000000 65536",
     "lxc.idmap = g 0 3000000 65536",
     "lxc.rootfs.path = dir:/srv/desktops/desktop3/rootfs",
-    "lxc.rootfs.options = nodev",
     "lxc.mount.entry = /run/d0-lxc/3/slot mnt/slot none bind,create=dir 0 0",
     "lxc.mount.entry = /run/d0-lxc/3/dev mnt/dev none bind,ro,create=dir 0 0",
     "lxc.mount.entry = /run/d0-lxc/3/share mnt/share none rbind,rslave,optional,create=dir 0 0",
+    "lxc.rootfs.options = nodev",
 ]
 TAIL = ["lxc.include = /usr/share/lxc/config/userns.conf"]
 failed = 0
@@ -93,8 +93,9 @@ check("rootfs options: as in LXC the last line counts (mapped)", O + "nodev\n" +
 check("rootfs options: the last line counts (not mapped)", O + "idmap=container\n" + O + "nodev\n", [], 0)
 check("rootfs options: an empty last line clears", O + "idmap=container\n" + O + "\n", [], 0)
 check("rootfs options: both in one line", O + "idmap=container,nodev\n", [], 0, mapped=True)
-check("rootfs options: anything else is left out; idmap=container beside it still counts",
-      O + "dev\n" + O + "ro,idmap=container\n", [], 2, mapped=True)
+check("rootfs options: a line asking for anything else is left out and doesn't count",
+      O + "idmap=container\n" + O + "dev\n" + O + "ro\n", [], 2, mapped=True)
+check("rootfs options: nor does its idmap=container", O + "ro,idmap=container\n", [], 1)
 check("rootfs options: nodev without the line", "", [], 0)
 
 hostile = """
@@ -146,7 +147,7 @@ lxc.arch
 # lines are fixed, so the file's are dropped quietly, as is a devices.allow line
 check("hostile: nothing passes", hostile, [],
       sum("= /run/d0-lxc/" not in line and not line.startswith(("lxc.rootfs.path", "lxc.cgroup2.devices.allow"))
-          for line in hostile.strip().splitlines()) - 1, mapped=True)   # its "idmap=container,rw": mapped, rw left out
+          for line in hostile.strip().splitlines()) - 1)
 
 check("an idmap of its own is replaced, not passed", """
 lxc.idmap = u 0 0 4294967295
@@ -184,8 +185,8 @@ for args in (["0", "x"], ["7", "x"], ["12", "x"], ["", "x"], ["3", "../x"], ["3"
     print("ok  " if ok else "FAIL", "refuses arguments", args)
 
 rc, out, err = run("lxc.mount.entry = /run/d0-lxc/3/slot mnt/slot none bind,create=dir 0 0", slot="1", name="work-1")
-ok = out[1:6] == ["lxc.idmap = u 0 1000000 65536", "lxc.idmap = g 0 1000000 65536",
-                  "lxc.rootfs.path = dir:/srv/desktops/work-1/rootfs", "lxc.rootfs.options = nodev",
+ok = out[1:5] == ["lxc.idmap = u 0 1000000 65536", "lxc.idmap = g 0 1000000 65536",
+                  "lxc.rootfs.path = dir:/srv/desktops/work-1/rootfs",
                   "lxc.mount.entry = /run/d0-lxc/1/slot mnt/slot none bind,create=dir 0 0"] and len(out) == 9 and not err
 failed += not ok
 print("ok  " if ok else "FAIL", "slot 1: its own range, rootfs and folders, whatever slot the file names")

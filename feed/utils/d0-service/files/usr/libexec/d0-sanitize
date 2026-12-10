@@ -68,20 +68,22 @@ def sanitize(text, slot, name):
         f"lxc.idmap = u 0 {slot * 1000000} 65536",   # without a map the desktop would be privileged
         f"lxc.idmap = g 0 {slot * 1000000} 65536",
         f"lxc.rootfs.path = {rootfs}",               # without a rootfs it would run on the host's
-        f"lxc.rootfs.options = {options}",
         f"lxc.mount.entry = {RUN}/{slot}/slot mnt/slot none bind,create=dir 0 0",
         f"lxc.mount.entry = {RUN}/{slot}/dev mnt/dev none bind,ro,create=dir 0 0",
         f"lxc.mount.entry = {RUN}/{slot}/share mnt/share none rbind,rslave,optional,create=dir 0 0",
     ]
     # in the file, these only repeat what is fixed
     redundant = {"lxc.include": (COMMON, USERNS)}
+    # nodev: a device file that came with the rootfs must not open the host's device (userns.conf leaves
+    # no device filter). The file's last clean rootfs options line may add idmap=container
+    options = "nodev"
     passed, left_out = [], []
     for key, value in pairs:
         if key in ("lxc.idmap", "lxc.rootfs.path") or value in redundant.get(key, ()):
             continue
         if key == "lxc.rootfs.options" and value is not None and set(value.split(",")) <= {"idmap=container", "nodev", ""}:
             options = "idmap=container,nodev" if "idmap=container" in value.split(",") else "nodev"
-            continue   # nothing asked that the fixed line doesn't decide
+            continue
         if key == "lxc.mount.entry" and value and value.startswith(RUN + "/"):
             continue   # the slot's folders are fixed too, whichever slot the file names
         if key == "lxc.cgroup2.devices.allow":
@@ -91,7 +93,7 @@ def sanitize(text, slot, name):
             left_out.append(key if value is None else f"{key} = {value}")
         else:
             passed.append(f"{key} = {value_out}")
-    return fixed + passed + [f"lxc.include = {USERNS}"], left_out
+    return fixed + [f"lxc.rootfs.options = {options}"] + passed + [f"lxc.include = {USERNS}"], left_out
 
 
 def is_name(name):
