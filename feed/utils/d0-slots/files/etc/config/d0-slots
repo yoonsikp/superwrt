@@ -1,4 +1,4 @@
-# Apply changes: /etc/init.d/d0-slots restart
+# d0-slots: Configuration for Desktop Containers 
 #   compositor '0': path, all_inputs, show_system (login terminal)
 #   	all_inputs: 0  built-in only (PS/2, I2C, SPI, ACPI/platform...)
 #   	all_inputs: 1  +USB, Bluetooth and virtual devices (uinput/uhid)
