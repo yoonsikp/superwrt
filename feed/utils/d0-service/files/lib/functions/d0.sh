@@ -3,19 +3,30 @@
 SLOTS="1 2 3 4 5 6"
 config_load d0-service
 config_get DESKTOPS 0 desktops /srv/desktops
-RUNLXC=/run/d0-lxc/lxc      # LXC's folder for the running desktops: NAME/config, sanitized
-UNSAFE=/run/d0-lxc/unsafe   # NAME there: started with its own config (d0 start NAME --unsafe)
+RUNLXC=/run/d0-lxc/lxc   # LXC's folder for the running desktops: NAME/config, sanitized
+LXCPATH=$(sed -n 's/^[[:space:]]*lxc\.lxcpath[[:space:]]*=[[:space:]]*//p' /etc/lxc/lxc.conf 2>/dev/null)
+LXCPATH=${LXCPATH:-/srv/lxc}   # LXC's own folder: not ours, but a desktop's name may run from there
 
-# running_in FOLDER NAME. --filter: lxc-ls loads the config of every container it lists
+# running_in FOLDER NAME: asked of the kernel, not of LXC (whose tools load the container's config).
+# A running container's monitor listens on the socket "@FOLDER/NAME/command"; where that is too
+# long (106 bytes and more), on "@lxc/HASH/command", HASH being FNV-1a (64 bit) of FOLDER/NAME
+# (LXC 7.0: lxc_make_abstract_socket_name).
 running_in() {
-	lxc-ls -P "$1" --running -1 --filter "^$(printf %s "$2" | sed 's/[][\\.*^$+?(){}|]/\\&/g')\$" 2>/dev/null |
-		grep -qxF -- "$2"
+	local sock="$1/$2/command"
+	[ "$(printf %s "$sock" | wc -c)" -lt 106 ] || sock=lxc/$(python3 -c 'import sys
+h = 0xcbf29ce484222325
+for b in sys.argv[1].encode(): h = (h ^ b) * 0x100000001b3 & 0xffffffffffffffff
+print("%016x" % h)' "$1/$2")/command
+	awk -v s=" @$sock" 'substr($0, length($0) - length(s) + 1) == s { found = 1 } END { exit !found }' /proc/net/unix
 }
 # a desktop: a real folder with a config and a rootfs, no link on the way out of $DESKTOPS
 exists() { [ -f "$DESKTOPS/$1/config" ] && [ -d "$DESKTOPS/$1/rootfs" ] && [ ! -L "$DESKTOPS/$1" ] && [ ! -L "$DESKTOPS/$1/rootfs" ]; }
-# LXC's folder for desktop NAME: the desktops' own if it was started --unsafe
-home() { [ -e "$UNSAFE/$1" ] && echo "$DESKTOPS" || echo "$RUNLXC"; }
-running() { running_in "$(home "$1")" "$1"; }   # running NAME
+# home NAME -> LXC's folder NAME runs from: sanitized, or the desktops' own (d0 start NAME --unsafe,
+# or lxc-start by hand); fails if it runs from neither
+home() {
+	running_in "$RUNLXC" "$1" && { echo "$RUNLXC"; return; }
+	running_in "$DESKTOPS" "$1" && echo "$DESKTOPS"
+}
 slot_of() {  # slot_of NAME -> its slot's number; fails if no enabled slot names it
 	local n name off
 	for n in $SLOTS; do

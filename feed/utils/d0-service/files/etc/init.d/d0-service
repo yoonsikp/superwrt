@@ -89,8 +89,8 @@ start() {
 	# Root only: slots and the login socket are reached through their own
 	# bind mounts (d0 gets each, a desktop only its own slot)
 	# (modes set explicitly: LuCI's rpcd runs this with umask 077)
-	mkdir -p /run/d0 "$RUNLXC" "$UNSAFE" /run/d0-lxc/guard
-	chmod 700 /run/d0 "$UNSAFE"
+	mkdir -p /run/d0 "$RUNLXC" /run/d0-lxc/guard
+	chmod 700 /run/d0
 	chmod 711 /run/d0-lxc
 	chmod 711 "$RUNLXC" /run/d0-lxc/guard
 	# A slot (root's) holds one folder per service, each owned by the user
@@ -138,7 +138,7 @@ start() {
 		config_get ctr "$n" container_name
 		case $ctr in */*|.|..) logger -t d0-service "slot $n not started: container_name '$ctr' isn't a name"; continue ;; esac
 		[ "$off" = 0 ] && [ -n "$ctr" ] && exists "$ctr" || continue
-		running "$ctr" || d0 start "$ctr" 2>/dev/null   # it logs what it says
+		d0 start "$ctr" 2>/dev/null   # it logs what it says; a running one it leaves alone
 	done
 }
 
@@ -155,7 +155,7 @@ stop() {
 	done
 	wait
 	for n in $SLOTS; do entry_point_down "$n"; done
-	rm -rf "$RUNLXC" "$UNSAFE"
+	rm -rf "$RUNLXC"
 	running_in "$D0_DIR" "$D0_NAME" && lxc-stop -P "$D0_DIR" -n "$D0_NAME" -t 2
 	d0_down
 	# only if it runs: stopping a stopped procd service prints "Command failed: Not found"
