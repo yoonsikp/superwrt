@@ -2,8 +2,8 @@
 """d0-sanitize SLOT NAME < config: desktop NAME's config as d0 start gives it to LXC.
 
 stdin   the owner's file (/srv/lxc/NAME/config): text to this program, never read by LXC
-stdout  common.conf, the slot's ID range and the rootfs (always, whatever the file says),
-        then the file's approved lines in their order, then userns.conf
+stdout  common.conf, the slot's ID range, the rootfs and the slot's folders (always, whatever
+        the file says), then the file's approved lines in their order, then userns.conf
 stderr  each line left out
 """
 import os
@@ -13,6 +13,7 @@ import sys
 LXCPATH = os.environ.get("LXCPATH", "/srv/lxc")
 COMMON = "/usr/share/lxc/config/common.conf"
 USERNS = "/usr/share/lxc/config/userns.conf"
+RUN = "/run/d0-lxc"
 
 # key -> the one value allowed
 VERBATIM = {
@@ -41,26 +42,19 @@ def parse(text):
             yield key, " ".join(value.split()) if equals else None
 
 
-def mount(value, slot):
-    """The mount line if it is the slot, its dev or share folder, the guard or a render node."""
+def mount(value):
+    """The mount line if it is a render node."""
     if len(value.split()) == 4:
         value += " 0 0"
-    run = f"/run/d0-lxc/{slot}"
-    fixed = (
-        f"{run}/slot mnt/slot none bind,create=dir 0 0",
-        f"{run}/dev mnt/dev none bind,ro,create=dir 0 0",
-        f"{run}/share mnt/share none rbind,rslave,optional,create=dir 0 0",
-        "/run/d0-lxc/guard mnt/unpriv none bind,ro,idmap=container,create=dir 0 0",
-    )
-    return value if value in fixed or RENDER.fullmatch(value) else None
+    return value if RENDER.fullmatch(value) else None
 
 
-def approved(key, value, slot):
+def approved(key, value):
     """The value to pass on, or None."""
     if value is None:
         return None
     if key == "lxc.mount.entry":
-        return mount(value, slot)
+        return mount(value)
     if VERBATIM.get(key) == value or (key in MATCH and MATCH[key].fullmatch(value)):
         return value
     return None
@@ -74,6 +68,9 @@ def sanitize(text, slot, name):
         f"lxc.idmap = u 0 {slot * 1000000} 65536",   # without a map the desktop would be privileged
         f"lxc.idmap = g 0 {slot * 1000000} 65536",
         f"lxc.rootfs.path = {rootfs}",               # without a rootfs it would run on the host's
+        f"lxc.mount.entry = {RUN}/{slot}/slot mnt/slot none bind,create=dir 0 0",
+        f"lxc.mount.entry = {RUN}/{slot}/dev mnt/dev none bind,ro,create=dir 0 0",
+        f"lxc.mount.entry = {RUN}/{slot}/share mnt/share none rbind,rslave,optional,create=dir 0 0",
     ]
     # in the file, these only repeat what is fixed
     redundant = {"lxc.include": (COMMON, USERNS), "lxc.rootfs.path": (rootfs,)}
@@ -81,7 +78,9 @@ def sanitize(text, slot, name):
     for key, value in parse(text):
         if key == "lxc.idmap" or value in redundant.get(key, ()):
             continue
-        value_out = approved(key, value, slot)
+        if key == "lxc.mount.entry" and value and value.startswith(RUN + "/"):
+            continue   # the slot's folders are fixed too, whichever slot the file names
+        value_out = approved(key, value)
         if value_out is None:
             left_out.append(key if value is None else f"{key} = {value}")
         else:

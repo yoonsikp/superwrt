@@ -10,6 +10,9 @@ HEAD = [
     "lxc.idmap = u 0 3000000 65536",
     "lxc.idmap = g 0 3000000 65536",
     "lxc.rootfs.path = dir:/srv/lxc/desktop3/rootfs",
+    "lxc.mount.entry = /run/d0-lxc/3/slot mnt/slot none bind,create=dir 0 0",
+    "lxc.mount.entry = /run/d0-lxc/3/dev mnt/dev none bind,ro,create=dir 0 0",
+    "lxc.mount.entry = /run/d0-lxc/3/share mnt/share none rbind,rslave,optional,create=dir 0 0",
 ]
 TAIL = ["lxc.include = /usr/share/lxc/config/userns.conf"]
 failed = 0
@@ -58,22 +61,23 @@ lxc.include = /usr/share/lxc/config/userns.conf
     "lxc.net.0.link = br-lan",
     "lxc.net.0.flags = up",
     "lxc.net.0.hwaddr = 10:66:6a:7c:6b:da",
-    "lxc.mount.entry = /run/d0-lxc/3/slot mnt/slot none bind,create=dir 0 0",
     "lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0",
     "lxc.rootfs.options = idmap=container",
 ], 2)
 
 check("empty file: still unprivileged, on its own rootfs", "", [], 0)
 
-check("our four mount lines, the share without its last two fields", """
+check("the slot's folders in the file, for this slot, another one or the guard: fixed, so dropped quietly", """
 lxc.mount.entry = /run/d0-lxc/3/dev mnt/dev none bind,ro,create=dir 0 0
+lxc.mount.entry = /run/d0-lxc/1/slot mnt/slot none bind,create=dir 0 0
 lxc.mount.entry = /run/d0-lxc/guard mnt/unpriv none bind,ro,idmap=container,create=dir 0 0
 lxc.mount.entry =   /run/d0-lxc/3/share\tmnt/share none rbind,rslave,optional,create=dir
-""", [
-    "lxc.mount.entry = /run/d0-lxc/3/dev mnt/dev none bind,ro,create=dir 0 0",
-    "lxc.mount.entry = /run/d0-lxc/guard mnt/unpriv none bind,ro,idmap=container,create=dir 0 0",
-    "lxc.mount.entry = /run/d0-lxc/3/share mnt/share none rbind,rslave,optional,create=dir 0 0",
-], 0)
+lxc.mount.entry = /run/d0-lxc/3/slot etc none bind,create=dir,suid,dev 0 0
+""", [], 0)
+
+check("a render node without its last two fields", """
+lxc.mount.entry =  /dev/dri/renderD129\tdev/dri/renderD129 none bind,optional,create=file
+""", ["lxc.mount.entry = /dev/dri/renderD129 dev/dri/renderD129 none bind,optional,create=file 0 0"], 0)
 
 hostile = """
 lxc.hook.pre-start = /bin/sh -c 'id > /pwned'
@@ -120,8 +124,9 @@ LXC.ARCH = linux64
 lxc.arch
 = value without a key
 """
-# '= value without a key' has an empty key: skipped like a blank line
-check("hostile: nothing passes", hostile, [], len(hostile.strip().splitlines()) - 1)
+# '= value without a key' has an empty key: skipped like a blank line; /run/d0-lxc lines are dropped quietly
+check("hostile: nothing passes", hostile, [],
+      sum("= /run/d0-lxc/" not in line for line in hostile.strip().splitlines()) - 1)
 
 check("an idmap of its own is replaced, not passed", """
 lxc.idmap = u 0 0 4294967295
@@ -159,13 +164,14 @@ for args in (["0", "x"], ["7", "x"], ["12", "x"], ["", "x"], ["3", "../x"], ["3"
     print("ok  " if ok else "FAIL", "refuses arguments", args)
 
 rc, out, err = run("lxc.mount.entry = /run/d0-lxc/3/slot mnt/slot none bind,create=dir 0 0", slot="1", name="work-1")
-ok = out[1:4] == ["lxc.idmap = u 0 1000000 65536", "lxc.idmap = g 0 1000000 65536",
-                  "lxc.rootfs.path = dir:/srv/lxc/work-1/rootfs"] and len(out) == 5 and len(err) == 1
+ok = out[1:5] == ["lxc.idmap = u 0 1000000 65536", "lxc.idmap = g 0 1000000 65536",
+                  "lxc.rootfs.path = dir:/srv/lxc/work-1/rootfs",
+                  "lxc.mount.entry = /run/d0-lxc/1/slot mnt/slot none bind,create=dir 0 0"] and len(out) == 8 and not err
 failed += not ok
-print("ok  " if ok else "FAIL", "slot 1: its own range and rootfs, another slot's mount left out")
+print("ok  " if ok else "FAIL", "slot 1: its own range, rootfs and folders, whatever slot the file names")
 
 rc, out, err = run("", name="my desk_1.old")
-ok = rc == 0 and out[3] == "lxc.rootfs.path = dir:/srv/lxc/my desk_1.old/rootfs" and len(out) == 5
+ok = rc == 0 and out[3] == "lxc.rootfs.path = dir:/srv/lxc/my desk_1.old/rootfs" and len(out) == 8
 failed += not ok
 print("ok  " if ok else "FAIL", "a name with a space, an underscore and a dot")
 
