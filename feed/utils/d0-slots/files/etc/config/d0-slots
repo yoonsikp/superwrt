@@ -1,12 +1,11 @@
 # Apply changes: /etc/init.d/d0-slots restart
-#   compositor '0': path, all_inputs, show_system (open the host login)
-#   slot '1'..'6': container_name ('': none started), wayland, audio_out, audio_full (recording too), disabled
+#   compositor '0': path, all_inputs, show_system (login terminal)
+#   	all_inputs: 0  built-in only (PS/2, I2C, SPI, ACPI/platform...)
+#   	all_inputs: 1  +USB, Bluetooth and virtual devices (uinput/uhid)
+#   slot '1'..'6': container_name, wayland, audio_out, audio_full, disabled
 
 config compositor '0'
 	option path '/rom/usr/share/lxc-system/d0'
-	# Input devices d0's sway uses (/usr/libexec/d0-devices):
-	#   0  built-in only (PS/2, I2C, SPI, ACPI/platform...)
-	#   1  all: also USB, Bluetooth and virtual devices (uinput/uhid)
 	option all_inputs '1'
 	option show_system '0'
 
