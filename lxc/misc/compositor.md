@@ -161,7 +161,7 @@ else the first one, e.g. `acpi_video0`), links it at `/run/backlight` and
 gives the display group (gid 65000) write access to its `brightness`.
 d0 gets just `brightness` and `max_brightness` at `/run/backlight/`
 (the rest of `/sys` stays read-only). The two `bindsym XF86MonBrightness…`
-lines in the host's `/etc/sway/config` template are ready to uncomment. A
+lines in the host's `/etc/d0/sway_config` template are ready to uncomment. A
 copy kept from an older image doesn't have them: copy them from
 `/rom/etc/d0/sway_config`. No backlight: no mount, the keys do nothing.
 

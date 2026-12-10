@@ -17,6 +17,6 @@ Install `pavucontrol` or `pulsemixer` inside the container to change the volume,
 - **How a desktop reaches it:** the socket sits in the desktop's slot next to the Wayland one, at `/mnt/slot/pulse/native`. No sound devices and no extra mount in the desktop's config; just `PULSE_SERVER` set and the desktop's own sound server masked.
 - **Full sound for one desktop:** `option audio_full '1'` in its slot's section of `/etc/config/d0`, then restart the desktop service; that desktop's proxy passes everything, recording included.
 - **Permissions:** the proxy runs as d0's `audio` user, which can't reach the Wayland sockets or the login. The host's socket folder is open only to that user and root, so without the compositor a desktop has no way in.
-- **Package upgrades:** `apk upgrade` keeps the three changed files and writes the package's versions beside them as `*.apk-new`; the running PulseAudio isn't restarted. Compare and delete the `.apk-new` files afterwards.
+- **Package upgrades:** our files have their own names (`d0-pulse`, `d0.pa`, `client.conf.d/d0.conf`), so an `apk upgrade` of the PulseAudio packages doesn't touch them.
 - **Testing:** done in an OpenWrt 25.12.6 chroot without a sound card: start-up, socket permissions, playback as an ordinary user, module loading, and the hotplug command.
 
