@@ -1,4 +1,4 @@
-# Apply changes: /etc/init.d/d0 restart
+# Apply changes: /etc/init.d/d0-slots restart
 #   compositor '0': path, all_inputs, show_system (open the host login)
 #   slot '1'..'6': container_name ('': none started), wayland, audio_out, audio_full (recording too), disabled
 

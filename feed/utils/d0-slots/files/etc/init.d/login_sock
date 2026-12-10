@@ -11,7 +11,7 @@ USE_PROCD=1
 # to d0's compositor user (uid 65000, see build-rootfs.sh), mode 0600. In its own folder
 # because socat recreates the socket on restart (a mount of the socket file
 # itself would keep pointing at the old one).
-# Starts at boot (enabled by the image build); /etc/init.d/d0 also
+# Starts at boot (enabled by the image build); /etc/init.d/d0-slots also
 # starts and stops it.
 
 SOCK=/run/d0/login/login.sock

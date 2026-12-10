@@ -43,12 +43,12 @@ editable command line or failsafe mode.
 ## Open
 
 - [ ] **The overlay can replace system files.** p3 isn't verified: whoever
-      can write to it can shadow any file of the verified root, e.g. `/etc/init.d/d0`,
+      can write to it can shadow any file of the verified root, e.g. `/etc/init.d/d0-slots`,
       `/etc/rc.common` or `/usr/bin/lxc-start`. Options:
   - [ ] Discard the overlay outside an allowlist at boot
 - [x] **Unfiltered PulseAudio only for chosen desktops**: the second,
       open socket. A desktop gets everything only with `audio_full=1` in
-      `/etc/config/d0` (its `sec_pulse -a`), through its own slot.
+      `/etc/config/d0-slots` (its `sec_pulse -a`), through its own slot.
 - [ ] **`sec_pulse`**:
   - [ ] one user (`audio`) for all slots: a desktop that takes over its
         `sec_pulse` reaches the others' (harmless, they're filtered) and

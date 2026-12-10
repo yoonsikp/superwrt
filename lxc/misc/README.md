@@ -65,7 +65,7 @@ N * 1000000).
 5. **Start and check:**
 
    ```sh
-   /etc/init.d/d0 restart
+   /etc/init.d/d0-slots restart
    ```
 
 ## Notes

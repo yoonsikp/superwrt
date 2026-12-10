@@ -8,11 +8,11 @@ STOP=10                               # stop early on shutdown
 # fstab mounts such as /srv, and the network are up):
 #   1. /run/d0/1..6 (the slots) and the Ctrl+Alt+0 login
 #      bridge (/etc/init.d/login_sock)
-#   2. d0, the trusted compositor (/etc/config/d0: compositor '0')
+#   2. d0, the trusted compositor (/etc/config/d0-slots: compositor '0')
 #   3. each slot's container (slot N: container_name), once d0's sockets are up
 #      (each gets its slot through /run/d0-lxc, see below)
 # There is no console on the screen (kernel built without VTs, kernel-config).
-#   /etc/init.d/d0 start|stop|restart|enable|disable
+#   /etc/init.d/d0-slots start|stop|restart|enable|disable
 # Enabled by the image build (the ImageBuilder enables every init script);
 # a 'disable' lasts until the next sysupgrade.
 
@@ -20,7 +20,7 @@ SLOTS="1 2 3 4 5 6"
 LXCPATH=$(sed -n 's/^[[:space:]]*lxc\.lxcpath[[:space:]]*=[[:space:]]*//p' \
 	/etc/lxc/lxc.conf 2>/dev/null)
 LXCPATH=${LXCPATH:-/srv/lxc}
-config_load d0
+config_load d0-slots
 config_get D0_PATH 0 path /rom/usr/share/lxc-system/d0
 D0_DIR=${D0_PATH%/*} D0_NAME=${D0_PATH##*/}
 
@@ -114,8 +114,8 @@ d0_down() {
 
 start() {
 	# uci reads a file it can't parse as empty: stop rather than run on defaults
-	if [ -e /etc/config/d0 ] && ! err=$(uci show d0 2>&1 >/dev/null); then
-		logger -t d0-slots "not started, /etc/config/d0: $err"
+	if [ -e /etc/config/d0-slots ] && ! err=$(uci show d0-slots 2>&1 >/dev/null); then
+		logger -t d0-slots "not started, /etc/config/d0-slots: $err"
 		return 1
 	fi
 

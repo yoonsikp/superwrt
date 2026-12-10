@@ -14,7 +14,7 @@ define Package/d0-slots
 endef
 
 define Package/d0-slots/conffiles
-/etc/config/d0
+/etc/config/d0-slots
 /etc/d0/sway_config
 endef
 
