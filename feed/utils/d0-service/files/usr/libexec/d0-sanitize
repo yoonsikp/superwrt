@@ -86,7 +86,7 @@ def sanitize(text, slot, name):
         if key == "lxc.mount.entry" and value and value.startswith(RUN + "/"):
             continue   # the slot's folders are fixed too, whichever slot the file names
         if key == "lxc.cgroup2.devices.allow":
-            continue   # for a privileged desktop; userns.conf clears the device filter
+            continue   # an unprivileged desktop (userns.conf) clears the device filter
         value_out = approved(key, value)
         if value_out is None:
             left_out.append(key if value is None else f"{key} = {value}")
