@@ -6,7 +6,7 @@ containers in their slots, shares sound, sets the backlight.
 ```
 etc/config/d0-slots                           settings: d0's input, each slot's container and sound
 etc/init.d/d0-slots                           starts d0 and the desktops, makes their slots /run/d0/N
-etc/init.d/login_sock                   the root login socket for d0 (/run/d0/login)
+etc/init.d/d0-login                     the root login socket for d0 (/run/d0/login)
 etc/profile.d/resize.sh                 that login's terminal size: BusyBox resize when the size is 0x0
 etc/init.d/d0-pulse                     PulseAudio's system instance (state in /etc/pulse-state)
 etc/uci-defaults/50-d0-pulse            switches off the pulseaudio-daemon package's own start script

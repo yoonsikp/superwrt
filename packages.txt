@@ -305,7 +305,7 @@ d0-slots
 pulseaudio-daemon
 pulseaudio-profiles
 pulseaudio-tools
-# the Ctrl+Alt+0 login (/etc/init.d/login_sock)
+# the Ctrl+Alt+0 login (/etc/init.d/d0-login)
 socat
 # /usr/libexec/d0-devices is Python
 python3-light

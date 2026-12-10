@@ -16,7 +16,7 @@ Video/Wayland only (audio is separate).
 ```
 OpenWrt host ── /etc/init.d/d0-slots ──┬─ d0  /rom/usr/share/lxc-system/d0 (read-only)
   no VTs (no console on the screen)   │    seatd + sway + sec_ctx_wl; card0, renderD128, /dev/input
-  login_sock: /bin/login on           │    slots' wayland/ + pulse/, login/ (each mounted)
+  d0-login: /bin/login on             │    slots' wayland/ + pulse/, login/ (each mounted)
   /run/d0/login/login.sock       │
                                       ├─ desktop1  /run/d0-lxc/1/slot at /mnt/slot (wayland/, pulse/), renderD128 opt.
                                       └─ …desktop6
@@ -55,7 +55,7 @@ OpenWrt host ── /etc/init.d/d0-slots ──┬─ d0  /rom/usr/share/lxc-sys
    sysupgrade updates it with the rest of the system.
 
 3. **On the box:** nothing to do. The ImageBuilder enables every init
-   script in the image, so `d0-slots` and `login_sock` start at boot.
+   script in the image, so `d0-slots` and `d0-login` start at boot.
    Without rebooting: `/etc/init.d/d0-slots start`.
 
    `/etc/init.d/d0-slots disable` stops it starting at boot, but only until
@@ -100,7 +100,7 @@ does the reverse.
 | `lxc/patches/sunshine/` | Sunshine in a desktop: libvirtualhid patch for Wayland keyboard/mouse input, build instructions |
 | `feed/utils/d0-slots/files/etc/d0/sway_config` | **local sway settings** (outputs, keyboard layout), edited on the host |
 | `feed/utils/d0-slots/files/etc/init.d/d0-slots` | starts/stops d0 and the desktops |
-| `feed/utils/d0-slots/files/etc/init.d/login_sock` | Ctrl+Alt+0 host side: `socat` runs `/bin/login` per connection |
+| `feed/utils/d0-slots/files/etc/init.d/d0-login` | Ctrl+Alt+0 host side: `socat` runs `/bin/login` per connection |
 | `feed/utils/d0-slots/files/etc/profile.d/resize.sh` | that login's terminal size: its pty (made by socat) starts at 0×0, so BusyBox `resize` asks the terminal; run `resize` again after the window changes size |
 | `feed/utils/d0-slots/files/etc/init.d/backlight` | the screen backlight for d0 (brightness keys): picks the device, links it at `/run/backlight` |
 
@@ -597,7 +597,7 @@ In a chroot on x86_64 (headless sway, pixman; no LXC, GPU or real input):
 | Tagged window via `desktop2` | on workspace `desktop2`, fullscreen, mark `desktop2`, not focused (marks since replaced by the title label, tested below) |
 | `login-shell`, run through sway's `exec` like the key binding | from `desktop1`: opens on `SYSTEM` (untagged); pressed again, or after Ctrl+Alt+1: focuses the same window, no duplicate; connected to a stand-in login bridge |
 | Ctrl+Alt+0 pressed 2× and 3× quickly | one login (previous version: two) |
-| Login terminal size: `login-shell`'s foot command, a stand-in host side (socat `EXEC`, `pty`, like `login_sock`) sourcing `resize.sh` 1 s after connecting (as after the password), Alpine's BusyBox `resize` | 1920×1080: 0×0 → 54×213; 800×600: 0×0 → 30×88 (foot's grid: 9×20 px cells); no stray output. Run at once instead, it gets foot's opening size (25×77) |
+| Login terminal size: `login-shell`'s foot command, a stand-in host side (socat `EXEC`, `pty`, like `d0-login`) sourcing `resize.sh` 1 s after connecting (as after the password), Alpine's BusyBox `resize` | 1920×1080: 0×0 → 54×213; 800×600: 0×0 → 30×88 (foot's grid: 9×20 px cells); no stray output. Run at once instead, it gets foot's opening size (25×77) |
 | Login window appears after switching to `desktop1` | still opens on `SYSTEM` (without the assign: on `desktop1`) |
 | Tagged window (via `desktop2`) with app id `system-login-shell` | stays on `desktop2`; not taken for the login (Ctrl+Alt+0 twice with it open: one real login on `SYSTEM`) |
 | sec_ctx_wl (20 fresh sockets) | 20/20 work (way-secure 0.2.0: 1/20) |
@@ -731,7 +731,7 @@ radeonsi, iris, crocus, softpipe; libgallium needs no libLLVM, d0
 sway and the desktops work on AMD (radeonsi) and Intel (iris).
 
 Unprivileged desktop, with the real `/etc/init.d/d0-slots` (sourced as
-rc.common does, umask 077; login_sock stubbed) under LXC 5.0.3 here:
+rc.common does, umask 077; d0-login stubbed) under LXC 5.0.3 here:
 d0 (headless), desktop2 unprivileged (Debian 13, cage + Brave 158,
 root = host 200000, the range before desktop*N* = *N* × 1000000) and desktop3
 privileged, side by side:

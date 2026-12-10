@@ -140,7 +140,7 @@ else
 		die "the Mesa build failed, or libgallium still needs libLLVM"
 fi
 
-# 6. Users: display 65000 (not 1000: a privileged desktop's first user; = user in init.d/login_sock),
+# 6. Users: display 65000 (not 1000: a privileged desktop's first user; = user in init.d/d0-login),
 #    audio 65001 (sec_pulse; = group of the host's /run/pulse-share). Then our files
 log "users, files"
 run 'getent group seat >/dev/null || addgroup -S seat
