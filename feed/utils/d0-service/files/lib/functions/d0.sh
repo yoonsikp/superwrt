@@ -38,3 +38,27 @@ exists() { [ -f "$DESKTOPS/$1/config" ] && [ -d "$DESKTOPS/$1/rootfs" ] && [ ! -
 # /proc/mounts has a folder's real path, and /run is a link (to /tmp/run)
 is_mount() { grep -q " $(readlink -f "$1") " /proc/mounts; }
 mounted() { is_mount "/run/d0-lxc/$1/$2"; }   # mounted N slot|dev
+
+# Every slot gets a private entry point: /run/d0-lxc/N, owned by its desktop's root
+# (host uid N * 1000000, as d0-sanitize writes its ID range), 0700, with its slot
+# folder bind-mounted at .../slot: LXC sets up a desktop's mounts as that user,
+# which can't get through the root-only /run/d0. Beside it, .../dev: device files
+# the host gives this desktop (its own tmpfs: /run is nodev). d0-sanitize writes
+# the mount lines for both. Non-root host users get through neither folder.
+# /run/d0-lxc/guard (empty) is for a container with its own config (lxc/misc/README.md,
+# "By hand"): mounted with idmap=container, it can't start without an ID map.
+entry_point_up() {  # entry_point_up N: /run/d0-lxc/N, with the slot /run/d0/N at slot, and dev
+	mkdir -p "/run/d0-lxc/$1/slot" "/run/d0-lxc/$1/dev"
+	chmod 711 /run/d0-lxc
+	chmod 700 "/run/d0-lxc/$1"
+	chown "$(($1 * 1000000)):$(($1 * 1000000))" "/run/d0-lxc/$1"
+	mounted "$1" slot || mount --bind "/run/d0/$1" "/run/d0-lxc/$1/slot"
+	mounted "$1" dev || mount -t tmpfs -o nosuid,noexec,mode=755,size=64k tmpfs "/run/d0-lxc/$1/dev"
+}
+entry_point_down() {
+	[ -d "/run/d0-lxc/$1" ] || return 0
+	mounted "$1" slot && umount "/run/d0-lxc/$1/slot"
+	mounted "$1" dev && umount "/run/d0-lxc/$1/dev"
+	rmdir "/run/d0-lxc/$1/slot" "/run/d0-lxc/$1/dev" "/run/d0-lxc/$1" 2>/dev/null
+	return 0
+}
