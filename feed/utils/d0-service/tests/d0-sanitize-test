@@ -136,6 +136,13 @@ lxc.mount.entry = /dev/dri/renderD12\u0668 dev/dri/renderD12\u0668 none bind,opt
 lxc.arch = linux64\u00a0
 """, ["lxc.arch = linux64"], 3)   # the last one passes: a no-break space at the end is trimmed like a space
 
+names = ["jelly", "jelly.lan", "media-1.home.lan", "3", "3d.7", "A" * 63, "a" * 31 + "." + "a" * 32]
+check("host names: dots, digits first, 64 characters", "".join(f"lxc.uts.name = {n}\n" for n in names),
+      [f"lxc.uts.name = {n}" for n in names], 0)
+names = ["jelly.", ".lan", "a..b", "-x.lan", "x-.lan", "a b", "a/b", "a_b", "A" * 64, "a" * 32 + "." + "a" * 32]
+check("host names: empty label, hyphen at an end, other characters, 65 characters",
+      "".join(f"lxc.uts.name = {n}\n" for n in names), [], len(names))
+
 check("the last of a repeated key is LXC's; each one is checked", """
 lxc.uts.name = one
 lxc.uts.name = two
