@@ -1,9 +1,9 @@
 #!/bin/sh
 # d0's root filesystem: Alpine x86_64 with sway (patched), seatd, foot, Mesa (no LLVM), sec_ctx_wl
 #   lxc/d0/build-rootfs.sh OUTDIR    -> two ways into an image:
-#     OUTDIR/d0-base-VERSION.tar.zst (rootfs/): the d0-base package's source (feed/utils/d0-base).
+#     OUTDIR/d0-base-VERSION.tar.zst (config, rootfs/): the d0-base package's source (feed/utils/d0-base).
 #       VERSION: today's date and the last commit to lxc/d0
-#     OUTDIR/files: the same rootfs and d0's LXC config, for image.sh -F OUTDIR/files (without d0-base)
+#     OUTDIR/files: the same two, for image.sh -F OUTDIR/files (without d0-base)
 # As a normal user it runs in a user namespace: that user is root, its /etc/subuid, /etc/subgid ranges the
 # other IDs (needs uidmap). Owners don't matter in the image (erofs --all-root). Not x86_64: qemu-user-static.
 # Env: ALPINE=3.23, MIRROR, EXTRA_CA=FILE (trusted during the build only), SWAY_SOURCE=FILE (+ SWAY_SHA512),
@@ -173,8 +173,8 @@ cleanup; trap - EXIT INT TERM
 
 log "packing"
 TAR=$OUT/d0-base-$V.tar.zst
-cp "$HERE/../../feed/utils/d0-base/files/config" "$D0/config"
-tar -C "$D0" -c rootfs | zstd -q -T0 -19 -o "$TAR"
+cp "$HERE/config" "$D0/config"
+tar -C "$D0" -c config rootfs | zstd -q -T0 -19 -o "$TAR"
 
 # The output to the user who ran this
 if [ "${BUILD_USERNS:-}" = 1 ]; then chown -R 0:0 "$OUT"

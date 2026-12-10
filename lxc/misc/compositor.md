@@ -93,7 +93,7 @@ does the reverse.
 | `lxc/d0/Makefile` | builds `sec_ctx_wl` and `sec_pulse` (inside the build) |
 | `feed/utils/d0-slots/files/usr/libexec/d0-devices` | on the host: which input devices and GPU cards d0 gets (the device files' group), and their fake udev database (`/run/d0-udev`, d0's `/run/udev`, read-only) |
 | `feed/utils/d0-slots/files/etc/config/d0-slots` | host settings: d0 and the slots (below) |
-| `feed/utils/d0-base/files/config` | d0's LXC config, used from `/rom` (read-only, verified) |
+| `lxc/d0/config` | d0's LXC config, used from `/rom` (read-only, verified) |
 | `lxc/misc/desktop.conf` | the config every desktop image carries (LXC's base, devices, render node, FUSE, TUN); a desktop from an image: [README.md](README.md) |
 | `README.md`, "Autostart a graphical session" | for desktop1…6: their session (nested sway) as a systemd user service, `desktop-session.service` |
 | `lxc/patches/kwin/` | KWin patch for nested scrolling (a KDE desktop) |
