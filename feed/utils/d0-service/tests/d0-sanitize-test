@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""Checks for ../files/usr/libexec/d0-sanitize. Run: python3 -B d0-sanitize-test"""
+import os
+import subprocess
+import sys
+
+TOOL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../files/usr/libexec/d0-sanitize")
+HEAD = [
+    "lxc.include = /usr/share/lxc/config/common.conf",
+    "lxc.idmap = u 0 3000000 65536",
+    "lxc.idmap = g 0 3000000 65536",
+    "lxc.rootfs.path = dir:/srv/lxc/desktop3/rootfs",
+]
+TAIL = ["lxc.include = /usr/share/lxc/config/userns.conf"]
+failed = 0
+
+
+def run(config, slot="3", name="desktop3"):
+    r = subprocess.run([sys.executable, "-B", TOOL, slot, name], input=config.encode(), capture_output=True)
+    return r.returncode, r.stdout.decode().splitlines(), r.stderr.decode().splitlines()
+
+
+def check(what, config, passed, left_out, **kw):
+    """The output is HEAD + passed + TAIL, and exactly left_out lines are reported."""
+    global failed
+    rc, out, err = run(config, **kw)
+    ok = rc == 0 and out == HEAD + passed + TAIL and len(err) == left_out
+    failed += not ok
+    print("ok  " if ok else "FAIL", what)
+    if not ok:
+        print("   out:", out[len(HEAD):-1], "\n   err:", err)
+
+
+# a real desktop's file: everything kept but its device line and its old share line
+check("desktop3", """
+# Template used to create this container: /usr/share/lxc/templates/lxc-download
+#lxc.include = /usr/share/lxc/config/nesting.conf
+lxc.include = /usr/share/lxc/config/common.conf
+lxc.arch = linux64
+lxc.rootfs.path = dir:/srv/lxc/desktop3/rootfs
+lxc.uts.name = desktop3
+lxc.net.0.type = veth
+lxc.net.0.link = br-lan
+lxc.net.0.flags = up
+lxc.net.0.hwaddr = 10:66:6a:7c:6b:da
+lxc.mount.entry = /run/d0-lxc/3/slot mnt/slot none bind,create=dir 0 0
+lxc.cgroup2.devices.allow = c 226:128 rwm
+lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0
+lxc.mount.entry = /mnt/share mnt/share none rbind,rslave,optional,create=dir
+lxc.idmap = u 0 -3 65536
+lxc.idmap = g 0 -3000000 65536
+lxc.rootfs.options = idmap=container
+lxc.include = /usr/share/lxc/config/userns.conf
+""", [
+    "lxc.arch = linux64",
+    "lxc.uts.name = desktop3",
+    "lxc.net.0.type = veth",
+    "lxc.net.0.link = br-lan",
+    "lxc.net.0.flags = up",
+    "lxc.net.0.hwaddr = 10:66:6a:7c:6b:da",
+    "lxc.mount.entry = /run/d0-lxc/3/slot mnt/slot none bind,create=dir 0 0",
+    "lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0",
+    "lxc.rootfs.options = idmap=container",
+], 2)
+
+check("empty file: still unprivileged, on its own rootfs", "", [], 0)
+
+check("our four mount lines, the share without its last two fields", """
+lxc.mount.entry = /run/d0-lxc/3/dev mnt/dev none bind,ro,create=dir 0 0
+lxc.mount.entry = /run/d0-lxc/guard mnt/unpriv none bind,ro,idmap=container,create=dir 0 0
+lxc.mount.entry =   /run/d0-lxc/3/share\tmnt/share none rbind,rslave,optional,create=dir
+""", [
+    "lxc.mount.entry = /run/d0-lxc/3/dev mnt/dev none bind,ro,create=dir 0 0",
+    "lxc.mount.entry = /run/d0-lxc/guard mnt/unpriv none bind,ro,idmap=container,create=dir 0 0",
+    "lxc.mount.entry = /run/d0-lxc/3/share mnt/share none rbind,rslave,optional,create=dir 0 0",
+], 0)
+
+hostile = """
+lxc.hook.pre-start = /bin/sh -c 'id > /pwned'
+lxc.hook.mount = /tmp/x
+lxc.net.0.script.up = /tmp/x
+lxc.include = /etc/shadow
+lxc.include = /usr/share/lxc/config/common.conf.d/../../../../../etc/passwd
+lxc.rootfs.path = dir:/
+lxc.rootfs.path = dir:/srv/lxc/desktop1/rootfs
+lxc.rootfs.path = zfs:pool/other
+lxc.rootfs.options = idmap=container,rw
+lxc.mount.entry = / mnt/host none rbind 0 0
+lxc.mount.entry = /run/d0-lxc/1/slot mnt/slot none bind,create=dir 0 0
+lxc.mount.entry = /run/d0-lxc/3/slot/../../1/slot mnt/slot none bind,create=dir 0 0
+lxc.mount.entry = /run/d0-lxc/3/slot mnt/slot none bind,create=dir,suid,dev 0 0
+lxc.mount.entry = /run/d0-lxc/3/slot etc none bind,create=dir 0 0
+lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD129 none bind,optional,create=file 0 0
+lxc.mount.entry = /dev/dri/card0 dev/dri/card0 none bind,optional,create=file 0 0
+lxc.mount.entry = /dev/sda dev/sda none bind,optional,create=file 0 0
+lxc.mount.fstab = /tmp/fstab
+lxc.mount.auto = proc:rw sys:rw
+lxc.cap.keep = sys_admin
+lxc.cap.drop =
+lxc.seccomp.profile =
+lxc.cgroup2.devices.allow = a
+lxc.net.0.type = phys
+lxc.net.0.type = none
+lxc.net.0.link = eth0
+lxc.net.1.type = veth
+lxc.net.0.hwaddr = 10:66:6a:7c:6b
+lxc.namespace.keep = net pid
+lxc.namespace.share.net = 1
+lxc.log.file = /etc/rc.local
+lxc.console.logfile = /etc/rc.local
+lxc.sysctl.kernel.modprobe = /tmp/x
+lxc.init.uid = 0
+lxc.environment = LD_PRELOAD=/x.so
+lxc.uts.name = a b
+lxc.uts.name = -x
+lxc.arch = linux64 lxc.hook.pre-start = /x
+lxc.apparmor.profile = unconfined
+lxc.ephemeral = 1
+LXC.ARCH = linux64
+lxc.arch
+= value without a key
+"""
+# '= value without a key' has an empty key: skipped like a blank line
+check("hostile: nothing passes", hostile, [], len(hostile.strip().splitlines()) - 1)
+
+check("an idmap of its own is replaced, not passed", """
+lxc.idmap = u 0 0 4294967295
+lxc.idmap = g 0 0 4294967295
+lxc.idmap = u 0 100000 65536
+""", [], 0)
+
+check("look-alike letters and digits are not letters and digits", """
+lxc.uts.name = de\u017fktop
+lxc.net.0.hwaddr = 10:66:6a:7c:6b:d\u0661
+lxc.mount.entry = /dev/dri/renderD12\u0668 dev/dri/renderD12\u0668 none bind,optional,create=file 0 0
+lxc.arch = linux64\u00a0
+""", ["lxc.arch = linux64"], 3)   # the last one passes: a no-break space at the end is trimmed like a space
+
+check("the last of a repeated key is LXC's; each one is checked", """
+lxc.uts.name = one
+lxc.uts.name = two
+""", ["lxc.uts.name = one", "lxc.uts.name = two"], 0)
+
+check("carriage returns, no final newline, a NUL",
+      "lxc.arch = linux64\r\nlxc.uts.name = ok\r\nlxc.hook.start = \xff\x00x", ["lxc.arch = linux64", "lxc.uts.name = ok"], 1)
+
+for args in (["0", "x"], ["7", "x"], ["12", "x"], ["", "x"], ["3", "../x"], ["3", "a/b"], ["3", ""], ["3"], []):
+    r = subprocess.run([sys.executable, "-B", TOOL, *args], input=b"", capture_output=True)
+    ok = r.returncode != 0 and not r.stdout
+    failed += not ok
+    print("ok  " if ok else "FAIL", "refuses arguments", args)
+
+rc, out, err = run("lxc.mount.entry = /run/d0-lxc/3/slot mnt/slot none bind,create=dir 0 0", slot="1", name="work-1")
+ok = out[1:4] == ["lxc.idmap = u 0 1000000 65536", "lxc.idmap = g 0 1000000 65536",
+                  "lxc.rootfs.path = dir:/srv/lxc/work-1/rootfs"] and len(out) == 5 and len(err) == 1
+failed += not ok
+print("ok  " if ok else "FAIL", "slot 1: its own range and rootfs, another slot's mount left out")
+
+sys.exit(1 if failed else 0)
