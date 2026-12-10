@@ -39,12 +39,16 @@ OpenWrt host ── /etc/init.d/d0 ──┬─ d0  /rom/usr/share/lxc-system/d0
    under qemu-user (e.g. on an aarch64 build host). Checked
    against the release checksum; ~294 MB, ~88 MB in the squashfs.
    `/etc/d0.packages` inside lists every package version. The result is
-   `~/d0-out/d0-base-VERSION.tar.zst`, the source of the `d0-base` package
-   (`feed/utils/d0-base`: the script prints its version and hash lines).
+   `~/d0-out/files` (the rootfs and d0's LXC config), and an archive of the
+   rootfs for the `d0-base` package (`feed/utils/d0-base`, optional).
 
 2. **In the image:** `packages.txt` lists `d0-slots` (the host side,
-   `feed/utils/d0-slots`) and `d0-base`. The default rootfs size
-   (image.sh `-r`, 192 MiB) has room for it.
+   `feed/utils/d0-slots`); d0 itself comes with `-F`. The default rootfs
+   size (image.sh `-r`, 192 MiB) has room for it:
+
+   ```sh
+   ./builder/image.sh -F files-boot -F ~/d0-out/files -p packages.txt ~/openwrt
+   ```
 
    It ends up in the main squashfs at `/usr/share/lxc-system/d0/rootfs`;
    d0 runs it from `/rom/...`, which nothing can write to. A

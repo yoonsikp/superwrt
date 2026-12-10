@@ -1,6 +1,6 @@
 # d0-slots
 
-The host side of the desktops: starts d0 (the compositor, package `d0-base`) and the desktop
+The host side of the desktops: starts d0 (the compositor: `image.sh -F`, or the package `d0-base`) and the desktop
 containers in their slots, shares sound, sets the backlight.
 
 ```

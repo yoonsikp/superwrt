@@ -295,10 +295,11 @@ ethtool
 usbutils
 coreutils-stty
 
-# The desktops (feed/utils): d0-slots starts d0, the compositor (d0-base, its Alpine rootfs),
-# and the desktop containers. What it uses, from the official repositories:
-d0-base
+# The desktops (feed/utils/d0-slots): starts d0, the compositor, and the desktop containers.
+# d0 itself comes with image.sh -F (lxc/desktop0/build-rootfs.sh), or as the package d0-base
+# (feed/utils/d0-base: a released archive; add d0-base here and CONFIG_PACKAGE_d0-base=m to diffconfig)
 d0-slots
+# what d0-slots uses, from the official repositories:
 # its PulseAudio (/etc/init.d/d0-pulse, lxc/desktop0/audio.md); profiles: ALSA mixer paths
 # (hardware volume); tools: pactl (hotplug), paplay, ...
 pulseaudio-daemon
