@@ -14,7 +14,7 @@ on:
         default: v25.12.6
       firstboot:
         description: First-boot script (empty for none)
-        default: firstboot/ec25.sh
+        default: scripts/ec25.sh
       name:
         description: Variant name (image.sh -n)
         default: default

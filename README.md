@@ -30,7 +30,7 @@ git clone https://github.com/yoonsikp/superwrt/ && cd superwrt
 MESA_LLVM=1 lxc/d0/build-rootfs.sh ./d0-out
 
 # Create final image with specified packages
-./builder/image.sh -F ./boot-files -F ./d0-out/files -f ./firstboot/ec25.sh ./builder/openwrt
+./builder/image.sh -F ./boot-files -F ./d0-out/files -f ./scripts/ec25.sh ./builder/openwrt
 ```
 
 ## d0: the central compositor
@@ -130,7 +130,7 @@ packages.txt  - packages for image.sh (on top of the target defaults)
 
 feed/         - local package feed (d0-service, d0-base, openzfs, drm-xe, hid-multitouch-custom)
 boot-files/   - files added to every image (inittab, verified boot, sysupgrade)
-firstboot/    - sample first-boot (uci-defaults) scripts
+scripts/      - sample first-boot (uci-defaults) scripts
 patches/      - kernel patches (backport disable `kmod-fb`, kernel module signing, DRM: no EBUSY for a hidden cursor plane, PARTUUID in partition events)
 lxc/          - secure compositor, desktop patches, and container builder
 ```

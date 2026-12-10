@@ -39,7 +39,7 @@ release asset (tag `d0-base-VERSION`), or copy it into `<openwrt-dir>/dl/`; add 
 
 ```sh
 ./builder/image.sh [options] <openwrt-dir>
-./builder/image.sh -n lab -f firstboot/example.sh ~/openwrt
+./builder/image.sh -n lab -f scripts/example.sh ~/openwrt
 ./builder/image.sh -k ~/sb-keys -F boot-files -F ~/d0-out/files ~/openwrt   # with d0
 ```
 Output: `*-uki-efi.img.gz` (README "Disk layout"). 
@@ -65,7 +65,7 @@ Usage: ./builder/image.sh [options] <openwrt-dir>
 Example
 ```
 SW_EFI_STUB=$(find ~/x86-stub -name linuxx64.efi.stub) ./builder/image.sh -n test7  \
--F ./boot-files -F ~/d0-out/files -f ./firstboot/ec25.sh -p ./packages.txt -s builder/splash.bmp  ~/openwrt
+-F ./boot-files -F ~/d0-out/files -f ./scripts/ec25.sh -p ./packages.txt -s builder/splash.bmp  ~/openwrt
 ```
 
 

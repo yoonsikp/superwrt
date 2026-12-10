@@ -1,5 +1,5 @@
 #!/bin/sh
-# Example first-boot script. image.sh -f firstboot/example.sh installs it as
+# Example first-boot script. image.sh -f scripts/example.sh installs it as
 # /etc/uci-defaults/99-example. It runs on first boot, after a factory
 # reset, and after every sysupgrade (the image brings it back); it is
 # deleted after it exits 0, retried next boot otherwise.
