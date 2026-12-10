@@ -14,10 +14,10 @@ Video/Wayland only (audio is separate).
 | Ctrl+Alt (alone) | the desktop label: the window's title bar (`[desktopN] …`) over the top of the screen, for 3 s; held: until 3 s after release (shown for 3 s after every switch, 5 s when a desktop's window opens) |
 
 ```
-OpenWrt host ── /etc/init.d/d0-slots ──┬─ d0  /rom/usr/share/lxc-system/d0 (read-only)
+OpenWrt host ── /etc/init.d/d0-slots ─┬─ d0  /rom/usr/share/lxc-system/d0 (read-only)
   no VTs (no console on the screen)   │    seatd + sway + sec_ctx_wl; card0, renderD128, /dev/input
   d0-login: /bin/login on             │    slots' wayland/ + pulse/, login/ (each mounted)
-  /run/d0/login/login.sock       │
+  /run/d0/login/login.sock            │
                                       ├─ desktop1  /run/d0-lxc/1/slot at /mnt/slot (wayland/, pulse/), renderD128 opt.
                                       └─ …desktop6
 ```
