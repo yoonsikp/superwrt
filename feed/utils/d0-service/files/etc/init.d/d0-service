@@ -36,7 +36,9 @@ exists() { [ -f "$DESKTOPS/$1/config" ] && [ -d "$DESKTOPS/$1/rootfs" ] && [ ! -
 # the mount lines for both. Non-root host users get through neither folder.
 # /run/d0-lxc/guard (empty) is for a container run by LXC itself (lxc/misc/README.md,
 # "By hand"): mounted with idmap=container, it can't start without an ID map.
-mounted() { grep -q " /run/d0-lxc/$1/$2 " /proc/mounts; }   # mounted N slot|dev
+# /proc/mounts has a folder's real path, and /run is a link (to /tmp/run)
+is_mount() { grep -q " $(readlink -f "$1") " /proc/mounts; }
+mounted() { is_mount "/run/d0-lxc/$1/$2"; }   # mounted N slot|dev
 entry_point_up() {  # entry_point_up N: /run/d0-lxc/N, with the slot /run/d0/N at slot, and dev
 	mkdir -p "/run/d0-lxc/$1/slot" "/run/d0-lxc/$1/dev"
 	chmod 711 /run/d0-lxc
@@ -72,18 +74,18 @@ d0_up() {
 		mkdir -p "$D0/$n-wayland" "$D0/$n-pulse"
 		chown 65000:65000 "$D0/$n-wayland"   # a slot without the folder: d0's socket goes nowhere
 		chown 65001:65001 "$D0/$n-pulse"
-		[ -d "/run/d0/$n/wayland" ] && ! grep -q " $D0/$n-wayland " /proc/mounts &&
+		[ -d "/run/d0/$n/wayland" ] && ! is_mount "$D0/$n-wayland" &&
 			mount --bind "/run/d0/$n/wayland" "$D0/$n-wayland"
-		[ -d "/run/d0/$n/pulse" ] && ! grep -q " $D0/$n-pulse " /proc/mounts &&
+		[ -d "/run/d0/$n/pulse" ] && ! is_mount "$D0/$n-pulse" &&
 			mount --bind "/run/d0/$n/pulse" "$D0/$n-pulse"
 	done
 	if [ -d /run/d0/login ]; then
 		mkdir -p "$D0/login"
-		grep -q " $D0/login " /proc/mounts || mount --bind /run/d0/login "$D0/login"
+		is_mount "$D0/login" || mount --bind /run/d0/login "$D0/login"
 	fi
 	if [ -d /run/pulse-share ]; then
 		mkdir -p "$D0/pulse-share"
-		grep -q " $D0/pulse-share " /proc/mounts || mount --bind /run/pulse-share "$D0/pulse-share"
+		is_mount "$D0/pulse-share" || mount --bind /run/pulse-share "$D0/pulse-share"
 	fi
 	/usr/libexec/d0-devices 2>&1 | logger -t d0-service
 }
