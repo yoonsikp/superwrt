@@ -10,6 +10,7 @@ HEAD = [
     "lxc.idmap = u 0 3000000 65536",
     "lxc.idmap = g 0 3000000 65536",
     "lxc.rootfs.path = dir:/srv/desktops/desktop3/rootfs",
+    "lxc.rootfs.options = nodev",
     "lxc.mount.entry = /run/d0-lxc/3/slot mnt/slot none bind,create=dir 0 0",
     "lxc.mount.entry = /run/d0-lxc/3/dev mnt/dev none bind,ro,create=dir 0 0",
     "lxc.mount.entry = /run/d0-lxc/3/share mnt/share none rbind,rslave,optional,create=dir 0 0",
@@ -23,15 +24,17 @@ def run(config, slot="3", name="desktop3"):
     return r.returncode, r.stdout.decode().splitlines(), r.stderr.decode().splitlines()
 
 
-def check(what, config, passed, left_out, **kw):
-    """The output is HEAD + passed + TAIL, and exactly left_out lines are reported."""
+def check(what, config, passed, left_out, mapped=False, **kw):
+    """The output is HEAD + passed + TAIL, and exactly left_out lines are reported.
+    mapped: the file asks for idmap=container, so HEAD's rootfs options have it too."""
     global failed
     rc, out, err = run(config, **kw)
-    ok = rc == 0 and out == HEAD + passed + TAIL and len(err) == left_out
+    head = [line.replace("= nodev", "= idmap=container,nodev") if mapped else line for line in HEAD]
+    ok = rc == 0 and out == head + passed + TAIL and len(err) == left_out
     failed += not ok
     print("ok  " if ok else "FAIL", what)
     if not ok:
-        print("   out:", out[len(HEAD):-1], "\n   err:", err)
+        print("   out:", out, "\n   err:", err)
 
 
 # a real desktop's file: everything kept but its device line and its old share line
@@ -62,8 +65,7 @@ lxc.include = /usr/share/lxc/config/userns.conf
     "lxc.net.0.flags = up",
     "lxc.net.0.hwaddr = 10:66:6a:7c:6b:da",
     "lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0",
-    "lxc.rootfs.options = idmap=container",
-], 1)
+], 1, mapped=True)
 
 check("empty file: still unprivileged, on its own rootfs", "", [], 0)
 
@@ -85,6 +87,10 @@ check("render nodes have three digits", "".join(
 
 check("LXC's three names for 64-bit x86", "lxc.arch = x86_64\nlxc.arch = amd64\nlxc.arch = i686\n",
       ["lxc.arch = x86_64", "lxc.arch = amd64"], 1)
+
+check("rootfs options: nodev always; idmap=container if the file has it; nothing else",
+      "lxc.rootfs.options = idmap=container,nodev\nlxc.rootfs.options = nodev\nlxc.rootfs.options = idmap=container\n"
+      "lxc.rootfs.options = dev\nlxc.rootfs.options = idmap=container,dev\nlxc.rootfs.options =\n", [], 3, mapped=True)
 
 hostile = """
 lxc.hook.pre-start = /bin/sh -c 'id > /pwned'
@@ -173,14 +179,14 @@ for args in (["0", "x"], ["7", "x"], ["12", "x"], ["", "x"], ["3", "../x"], ["3"
     print("ok  " if ok else "FAIL", "refuses arguments", args)
 
 rc, out, err = run("lxc.mount.entry = /run/d0-lxc/3/slot mnt/slot none bind,create=dir 0 0", slot="1", name="work-1")
-ok = out[1:5] == ["lxc.idmap = u 0 1000000 65536", "lxc.idmap = g 0 1000000 65536",
-                  "lxc.rootfs.path = dir:/srv/desktops/work-1/rootfs",
-                  "lxc.mount.entry = /run/d0-lxc/1/slot mnt/slot none bind,create=dir 0 0"] and len(out) == 8 and not err
+ok = out[1:6] == ["lxc.idmap = u 0 1000000 65536", "lxc.idmap = g 0 1000000 65536",
+                  "lxc.rootfs.path = dir:/srv/desktops/work-1/rootfs", "lxc.rootfs.options = nodev",
+                  "lxc.mount.entry = /run/d0-lxc/1/slot mnt/slot none bind,create=dir 0 0"] and len(out) == 9 and not err
 failed += not ok
 print("ok  " if ok else "FAIL", "slot 1: its own range, rootfs and folders, whatever slot the file names")
 
 rc, out, err = run("", name="my desk_1.old")
-ok = rc == 0 and out[3] == "lxc.rootfs.path = dir:/srv/desktops/my desk_1.old/rootfs" and len(out) == 8
+ok = rc == 0 and out[3] == "lxc.rootfs.path = dir:/srv/desktops/my desk_1.old/rootfs" and len(out) == 9
 failed += not ok
 print("ok  " if ok else "FAIL", "a name with a space, an underscore and a dot")
 

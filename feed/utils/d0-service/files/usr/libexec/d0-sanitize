@@ -2,8 +2,8 @@
 """d0-sanitize SLOT NAME < config: desktop NAME's config as d0 start gives it to LXC.
 
 stdin   the owner's file (/srv/desktops/NAME/config): text to this program, never read by LXC
-stdout  common.conf, the slot's ID range, the rootfs and the slot's folders (always, whatever
-        the file says), then the file's approved lines in their order, then userns.conf
+stdout  common.conf, the slot's ID range, the rootfs (no device files) and the slot's folders
+        (always, whatever the file says), then the file's approved lines in their order, then userns.conf
 stderr  each line left out
 """
 import os
@@ -17,7 +17,6 @@ RUN = "/run/d0-lxc"
 
 # key -> the one value allowed
 VERBATIM = {
-    "lxc.rootfs.options": "idmap=container",
     "lxc.net.0.type": "veth",
     "lxc.net.0.link": "br-lan",
     "lxc.net.0.flags": "up",
@@ -63,19 +62,25 @@ def approved(key, value):
 def sanitize(text, slot, name):
     """-> (lines for LXC, lines left out)."""
     rootfs = f"dir:{DESKTOPS}/{name}/rootfs"
+    pairs = list(parse(text))
+    # the file chooses whether its files are the desktop's root's through the ID map (idmap=container)
+    # or already on disk; nodev either way: a device file that came with the rootfs must not open
+    # the host's device (userns.conf leaves no device filter: a desktop can't make device files)
+    options = "idmap=container,nodev" if ("lxc.rootfs.options", "idmap=container") in pairs else "nodev"
     fixed = [
         f"lxc.include = {COMMON}",
         f"lxc.idmap = u 0 {slot * 1000000} 65536",   # without a map the desktop would be privileged
         f"lxc.idmap = g 0 {slot * 1000000} 65536",
         f"lxc.rootfs.path = {rootfs}",               # without a rootfs it would run on the host's
+        f"lxc.rootfs.options = {options}",
         f"lxc.mount.entry = {RUN}/{slot}/slot mnt/slot none bind,create=dir 0 0",
         f"lxc.mount.entry = {RUN}/{slot}/dev mnt/dev none bind,ro,create=dir 0 0",
         f"lxc.mount.entry = {RUN}/{slot}/share mnt/share none rbind,rslave,optional,create=dir 0 0",
     ]
     # in the file, these only repeat what is fixed
-    redundant = {"lxc.include": (COMMON, USERNS)}
+    redundant = {"lxc.include": (COMMON, USERNS), "lxc.rootfs.options": ("idmap=container", "nodev", options)}
     passed, left_out = [], []
-    for key, value in parse(text):
+    for key, value in pairs:
         if key in ("lxc.idmap", "lxc.rootfs.path") or value in redundant.get(key, ()):
             continue
         if key == "lxc.mount.entry" and value and value.startswith(RUN + "/"):
