@@ -32,9 +32,12 @@ RUNLXC=/run/d0-lxc/lxc   # LXC's folder for the running desktops: NAME/config, s
 # long (106 bytes and more), on "@lxc/HASH/command", HASH being FNV-1a (64 bit) of FOLDER/NAME
 # (LXC 7.0: lxc_make_abstract_socket_name).
 running_in() {
-	local sock="$1/$2/command"
+	local line sock="$1/$2/command"
 	[ "$(printf %s "$sock" | wc -c)" -lt 106 ] || sock=lxc/$(/usr/libexec/d0-fnv1a "$1/$2")/command
-	awk -v s=" @$sock" 'substr($0, length($0) - length(s) + 1) == s { found = 1 } END { exit !found }' /proc/net/unix
+	while read -r line; do
+		case $line in *" @$sock") return 0 ;; esac   # a line ending in the socket's name
+	done < /proc/net/unix
+	return 1
 }
 # a desktop: a real folder with a config and a rootfs, no link on the way out of $DESKTOPS
 exists() { [ -f "$DESKTOPS/$1/config" ] && [ -d "$DESKTOPS/$1/rootfs" ] && [ ! -L "$DESKTOPS/$1" ] && [ ! -L "$DESKTOPS/$1/rootfs" ]; }
