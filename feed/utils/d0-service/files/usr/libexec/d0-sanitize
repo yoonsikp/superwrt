@@ -63,12 +63,6 @@ def sanitize(text, slot, name):
     """-> (lines for LXC, lines left out)."""
     rootfs = f"dir:{DESKTOPS}/{name}/rootfs"
     pairs = list(parse(text))
-    # the file chooses whether its files are the desktop's root's through the ID map (idmap=container)
-    # or already on disk; as in LXC, its last lxc.rootfs.options line counts. nodev either way: a
-    # device file that came with the rootfs must not open the host's device (userns.conf leaves no
-    # device filter: a desktop can't make device files)
-    last = [value for key, value in pairs if key == "lxc.rootfs.options" and value is not None][-1:]
-    options = "idmap=container,nodev" if "idmap=container" in "".join(last).split(",") else "nodev"
     fixed = [
         f"lxc.include = {COMMON}",
         f"lxc.idmap = u 0 {slot * 1000000} 65536",   # without a map the desktop would be privileged
@@ -86,6 +80,7 @@ def sanitize(text, slot, name):
         if key in ("lxc.idmap", "lxc.rootfs.path") or value in redundant.get(key, ()):
             continue
         if key == "lxc.rootfs.options" and value is not None and set(value.split(",")) <= {"idmap=container", "nodev", ""}:
+            options = "idmap=container,nodev" if "idmap=container" in value.split(",") else "nodev"
             continue   # nothing asked that the fixed line doesn't decide
         if key == "lxc.mount.entry" and value and value.startswith(RUN + "/"):
             continue   # the slot's folders are fixed too, whichever slot the file names
