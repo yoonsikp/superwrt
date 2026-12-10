@@ -88,9 +88,14 @@ check("render nodes have three digits", "".join(
 check("LXC's three names for 64-bit x86", "lxc.arch = x86_64\nlxc.arch = amd64\nlxc.arch = i686\n",
       ["lxc.arch = x86_64", "lxc.arch = amd64"], 1)
 
-check("rootfs options: nodev always; idmap=container if the file has it; nothing else",
-      "lxc.rootfs.options = idmap=container,nodev\nlxc.rootfs.options = nodev\nlxc.rootfs.options = idmap=container\n"
-      "lxc.rootfs.options = dev\nlxc.rootfs.options = idmap=container,dev\nlxc.rootfs.options =\n", [], 3, mapped=True)
+O = "lxc.rootfs.options = "
+check("rootfs options: as in LXC the last line counts (mapped)", O + "nodev\n" + O + "idmap=container\n", [], 0, mapped=True)
+check("rootfs options: the last line counts (not mapped)", O + "idmap=container\n" + O + "nodev\n", [], 0)
+check("rootfs options: an empty last line clears", O + "idmap=container\n" + O + "\n", [], 0)
+check("rootfs options: both in one line", O + "idmap=container,nodev\n", [], 0, mapped=True)
+check("rootfs options: anything else is left out; idmap=container beside it still counts",
+      O + "dev\n" + O + "ro,idmap=container\n", [], 2, mapped=True)
+check("rootfs options: nodev without the line", "", [], 0)
 
 hostile = """
 lxc.hook.pre-start = /bin/sh -c 'id > /pwned'
@@ -141,7 +146,7 @@ lxc.arch
 # lines are fixed, so the file's are dropped quietly, as is a devices.allow line
 check("hostile: nothing passes", hostile, [],
       sum("= /run/d0-lxc/" not in line and not line.startswith(("lxc.rootfs.path", "lxc.cgroup2.devices.allow"))
-          for line in hostile.strip().splitlines()) - 1)
+          for line in hostile.strip().splitlines()) - 1, mapped=True)   # its "idmap=container,rw": mapped, rw left out
 
 check("an idmap of its own is replaced, not passed", """
 lxc.idmap = u 0 0 4294967295
