@@ -33,8 +33,8 @@ MESA_LLVM=1 lxc/desktop0/build-rootfs.sh ./d0-out
 ./builder/image.sh -F ./files-boot -F ./d0-out/files -f ./firstboot/ec25.sh ./builder/openwrt
 ```
 
-## desktop0: the central compositor
-The `desktop` service will first start `desktop0`, which is a minimal Alpine container with Sway (Wayland) and a PulseAudio proxy installed. After that, the containers are started in order from `/srv/lxc`, each desktop receiving a tagged Wayland socket that can only output to a single workspace - fullscreen for direct GPU scanout. Pressing `Ctrl+Alt+<n>` switches to the `[n]`th workspace. Holding `Ctrl+Alt` will flash the current desktop number. Lastly, press `Ctrl+Alt+0` for a trusted login shell. 
+## d0: the central compositor
+The `d0` service will first start a minimal Alpine container with Sway (Wayland) and a PulseAudio proxy installed (`./lxc/desktop0`). After that, the containers are started in order from `/srv/lxc`, each desktop receiving a tagged Wayland socket that can only output to a single workspace - fullscreen for direct GPU scanout. Pressing `Ctrl+Alt+<n>` switches to the `[n]`th workspace. Holding `Ctrl+Alt` will flash the current desktop number. Lastly, press `Ctrl+Alt+0` for a trusted login shell. 
 
 Create a container, either from the Luci-LXC Page, or with the following command on the host:
 
