@@ -25,7 +25,7 @@ VERBATIM = {
 # key -> what its value must look like (re.A: a-z and 0-9 only, no look-alike letters)
 LABEL = r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"   # of a host name: no hyphen first or last
 MATCH = {
-    "lxc.uts.name": re.compile(rf"(?!.{{65}}){LABEL}(\.{LABEL})*", re.A | re.I),   # at most 64, the kernel's limit
+    "lxc.uts.name": re.compile(rf"(?!.{{65}}){LABEL}(\.{LABEL})*\.?", re.A | re.I),   # at most 64, the kernel's limit
     "lxc.net.0.hwaddr": re.compile(r"[0-9a-f]{2}(:[0-9a-f]{2}){5}", re.A | re.I),
 }
 RENDER = re.compile(r"/dev/dri/(renderD[0-9]+) dev/dri/\1 none bind,optional,create=file 0 0")
