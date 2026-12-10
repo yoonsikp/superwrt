@@ -31,3 +31,10 @@ slot_of() {  # slot_of NAME -> its slot's number; fails if no enabled slot names
 	done
 	return 1
 }
+
+# a desktop: a real folder with a config and a rootfs, no link on the way out of $DESKTOPS
+exists() { [ -f "$DESKTOPS/$1/config" ] && [ -d "$DESKTOPS/$1/rootfs" ] && [ ! -L "$DESKTOPS/$1" ] && [ ! -L "$DESKTOPS/$1/rootfs" ]; }
+
+# /proc/mounts has a folder's real path, and /run is a link (to /tmp/run)
+is_mount() { grep -q " $(readlink -f "$1") " /proc/mounts; }
+mounted() { is_mount "/run/d0-lxc/$1/$2"; }   # mounted N slot|dev

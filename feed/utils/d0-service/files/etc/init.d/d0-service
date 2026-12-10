@@ -26,10 +26,7 @@ config_get D0_PATH 0 path /rom/usr/share/lxc-system/d0
 config_get DESKTOPS 0 desktops /srv/desktops
 D0_DIR=${D0_PATH%/*} D0_NAME=${D0_PATH##*/}
 RUNLXC=/run/d0-lxc/lxc   # LXC's folder for the running desktops: NAME/config, sanitized
-. /lib/functions/d0.sh   # running_in, home, slot_of
-
-# a desktop: a real folder with a config and a rootfs, no link on the way out of $DESKTOPS
-exists() { [ -f "$DESKTOPS/$1/config" ] && [ -d "$DESKTOPS/$1/rootfs" ] && [ ! -L "$DESKTOPS/$1" ] && [ ! -L "$DESKTOPS/$1/rootfs" ]; }
+. /lib/functions/d0.sh   # running_in, home, slot_of, exists, is_mount, mounted
 
 # Every slot gets a private entry point: /run/d0-lxc/N, owned by its desktop's root
 # (host uid N * 1000000, as d0-sanitize writes its ID range), 0700, with its slot
@@ -39,9 +36,6 @@ exists() { [ -f "$DESKTOPS/$1/config" ] && [ -d "$DESKTOPS/$1/rootfs" ] && [ ! -
 # the mount lines for both. Non-root host users get through neither folder.
 # /run/d0-lxc/guard (empty) is for a container with its own config (lxc/misc/README.md,
 # "By hand"): mounted with idmap=container, it can't start without an ID map.
-# /proc/mounts has a folder's real path, and /run is a link (to /tmp/run)
-is_mount() { grep -q " $(readlink -f "$1") " /proc/mounts; }
-mounted() { is_mount "/run/d0-lxc/$1/$2"; }   # mounted N slot|dev
 entry_point_up() {  # entry_point_up N: /run/d0-lxc/N, with the slot /run/d0/N at slot, and dev
 	mkdir -p "/run/d0-lxc/$1/slot" "/run/d0-lxc/$1/dev"
 	chmod 711 /run/d0-lxc
