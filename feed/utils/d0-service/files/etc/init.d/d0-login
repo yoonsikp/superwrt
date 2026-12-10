@@ -1,8 +1,8 @@
 #!/bin/sh /etc/rc.common
 # Keep START/STOP/USE_PROCD within the first lines: rpcd (LuCI's Startup
 # page) only reads the first 11 lines of an init script.
-START=98                              # just before d0-slots (S99)
-STOP=11                               # after d0-slots (K10)
+START=98                              # just before d0-service (S99)
+STOP=11                               # after d0-service (K10)
 USE_PROCD=1
 
 # Host side of Ctrl+Alt+0 in d0: /bin/login (password) on a pty for
@@ -11,7 +11,7 @@ USE_PROCD=1
 # to d0's compositor user (uid 65000, see build-rootfs.sh), mode 0600. In its own folder
 # because socat recreates the socket on restart (a mount of the socket file
 # itself would keep pointing at the old one).
-# Starts at boot (enabled by the image build); /etc/init.d/d0-slots also
+# Starts at boot (enabled by the image build); /etc/init.d/d0-service also
 # starts and stops it.
 
 SOCK=/run/d0/login/login.sock

@@ -1,15 +1,15 @@
 # d0: the trusted compositor (sway + seatd, see lxc/misc/compositor.md).
 # Its own LXC directory is /rom/usr/share/lxc-system (lxc-start -P, from
-# /etc/init.d/d0-slots), apart from the desktops'. Like the root filesystem
+# /etc/init.d/d0-service), apart from the desktops'. Like the root filesystem
 # next to it, this file is part of the image and used straight from /rom
 # (the read-only, verified erofs): neither the overlay nor root can change it.
 # By hand: lxc-attach -P /rom/usr/share/lxc-system -n d0 Settings meant to be changed live in
-# /etc/d0/sway_config and /etc/config/d0-slots.
+# /etc/d0/sway_config and /etc/config/d0-service.
 
 lxc.uts.name = d0
 lxc.rootfs.path = dir:/rom/usr/share/lxc-system/d0/rootfs
 # Unprivileged: root in d0 is host uid/gid 100000 (display 165000,
-# audio 165001); desktops N get N * 1000000. /etc/init.d/d0-slots, backlight
+# audio 165001); desktops N get N * 1000000. /etc/init.d/d0-service, backlight
 # and the hotplug scripts read the number from the uid line below.
 lxc.idmap = u 0 100000 65536
 lxc.idmap = g 0 100000 65536
@@ -80,7 +80,7 @@ lxc.mount.entry = tmpfs dev/shm tmpfs rw,nosuid,nodev,noexec,mode=1777,create=di
 # can't reach any slot or the login socket. LXC sets up these mounts as
 # d0's root (host 100000), which can't pass it either: like a
 # desktop, d0 gets an entry point, /run/d0-lxc/0 (100000, 0700),
-# where /etc/init.d/d0-slots bind-mounts each folder: each slot's wayland/
+# where /etc/init.d/d0-service bind-mounts each folder: each slot's wayland/
 # (N-wayland, mounted at /run/display/N, where sec_ctx_wl makes wayland-0), its
 # pulse/ (N-pulse, at /run/audio/N, below), login, pulse-share.
 # idmap=container: the host folders keep their owners (65000, 65001), seen
@@ -150,7 +150,7 @@ lxc.cgroup2.devices.allow = c 13:* rwm
 # container still starts without them)
 # Their owners are the host's. The host's /usr/libexec/d0-devices gives
 # the ones d0 gets (GPU cards; built-in input devices, or all with
-# all_inputs=1 in /etc/config/d0-slots) the group 100000 (d0's root:
+# all_inputs=1 in /etc/config/d0-service) the group 100000 (d0's root:
 # seatd opens them and hands them to sway), 0660; renderD* 0666. The others
 # stay the host root's: d0 can't open them, and its root isn't their
 # owner, so it can't chmod or chown them.

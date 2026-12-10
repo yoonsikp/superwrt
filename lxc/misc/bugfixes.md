@@ -49,7 +49,7 @@ next reboot:
 ```sh
 R=/rom/usr/share/lxc-system/d0/rootfs/usr/local/sbin/display-init
 sed 's/LIBSEAT_BACKEND=seatd$/LIBSEAT_BACKEND=seatd WLR_SCENE_DISABLE_DIRECT_SCANOUT=1/' $R > /tmp/display-init
-chmod 755 /tmp/display-init && mount --bind /tmp/display-init $R && /etc/init.d/d0-slots restart
+chmod 755 /tmp/display-init && mount --bind /tmp/display-init $R && /etc/init.d/d0-service restart
 ```
 
 ## 2. Refused frames: the screen keeps an old picture

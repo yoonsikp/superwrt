@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 """d0-devices: which input devices and GPU cards d0 (the compositor) gets.
 
-Run by /etc/init.d/d0-slots before d0 starts, and by /etc/hotplug.d/{input,drm}/50-d0
+Run by /etc/init.d/d0-service before d0 starts, and by /etc/hotplug.d/{input,drm}/50-d0-device
 when a device comes or goes. For each device it sets two things:
 
 1. Access. The device file's group becomes d0's root (its seatd opens the file for sway).
@@ -9,7 +9,7 @@ when a device comes or goes. For each device it sets two things:
 2. A description in /run/d0-udev, which d0 sees read-only as /run/udev. There is no
    udevd; libinput and wlroots only use a device that has one (what udev's input_id would write).
 
-Input: built-in devices only, or all of them with all_inputs=1 in /etc/config/d0-slots.
+Input: built-in devices only, or all of them with all_inputs=1 in /etc/config/d0-service.
 A device plugged in later is used once sway restarts (no udev events in d0).
 """
 import fcntl, glob, os, re, struct, subprocess
@@ -40,7 +40,7 @@ def read(path):
         return ""
 
 
-def uci(key, default):   # uci("d0-slots.0.path", ...)
+def uci(key, default):   # uci("d0-service.0.path", ...)
     out = subprocess.run(["uci", "-q", "get", key], capture_output=True, text=True).stdout.strip()
     return out or default
 
@@ -138,9 +138,9 @@ def describe(sysdir, tags, **props):
 
 
 os.umask(0o022)   # LuCI's rpcd runs us with 077; d0's users must be able to read OUT
-CONFIG = os.environ.get("CONFIG") or uci("d0-slots.0.path", "/rom/usr/share/lxc-system/d0") + "/config"
+CONFIG = os.environ.get("CONFIG") or uci("d0-service.0.path", "/rom/usr/share/lxc-system/d0") + "/config"
 GID = int(re.search(r"^lxc\.idmap = g 0 (\d+) ", read(CONFIG), re.M)[1])
-all_input = uci("d0-slots.0.all_inputs", "0") == "1"
+all_input = uci("d0-service.0.all_inputs", "0") == "1"
 for d in ("data", "tags/seat", "tags/master-of-seat", "tags/uaccess"):
     os.makedirs(f"{OUT}/{d}", exist_ok=True)
 fcntl.flock(os.open(OUT, os.O_RDONLY), fcntl.LOCK_EX)   # one run at a time (hotplug)

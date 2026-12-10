@@ -34,7 +34,7 @@ MESA_LLVM=1 lxc/d0/build-rootfs.sh ./d0-out
 ```
 
 ## d0: the central compositor
-The `d0-slots` service will first start `d0`, a minimal Alpine container with Sway (Wayland) and a PulseAudio proxy installed. After that, the containers from `/etc/config/d0-slots` are started in order, each container receiving a PulseAudio socket and a Wayland socket that only displays on a specific Sway workspace. Pressing `Ctrl+Alt+<n>` switches to the `[n]`th workspace (fullscreen by default). Holding `Ctrl+Alt` will flash the current workspace number. Lastly, `Ctrl+Alt+0` always brings you to a trusted login shell. 
+The `d0-service` service will first start `d0`, a minimal Alpine container with Sway (Wayland) and a PulseAudio proxy installed. After that, the containers from `/etc/config/d0-service` are started in order, each container receiving a PulseAudio socket and a Wayland socket that only displays on a specific Sway workspace. Pressing `Ctrl+Alt+<n>` switches to the `[n]`th workspace (fullscreen by default). Holding `Ctrl+Alt` will flash the current workspace number. Lastly, `Ctrl+Alt+0` always brings you to a trusted login shell. 
 
 Create a container, either from the Luci-LXC Page, or with the following command on the host:
 
@@ -55,7 +55,7 @@ lxc.cgroup2.devices.allow = c 226:128 rwm
 lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0
 ```
 
-Run `/etc/init.d/d0-slots restart` to load the new config. Attach to the container with `lxc-attach desktop1`, and run:
+Run `/etc/init.d/d0-service restart` to load the new config. Attach to the container with `lxc-attach desktop1`, and run:
 ```
 # Wayland (mouse, keyboard, display)
 export WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0
@@ -101,7 +101,7 @@ systemctl --user daemon-reload && systemctl --user enable --now desktop-session
 ```
 
 ## Desktop Configuration
-The configuration is read from `/etc/config/d0-slots`; after changing it: `/etc/init.d/d0-slots restart`. These are the default values if missing:
+The configuration is read from `/etc/config/d0-service`; after changing it: `/etc/init.d/d0-service restart`. These are the default values if missing:
 ```
 config compositor '0'
 	option path '/rom/usr/share/lxc-system/d0'
@@ -128,7 +128,7 @@ diffconfig    - build selection, based on the official x86/64 release
 kernel-config - extra kernel build flags (e.g. no VTs, lockdown mode)
 packages.txt  - packages for image.sh (on top of the target defaults)
 
-feed/         - local package feed (d0-slots, d0-base, openzfs, drm-xe, hid-multitouch-custom)
+feed/         - local package feed (d0-service, d0-base, openzfs, drm-xe, hid-multitouch-custom)
 files-boot/   - files added to every image (inittab, verified boot, sysupgrade)
 firstboot/    - sample first-boot (uci-defaults) scripts
 patches/      - kernel patches (backport disable `kmod-fb`, kernel module signing, DRM: no EBUSY for a hidden cursor plane, PARTUUID in partition events)

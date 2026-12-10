@@ -1,7 +1,7 @@
 # Local sway settings for d0 (the compositor). Mounted read-only into
 # d0 and included before its built-in policy (keys, desktop slots,
 # tagging), which can't be overridden here. Kept across sysupgrade.
-# Apply: /etc/init.d/d0-slots restart, or inside d0:
+# Apply: /etc/init.d/d0-service restart, or inside d0:
 #   su -s /bin/sh display -c 'SWAYSOCK=$(ls /run/user/65000/sway-ipc.*) swaymsg reload'
 #
 # Examples:

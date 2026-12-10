@@ -37,7 +37,7 @@ Don't pass `/dev/uinput` (`c 10:223`): it creates virtual input devices.
 
 A desktop's rootfs stores the IDs it sees inside (root 0, user 1000) and is
 idmapped (`README.md`, "Create"; works on ZFS), so its map can be any range.
-The map is still typed into its config by hand. Instead `/etc/init.d/d0-slots`
+The map is still typed into its config by hand. Instead `/etc/init.d/d0-service`
 could write it from the slot number at every start, in the config file
 itself (so LuCI and `lxc-attach` see what runs). Not built.
 
@@ -74,7 +74,7 @@ and ZFS tools of the box's version in the desktop. Untested here.
 - Files are stored with host IDs (300000+), as in a shifted rootfs, not
   plain 0 and 1000 as with idmapped binds.
 - Tied to one namespace: every start of the desktop makes a new one, so the
-  box has to zone it again each time (e.g. from `/etc/init.d/d0-slots`).
+  box has to zone it again each time (e.g. from `/etc/init.d/d0-service`).
 - `/dev/zfs` gives the desktop ZFS's whole control interface: more to trust
   than a bind. For sharing between desktops, idmapped binds are simpler;
   this is for one desktop that should own its snapshots.
@@ -82,6 +82,6 @@ and ZFS tools of the box's version in the desktop. Untested here.
 ## To do
 
 - [ ] A desktop's map from its slot (plan above): the rewrite in
-      `/etc/init.d/d0-slots`.
+      `/etc/init.d/d0-service`.
 - [ ] Shared disks: the script that makes the binds when a disk is
-      mounted (`list share` in `/etc/config/d0-slots`).
+      mounted (`list share` in `/etc/config/d0-service`).

@@ -1,7 +1,7 @@
 # d0
 
 The compositor container. What the host passes to it when it starts
-(`/etc/init.d/d0-slots` and `/usr/share/lxc-system/d0/config`).
+(`/etc/init.d/d0-service` and `/usr/share/lxc-system/d0/config`).
 
 ## Environment variables
 

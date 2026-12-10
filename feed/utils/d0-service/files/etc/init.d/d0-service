@@ -8,11 +8,11 @@ STOP=10                               # stop early on shutdown
 # fstab mounts such as /srv, and the network are up):
 #   1. /run/d0/1..6 (the slots) and the Ctrl+Alt+0 login
 #      bridge (/etc/init.d/d0-login)
-#   2. d0, the trusted compositor (/etc/config/d0-slots: compositor '0')
+#   2. d0, the trusted compositor (/etc/config/d0-service: compositor '0')
 #   3. each slot's container (slot N: container_name), once d0's sockets are up
 #      (each gets its slot through /run/d0-lxc, see below)
 # There is no console on the screen (kernel built without VTs, kernel-config).
-#   /etc/init.d/d0-slots start|stop|restart|enable|disable
+#   /etc/init.d/d0-service start|stop|restart|enable|disable
 # Enabled by the image build (the ImageBuilder enables every init script);
 # a 'disable' lasts until the next sysupgrade.
 
@@ -20,7 +20,7 @@ SLOTS="1 2 3 4 5 6"
 LXCPATH=$(sed -n 's/^[[:space:]]*lxc\.lxcpath[[:space:]]*=[[:space:]]*//p' \
 	/etc/lxc/lxc.conf 2>/dev/null)
 LXCPATH=${LXCPATH:-/srv/lxc}
-config_load d0-slots
+config_load d0-service
 config_get D0_PATH 0 path /rom/usr/share/lxc-system/d0
 D0_DIR=${D0_PATH%/*} D0_NAME=${D0_PATH##*/}
 
@@ -67,13 +67,13 @@ entry_point_down() {
 # mounts as that user, which can't pass the root-only /run/d0. Its entry
 # point /run/d0-lxc/0 (D0_ID, 0700) holds a bind mount of each folder it
 # needs. Its input devices and GPU cards: /usr/libexec/d0-devices (also run
-# by /etc/hotplug.d/{drm,input}/50-d0 for later ones).
+# by /etc/hotplug.d/{drm,input}/50-d0-device for later ones).
 D0=/run/d0-lxc/0
 D0_ID=$(sed -n 's/^lxc.idmap = u 0 \([0-9][0-9]*\) .*/\1/p' "$D0_PATH/config")   # what lxc-start uses
 
 d0_up() {
 	local n f
-	[ -n "$D0_ID" ] || { logger -t d0-slots "d0: no uid line in its config"; return 1; }
+	[ -n "$D0_ID" ] || { logger -t d0-service "d0: no uid line in its config"; return 1; }
 	mkdir -p "$D0"
 	chmod 711 /run/d0-lxc
 	chmod 700 "$D0"
@@ -95,7 +95,7 @@ d0_up() {
 		mkdir -p "$D0/pulse-share"
 		grep -q " $D0/pulse-share " /proc/mounts || mount --bind /run/pulse-share "$D0/pulse-share"
 	fi
-	/usr/libexec/d0-devices 2>&1 | logger -t d0-slots
+	/usr/libexec/d0-devices 2>&1 | logger -t d0-service
 }
 d0_down() {
 	local n
@@ -114,8 +114,8 @@ d0_down() {
 
 start() {
 	# uci reads a file it can't parse as empty: stop rather than run on defaults
-	if [ -e /etc/config/d0-slots ] && ! err=$(uci show d0-slots 2>&1 >/dev/null); then
-		logger -t d0-slots "not started, /etc/config/d0-slots: $err"
+	if [ -e /etc/config/d0-service ] && ! err=$(uci show d0-service 2>&1 >/dev/null); then
+		logger -t d0-service "not started, /etc/config/d0-service: $err"
 		return 1
 	fi
 
@@ -164,7 +164,7 @@ start() {
 	if ! running "$D0_NAME" "$D0_DIR" &&
 	   ! lxc-start -P "$D0_DIR" -n "$D0_NAME" -s "lxc.environment=D0_PULSE_FULL=${full#,}" \
 		-s "lxc.environment=D0_SHOW_SYSTEM=$show"; then
-		logger -t d0-slots "d0 (compositor) failed to start"
+		logger -t d0-service "d0 (compositor) failed to start"
 		return 1
 	fi
 
@@ -172,12 +172,12 @@ start() {
 	while [ -n "$first" ] && [ ! -S "/run/d0/$first/wayland/wayland-0" ] && [ $i -lt 30 ]; do
 		sleep 1; i=$((i + 1))
 	done
-	[ $i -lt 30 ] || logger -t d0-slots "d0 sockets not up after 30s, starting desktops anyway"
+	[ $i -lt 30 ] || logger -t d0-service "d0 sockets not up after 30s, starting desktops anyway"
 
 	for n in $SLOTS; do
 		config_get_bool off "$n" disabled 0
 		config_get ctr "$n" container_name
-		case $ctr in */*|.|..) logger -t d0-slots "slot $n not started: container_name '$ctr' isn't a name"; continue ;; esac
+		case $ctr in */*|.|..) logger -t d0-service "slot $n not started: container_name '$ctr' isn't a name"; continue ;; esac
 		[ "$off" = 0 ] && [ -n "$ctr" ] && exists "$ctr" || continue
 		running "$ctr" && continue
 		# an unprivileged desktop's root must map above d0's range (100000-165535),
@@ -185,11 +185,11 @@ start() {
 		min=$((${D0_ID:-100000} + 65536))
 		uid=$(idmap_root "$ctr" u) gid=$(idmap_root "$ctr" g)
 		if [ -n "$uid$gid" ] && { [ "${uid:-0}" -lt "$min" ] || [ "${gid:-0}" -lt "$min" ]; }; then
-			logger -t d0-slots "$ctr not started: its root is host uid ${uid:-?}, gid ${gid:-?}; desktops need $min or more"
+			logger -t d0-service "$ctr not started: its root is host uid ${uid:-?}, gid ${gid:-?}; desktops need $min or more"
 			continue
 		fi
 		entry_point_up "$n" "$ctr"
-		lxc-start -n "$ctr" || logger -t d0-slots "$ctr failed to start"
+		lxc-start -n "$ctr" || logger -t d0-service "$ctr failed to start"
 	done
 }
 
