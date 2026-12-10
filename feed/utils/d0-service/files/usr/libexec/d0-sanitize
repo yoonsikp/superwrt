@@ -15,7 +15,7 @@ COMMON = "/usr/share/lxc/config/common.conf"
 USERNS = "/usr/share/lxc/config/userns.conf"
 
 # key -> the one value allowed
-EXACT = {
+VERBATIM = {
     "lxc.arch": "linux64",
     "lxc.rootfs.options": "idmap=container",
     "lxc.net.0.type": "veth",
@@ -61,7 +61,7 @@ def approved(key, value, slot):
         return None
     if key == "lxc.mount.entry":
         return mount(value, slot)
-    if EXACT.get(key) == value or (key in MATCH and MATCH[key].fullmatch(value)):
+    if VERBATIM.get(key) == value or (key in MATCH and MATCH[key].fullmatch(value)):
         return value
     return None
 
