@@ -44,8 +44,10 @@ exists() { [ -f "$DESKTOPS/$1/config" ] && [ -d "$DESKTOPS/$1/rootfs" ] && [ ! -
 # home NAME -> LXC's folder NAME runs from: sanitized, or the desktops' own (d0 start NAME --unsafe,
 # or lxc-start by hand); fails if it runs from neither
 home() {
-	running_in "$RUNLXC" "$1" && { echo "$RUNLXC"; return; }
-	running_in "$DESKTOPS" "$1" && echo "$DESKTOPS"
+	if running_in "$RUNLXC" "$1"; then echo "$RUNLXC"
+	elif running_in "$DESKTOPS" "$1"; then echo "$DESKTOPS"
+	else return 1
+	fi
 }
 slot_of() {  # slot_of NAME -> its slot's number; fails if no enabled slot names it
 	local n name off
