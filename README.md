@@ -26,11 +26,11 @@ git clone https://github.com/yoonsikp/superwrt/ && cd superwrt
 # Download OpenWrt and compile
 ./builder/build.sh  ./builder/openwrt/
 
-# Generate desktop0 rootfs, for a minified build, use MESA_LLVM=0
-MESA_LLVM=1 lxc/desktop0/build-rootfs.sh ./desktop0-out
+# Generate d0 rootfs, for a minified build, use MESA_LLVM=0
+MESA_LLVM=1 lxc/desktop0/build-rootfs.sh ./d0-out
 
 # Create final image with specified packages
-./builder/image.sh -F ./files-boot -F ./files-desktop -F ./desktop0-out -f ./firstboot/ec25.sh ./builder/openwrt
+./builder/image.sh -F ./files-boot -F ./d0-out/files -f ./firstboot/ec25.sh ./builder/openwrt
 ```
 
 ## desktop0: the central compositor
