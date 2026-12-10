@@ -52,6 +52,31 @@ N * 1000000).
    lxc-attach -P /run/d0-lxc/lxc -n desktop1
    ```
 
+## By hand
+
+`d0-service` writes the lines below itself for a desktop in `/srv/desktops`. To
+see how it works, or for a container you trust and run with LXC's own tools
+(in `/srv/lxc`, `lxc-start -n NAME`), the same in its config, for slot 1; its
+slot must be free in `/etc/config/d0-service` and `d0-service` started:
+
+   ```
+   # Guards against accidental starts as privileged
+   lxc.mount.entry = /run/d0-lxc/guard mnt/unpriv none bind,ro,idmap=container,create=dir 0 0
+
+   # Standard import for unprivileged containers
+   lxc.include = /usr/share/lxc/config/userns.conf
+   # Unique UID and GID
+   lxc.idmap = u 0 1000000 65536
+   lxc.idmap = g 0 1000000 65536
+   # Make the rootfs appear with expected permissions
+   lxc.rootfs.options = idmap=container
+   # Our Wayland/PulseAudio mount, and devices mount
+   lxc.mount.entry = /run/d0-lxc/1/slot mnt/slot none bind,create=dir 0 0
+   lxc.mount.entry = /run/d0-lxc/1/dev mnt/dev none bind,ro,create=dir 0 0
+   ```
+
+   Take out the first five lines, then it becomes privileged again (container root becomes host root, with only namespace separation).
+
 ## Notes
 
 - The filesystem under `/srv/desktops` must support idmapped mounts: ext4,

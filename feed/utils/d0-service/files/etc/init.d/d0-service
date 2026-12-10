@@ -34,6 +34,8 @@ exists() { [ -f "$DESKTOPS/$1/config" ] && [ -d "$DESKTOPS/$1/rootfs" ] && [ ! -
 # which can't get through the root-only /run/d0. Beside it, .../dev: device files
 # the host gives this desktop (its own tmpfs: /run is nodev). d0-sanitize writes
 # the mount lines for both. Non-root host users get through neither folder.
+# /run/d0-lxc/guard (empty) is for a container run by LXC itself (lxc/misc/README.md,
+# "By hand"): mounted with idmap=container, it can't start without an ID map.
 mounted() { grep -q " /run/d0-lxc/$1/$2 " /proc/mounts; }   # mounted N slot|dev
 entry_point_up() {  # entry_point_up N: /run/d0-lxc/N, with the slot /run/d0/N at slot, and dev
 	mkdir -p "/run/d0-lxc/$1/slot" "/run/d0-lxc/$1/dev"
@@ -119,10 +121,10 @@ start() {
 	# Root only: slots and the login socket are reached through their own
 	# bind mounts (d0 gets each, a desktop only its own slot)
 	# (modes set explicitly: LuCI's rpcd runs this with umask 077)
-	mkdir -p /run/d0 "$RUNLXC"
+	mkdir -p /run/d0 "$RUNLXC" /run/d0-lxc/guard
 	chmod 700 /run/d0
 	chmod 711 /run/d0-lxc
-	chmod 711 "$RUNLXC"
+	chmod 711 "$RUNLXC" /run/d0-lxc/guard
 	# A slot (root's) holds one folder per service, each owned by the user
 	# in d0 that makes its socket: wayland/ for sec_ctx_wl (display, 65000),
 	# pulse/ for sec_pulse (audio, 65001). d0 gets each mounted on its
@@ -143,6 +145,7 @@ start() {
 		[ "$wayland" = 1 ] && first=${first:-$n} || rm -rf "/run/d0/$n/wayland"
 		[ "$audio_out" = 1 ] || [ "$audio_full" = 1 ] || rm -rf "/run/d0/$n/pulse"
 		[ "$audio_full" = 1 ] && full="$full,$n"
+		entry_point_up "$n"   # also for a slot without a desktop here: one run by LXC itself can use it
 	done
 	/etc/init.d/d0-login start            # makes /run/d0/login
 	d0_up
@@ -168,7 +171,6 @@ start() {
 		case $ctr in */*|.|..) logger -t d0-service "slot $n not started: container_name '$ctr' isn't a name"; continue ;; esac
 		[ "$off" = 0 ] && [ -n "$ctr" ] && exists "$ctr" || continue
 		running "$ctr" && continue
-		entry_point_up "$n"
 		mkdir -p "$RUNLXC/$ctr"   # passable for the desktop's root: LXC wants that of its folder
 		if ! DESKTOPS=$DESKTOPS /usr/libexec/d0-sanitize "$n" "$ctr" < "$DESKTOPS/$ctr/config" \
 			> "$RUNLXC/$ctr/config" 2> "$RUNLXC/$ctr/left-out"; then
