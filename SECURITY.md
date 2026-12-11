@@ -34,6 +34,22 @@ With a strong UEFI firmware and Secure Boot, this is a verified chain of not acc
   when a LUKS disk is opened); `kernel.modules_disabled=1` would stop that
   too, but is off for now.
 
+### RAM layout (README "RAM layout")
+
+The root filesystem is in the UKI's initramfs: Secure Boot checks it with the
+kernel and the command line. At runtime it's the same erofs with the same
+dm-verity as on p2 in the p1-p3 layout, over a read-only loop device of the
+in-RAM image (the image file is deleted after boot; only the loop device holds
+it): a changed block is a read error, and root can't change `/rom`. `/init`
+(`builder/initramfs/init`) has no shell: on an error it prints the reason and init
+exits (kernel panic), as a missing root does in the p1-p3 layout. The overlay
+pool on p2 is encrypted and authenticated (AES-128-GCM, ZFS native
+encryption; dataset names and sizes are not): without the passphrase it can be
+neither read nor changed undetected. The passphrase goes from the keyboard
+through d0 (Ctrl+Alt+0, the path of the root login) or the serial
+console straight to `zfs load-key`. If the overlay can't be mounted, preinit
+reboots instead of starting with default settings.
+
 ### Password protected access
 
 SSH, the serial console, Ctrl+Alt+0 in d0, they all ask for the root
@@ -42,7 +58,7 @@ editable command line or failsafe mode.
 
 ## Open
 
-- [ ] **The overlay can replace system files.** p3 isn't verified: whoever
+- [ ] **The overlay can replace system files.** p3 (or the RAM layout's p2 pool) isn't verified: whoever
       can write to it can shadow any file of the verified root, e.g. `/etc/init.d/d0`,
       `/etc/rc.common` or `/usr/bin/lxc-start`. Options:
   - [ ] Discard the overlay outside an allowlist at boot
