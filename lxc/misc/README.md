@@ -106,7 +106,7 @@ A slot's desktop gets a folder of the host by a line in its slot in
 `list share 'movies:/mnt/media'` is `/mnt/d0/movies` in the desktop,
 `list share '/mnt/media'` is `/mnt/d0/media`. It is writable; `d0-start`
 reports a share it can't use and starts the desktop without it.
-`/etc/init.d/mount_propagate` makes `/mnt` a shared mount at boot, so the
+`/etc/hotplug.d/block/05-mnt-shared` makes `/mnt` a shared mount at boot, so the
 desktop sees disks mounted inside a shared folder of it later, and loses
 them on unplug, without a restart. Mount disks inside such a folder
 (`/mnt/X/disk`), never on it, or a replug won't reach the desktop; a folder
