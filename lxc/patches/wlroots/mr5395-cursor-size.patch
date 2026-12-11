@@ -1,0 +1,57 @@
+backend/wayland: the nested cursor's size goes out with its buffer
+
+On top of MR !5395 (mr5395-nested-hidpi.patch). There, output_set_cursor()
+committed the cursor surface and only then set its viewport destination,
+which the parent applies at the next commit: each cursor image was shown
+with the previous one's size. After the cursor had been hidden (destination
+unset) the next image appeared at its full buffer size, too big by the
+parent's scale, until the cursor changed again.
+
+- set the destination before the commit;
+- commit when the cursor surface's scale changes;
+- start the cursor's scale at the output's, not 1.
+
+--- a/backend/wayland/output.c
++++ b/backend/wayland/output.c
+@@ -161,6 +161,7 @@
+ 			int32_t dest_w = (int32_t)roundf(output->cursor.buffer_width / scale);
+ 			int32_t dest_h = (int32_t)roundf(output->cursor.buffer_height / scale);
+ 			wp_viewport_set_destination(output->cursor.viewport, dest_w, dest_h);
++			wl_surface_commit(output->cursor.surface);
+ 		}
+ 	} else {
+ 		wl_surface_set_buffer_scale(output->cursor.surface, ceil_scale(scale));
+@@ -1051,7 +1052,7 @@
+ 	if (output->cursor.surface == NULL) {
+ 		output->cursor.surface =
+ 			wl_compositor_create_surface(backend->compositor);
+-		output->cursor.scale = 1.0;
++		output->cursor.scale = output->scale;
+ 		wl_surface_add_listener(output->cursor.surface,
+ 			&cursor_surface_listener, output);
+ 		if (backend->fractional_scale_manager != NULL && backend->viewporter != NULL) {
+@@ -1080,14 +1081,14 @@
+ 		output->cursor.buffer_height = wlr_buffer->height;
+ 		wl_surface_attach(surface, buffer->wl_buffer, 0, 0);
+ 		wl_surface_damage_buffer(surface, 0, 0, INT32_MAX, INT32_MAX);
+-		wl_surface_commit(surface);
+ 	} else {
+ 		output->cursor.buffer_width = 0;
+ 		output->cursor.buffer_height = 0;
+ 		wl_surface_attach(surface, NULL, 0, 0);
+-		wl_surface_commit(surface);
+ 	}
+ 
++	// The destination is applied by the commit: set it first, or this buffer
++	// is shown with the previous one's size.
+ 	if (output->cursor.viewport != NULL) {
+ 		if (wlr_buffer != NULL) {
+ 			int32_t dest_w = (int32_t)roundf(output->cursor.buffer_width /
+@@ -1099,6 +1100,7 @@
+ 			wp_viewport_set_destination(output->cursor.viewport, -1, -1);
+ 		}
+ 	}
++	wl_surface_commit(surface);
+ 
+ 	update_wl_output_cursor(output);
+ 	wl_display_flush(backend->remote_display);

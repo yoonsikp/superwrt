@@ -31,7 +31,31 @@ On the box: desktop1 (Debian sid, sway with `libwlroots-0.20`), d0
 at `scale 1.5`: the nested sway is sharp with the patched package,
 blurry without.
 
-## Build Debian's package with the patch (Debian sid)
+## The cursor's size (a fix on top of the MR)
+
+With the MR alone, the cursor in a nested sway was sometimes too big (by
+d0's scale, 1.5), until it next changed. The MR commits the cursor's
+surface and only then sets its size (the viewport's destination), which the
+parent applies at the next commit: every cursor image was shown with the
+previous one's size, and after the cursor had been hidden, with none.
+
+[`mr5395-cursor-size.patch`](mr5395-cursor-size.patch) applies after the
+MR's: the size is set before the commit, a changed scale is committed, and
+the cursor starts at the output's scale. Written for wlroots 0.20.2 with
+the MR.
+
+Tested (Debian sid chroot, headless, a parent sway at `scale 1.5`): what
+the nested sway sends its parent for a 9x15 cursor image, with
+`WAYLAND_DEBUG=client`.
+
+| wlroots 0.20.2 | requests, in order |
+|---|---|
+| + MR | `attach`, `commit`, `set_destination(9, 15)` |
+| + MR + this patch | `attach`, `set_destination(6, 10)`, `commit` |
+
+Not tested: on a screen, where the cursor can be seen.
+
+## Build Debian's package with the patches (Debian sid)
 
 In a sid system or chroot with `deb-src` in its sources, as root:
 
@@ -40,18 +64,20 @@ apt-get install -y dpkg-dev devscripts quilt
 mkdir -p ~/wlr && cd ~/wlr && apt-get source wlroots && cd wlroots-0.20.2
 apt-get build-dep -y .
 cp /path/to/mr5395-nested-hidpi.patch debian/patches/superwrt-mr5395-nested-hidpi.patch
+cp /path/to/mr5395-cursor-size.patch debian/patches/superwrt-mr5395-cursor-size.patch
 echo superwrt-mr5395-nested-hidpi.patch >> debian/patches/series
-dch -v 0.20.2-1+superwrt1 --distribution unstable "Apply wlroots MR !5395 (nested HiDPI)."
+echo superwrt-mr5395-cursor-size.patch >> debian/patches/series
+dch -v 0.20.2-1+superwrt2 --distribution unstable "Apply wlroots MR !5395 (nested HiDPI) and its cursor size fix."
 dpkg-buildpackage -b -uc -us
 ```
 
-Result: `../libwlroots-0.20_0.20.2-1+superwrt1_amd64.deb` (the library
+Result: `../libwlroots-0.20_0.20.2-1+superwrt2_amd64.deb` (the library
 only; sway itself is unchanged).
 
 ## Install in a desktop
 
 ```sh
-apt install ./libwlroots-0.20_0.20.2-1+superwrt1_amd64.deb
+apt install ./libwlroots-0.20_0.20.2-1+superwrt2_amd64.deb
 apt-mark hold libwlroots-0.20      # else the next Debian upload replaces it
 ```
 
