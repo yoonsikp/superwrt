@@ -2,7 +2,7 @@
 """d0-sanitize SLOT NAME < config: desktop NAME's config as d0 start gives it to LXC.
 
 stdin   the owner's file (/srv/desktops/NAME/config): text to this program, never read by LXC
-stdout  common.conf, the slot's ID range, the rootfs (no device files), the reboot hook and the slot's folders
+stdout  common.conf, the slot's ID range, the rootfs (ID-mapped, no device files), the reboot hook and the slot's folders
         (always, whatever the file says), then the file's approved lines in their order, then userns.conf
 stderr  each line left out, as  NAME: left out: LINE
 """
@@ -68,21 +68,22 @@ def sanitize(text, slot, name):
         f"lxc.idmap = u 0 {slot * 1000000} 65536",   # without a map the desktop would be privileged
         f"lxc.idmap = g 0 {slot * 1000000} 65536",
         f"lxc.rootfs.path = {rootfs}",               # without a rootfs it would run on the host's
+        # idmap=container: its files, the host root's on disk, are its own root's inside;
+        # nodev: a device file that came with the rootfs must not open the host's device
+        "lxc.rootfs.options = idmap=container,nodev",
         "lxc.hook.post-stop = /usr/libexec/d0-reboot",   # LXC's own reboot loses the rootfs options
         f"lxc.mount.entry = {RUN}/{slot}/slot mnt/slot none bind,create=dir 0 0",
         f"lxc.mount.entry = {RUN}/{slot}/dev mnt/dev none bind,ro,create=dir 0 0",
         f"lxc.mount.entry = {RUN}/{slot}/share mnt/share none rbind,rslave,optional,create=dir 0 0",
     ]
     # in the file, these only repeat what is fixed
-    redundant = {"lxc.include": (COMMON, USERNS)}
-    # nodev: a device file that came with the rootfs must not open the host's device
-    options = "nodev"
+    redundant = {
+        "lxc.include": (COMMON, USERNS),
+        "lxc.rootfs.options": ("", "nodev", "idmap=container", "idmap=container,nodev", "nodev,idmap=container"),
+    }
     passed, left_out = [], []
     for key, value in pairs:
         if key in ("lxc.idmap", "lxc.rootfs.path") or value in redundant.get(key, ()):
-            continue
-        if key == "lxc.rootfs.options" and value is not None and set(value.split(",")) <= {"idmap=container", "nodev", ""}:
-            options = "idmap=container,nodev" if "idmap=container" in value.split(",") else "nodev"
             continue
         if key == "lxc.mount.entry" and value and value.startswith(RUN + "/"):
             continue   # the slot's folders are fixed too, whichever slot the file names
@@ -93,7 +94,7 @@ def sanitize(text, slot, name):
             left_out.append(key if value is None else f"{key} = {value}")
         else:
             passed.append(f"{key} = {value_out}")
-    return fixed + [f"lxc.rootfs.options = {options}"] + passed + [f"lxc.include = {USERNS}"], left_out
+    return fixed + passed + [f"lxc.include = {USERNS}"], left_out
 
 
 def is_name(name):
