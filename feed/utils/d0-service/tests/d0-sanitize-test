@@ -10,6 +10,7 @@ HEAD = [
     "lxc.idmap = u 0 3000000 65536",
     "lxc.idmap = g 0 3000000 65536",
     "lxc.rootfs.path = dir:/srv/desktops/desktop3/rootfs",
+    "lxc.hook.post-stop = /usr/libexec/d0-reboot",
     "lxc.mount.entry = /run/d0-lxc/3/slot mnt/slot none bind,create=dir 0 0",
     "lxc.mount.entry = /run/d0-lxc/3/dev mnt/dev none bind,ro,create=dir 0 0",
     "lxc.mount.entry = /run/d0-lxc/3/share mnt/share none rbind,rslave,optional,create=dir 0 0",
@@ -186,14 +187,15 @@ for args in (["0", "x"], ["07", "x"], ["4295", "x"], ["12345", "x"], ["1 ", "x"]
     print("ok  " if ok else "FAIL", "refuses arguments", args)
 
 rc, out, err = run("lxc.mount.entry = /run/d0-lxc/3/slot mnt/slot none bind,create=dir 0 0", slot="1", name="work-1")
-ok = out[1:5] == ["lxc.idmap = u 0 1000000 65536", "lxc.idmap = g 0 1000000 65536",
+ok = out[1:6] == ["lxc.idmap = u 0 1000000 65536", "lxc.idmap = g 0 1000000 65536",
                   "lxc.rootfs.path = dir:/srv/desktops/work-1/rootfs",
-                  "lxc.mount.entry = /run/d0-lxc/1/slot mnt/slot none bind,create=dir 0 0"] and len(out) == 9 and not err
+                  "lxc.hook.post-stop = /usr/libexec/d0-reboot",
+                  "lxc.mount.entry = /run/d0-lxc/1/slot mnt/slot none bind,create=dir 0 0"] and len(out) == 10 and not err
 failed += not ok
 print("ok  " if ok else "FAIL", "slot 1: its own range, rootfs and folders, whatever slot the file names")
 
 rc, out, err = run("", slot="4294")
-ok = rc == 0 and out[1] == "lxc.idmap = u 0 4294000000 65536" and "/run/d0-lxc/4294/slot " in out[4]
+ok = rc == 0 and out[1] == "lxc.idmap = u 0 4294000000 65536" and "/run/d0-lxc/4294/slot " in out[5]
 failed += not ok
 print("ok  " if ok else "FAIL", "slot 4294, the last whose IDs fit")
 
@@ -202,8 +204,14 @@ ok = err == ["work-1: left out: 'lxc.hook.start = /bin/x'"]
 failed += not ok
 print("ok  " if ok else "FAIL", "a left-out line is reported with the desktop's name")
 
+rc, out, err = run("lxc.hook.post-stop = /bin/x\nlxc.hook.post-stop =")
+hooks = [line for line in out if line.startswith("lxc.hook")]
+ok = hooks == ["lxc.hook.post-stop = /usr/libexec/d0-reboot"] and len(err) == 2
+failed += not ok
+print("ok  " if ok else "FAIL", "the reboot hook is ours alone: the file can't add one or clear it")
+
 rc, out, err = run("", name="my desk_1.old")
-ok = rc == 0 and out[3] == "lxc.rootfs.path = dir:/srv/desktops/my desk_1.old/rootfs" and len(out) == 9
+ok = rc == 0 and out[3] == "lxc.rootfs.path = dir:/srv/desktops/my desk_1.old/rootfs" and len(out) == 10
 failed += not ok
 print("ok  " if ok else "FAIL", "a name with a space, an underscore and a dot")
 
