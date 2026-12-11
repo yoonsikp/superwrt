@@ -39,11 +39,11 @@ N * 1000000).
 3. **Its slot:** `option container_name 'desktop1'` in slot '1' of
    `/etc/config/d0-service`. Nothing to add to the desktop's config: LXC never
    reads that file. `d0-service` gives LXC what `/usr/libexec/d0-sanitize`
-   makes of it: unprivileged with the
-   slot's ID range (N * 1000000), the rootfs, the slot's folders, and of the
-   file itself the network (`veth` on `br-lan`), MAC, host name,
-   `lxc.rootfs.options = idmap=container` and a render node's mount. The log
-   names every other line (`logread -e d0-service`).
+   makes of it: unprivileged with the slot's ID range (N * 1000000), the
+   rootfs (always `nodev`), the slot's folders, and of the file itself the
+   network (`veth` on `br-lan`), MAC, host name, `idmap=container` in
+   `lxc.rootfs.options` and a render node's mount. The log names every other
+   line (`logread -e d0-service`).
 
 4. **Start and check:**
 
