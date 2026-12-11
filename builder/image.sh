@@ -1,25 +1,27 @@
 #!/usr/bin/env bash
-# superwrt disk image (README "Bootable Image") from the ImageBuilder build.sh made: <name>-uki-efi.img.gz
+# Disk images (README "Bootable Image") from the ImageBuilder build.sh made, one rootfs for both:
+#   <name>-uki-efi.img.gz       p1 UKI, p2 erofs (verified), p3 overlay (f2fs)
+#   <name>-uki-ram-efi.img.gz   p1 UKI with the erofs in RAM (verified), p2 overlay (ZFS pool)
 # Usage: ./builder/image.sh [-p pkgs] [-f firstboot] [-F dir]... [-n name] [-o work] [-a archive]
-#                   [-r rootfs MB] [-k keydir] [-s splash.bmp] [-d overlay MB] [-x] <openwrt-dir>
+#                   [-r rootfs MB] [-k keydir] [-s splash.bmp] [-d overlay MB] [-L disk|ram|both] [-x] <openwrt-dir>
 # Every run makes new partition GUIDs and a new overlay UUID (README "IDs per build")
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 PKG_FILE=$HERE/packages.txt FIRSTBOOT= FILES_DIRS=() NAME=default WORK= ARCHIVE= ARCHIVE_GIVEN=
-ROOTFS_MB=192 KEYDIR= SPLASH= P3_MB=128 REEXTRACT=0
+ROOTFS_MB=192 KEYDIR= SPLASH= P3_MB=128 REEXTRACT=0 LAYOUTS=both
 
 die() { echo "error: $*" >&2; exit 1; }
 log() { echo "==> $*"; }
 abspath() { echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
 newid() { cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr A-Z a-z; }
 
-while getopts "p:f:F:n:o:a:r:k:s:d:xh" opt; do
+while getopts "p:f:F:n:o:a:r:k:s:d:L:xh" opt; do
 	case $opt in
 		p) PKG_FILE=$OPTARG ;;  f) FIRSTBOOT=$OPTARG ;;  F) FILES_DIRS+=("$OPTARG") ;;
 		n) NAME=$OPTARG ;;      o) WORK=$OPTARG ;;       a) ARCHIVE=$OPTARG ARCHIVE_GIVEN=1 ;;
 		r) ROOTFS_MB=$OPTARG ;;  k) KEYDIR=$OPTARG ;;
-		s) SPLASH=$(abspath "$OPTARG") ;;  d) P3_MB=$OPTARG ;;  x) REEXTRACT=1 ;;
-		*) sed -n '2,5s/^# //p' "$0"; exit 1 ;;
+		s) SPLASH=$(abspath "$OPTARG") ;;  d) P3_MB=$OPTARG ;;  x) REEXTRACT=1 ;;  L) LAYOUTS=$OPTARG ;;
+		*) sed -n '2,7s/^# //p' "$0"; exit 1 ;;
 	esac
 done
 shift $((OPTIND - 1))
@@ -29,6 +31,7 @@ TREE=$1 WORK=${WORK:-$1/ib-work}   # the work dir lives in the OpenWrt tree, so 
 [[ $NAME =~ ^[A-Za-z0-9._-]+$ ]] || die "-n: letters, digits, . _ - only"
 [[ $ROOTFS_MB =~ ^[0-9]+$ ]] || die "-r: size in MB"
 [[ $P3_MB =~ ^[0-9]+$ && $P3_MB -ge 64 && $P3_MB -le 128 ]] || die "-d: size in MB, 64 to 128"
+[[ $LAYOUTS = disk || $LAYOUTS = ram || $LAYOUTS = both ]] || die "-L: disk, ram or both"
 [[ -f $PKG_FILE ]] || die "package list not found: $PKG_FILE"
 [[ -z $FIRSTBOOT || -f $FIRSTBOOT ]] || die "first-boot script not found: $FIRSTBOOT"
 [[ -z $KEYDIR || ( -f $KEYDIR/db.key && -f $KEYDIR/db.crt ) ]] || die "-k: $KEYDIR/db.key and db.crt not found"
@@ -58,9 +61,11 @@ if [[ -z $ARCHIVE_GIVEN ]]; then   # with -a the archive may not come from <open
 fi
 [[ ! -f $IB/repositories ]] || sed -i.bak '/\/custom\/packages.adb/d' "$IB/repositories"   # it has no online repository
 
-# 3. Packages: the list without comments, plus what the disk layout needs (README "Disk layout"):
-#    extroot and f2fs for p3, FAT for p1, sfdisk, efibootmgr and efivarfs for sysupgrade
+# 3. Packages: the list without comments, plus what the disk layouts need (README "Disk Layout"):
+#    extroot and f2fs for p3, FAT for p1, sfdisk, efibootmgr and efivarfs for sysupgrade; the
+#    RAM layout's /init: losetup and dmsetup (lvm2), its overlay: zfs, blkid, tpm2-tools
 PACKAGES="$(sed 's/#.*//' "$PKG_FILE" | xargs) block-mount kmod-fs-f2fs kmod-fs-vfat sfdisk efibootmgr kmod-fs-efivarfs"
+[[ $LAYOUTS = disk ]] || PACKAGES="$PACKAGES losetup lvm2 zfs blkid tpm2-tools"
 
 # 4. Files: the -F dirs in order, then this build's IDs and fstab, and the first-boot script
 STAGE=$WORK/files/$NAME IDS=$WORK/ids-$NAME.sh
@@ -95,9 +100,29 @@ rm -rf "$OUT"; mkdir -p "$OUT"
 make -C "$IB" image PROFILE=generic PACKAGES="$PACKAGES" BIN_DIR="$OUT" FILES="$STAGE" \
 	EROFSCOMP=lz4hc,12 ROOTFS_PARTSIZE="$ROOTFS_MB" $([[ $NAME = default ]] || echo "EXTRA_IMAGE_NAME=$NAME")
 
-# 6. The disk (mkdisk.sh): p1 the UKI, p2 the erofs with its hash tree, p3 the overlay
+# 6. The disks (mkdisk.sh), each with its own partition GUIDs:
+#    disk: p1 the UKI (64 MiB), p2 the erofs with its hash tree (-r), p3 the overlay (-d)
+#    ram:  p1 the UKI with the erofs in its initramfs (-r + 64 MiB: kernel and room to grow),
+#          p2 the overlay's ZFS pool (-d): the same total size as the disk layout
 kernel=$(ls "$OUT"/*-kernel.bin | head -n1)
 rootfs=$(ls "$OUT"/*-erofs-rootfs.img* | head -n1)
-disk=${rootfs%-erofs-rootfs.img*}-uki-efi.img.gz
-"$HERE/builder/mkdisk.sh" -K "$kernel" -R "$rootfs" -i "$IDS" -o "$disk" -d "$P3_MB" ${KEYDIR:+-s "$KEYDIR"} ${SPLASH:+-l "$SPLASH"}
-log "install / sysupgrade: $disk"
+base=${rootfs%-erofs-rootfs.img*}
+if [[ $LAYOUTS != ram ]]; then
+	"$HERE/builder/mkdisk.sh" -K "$kernel" -R "$rootfs" -i "$IDS" -o "$base-uki-efi.img.gz" -d "$P3_MB" \
+		${KEYDIR:+-s "$KEYDIR"} ${SPLASH:+-l "$SPLASH"}
+	log "install / sysupgrade: $base-uki-efi.img.gz"
+fi
+if [[ $LAYOUTS != disk ]]; then
+	# /init's programs come from the image itself (fsck.erofs from erofs-utils)
+	ROOTDIR=$WORK/root-$NAME
+	rm -rf "$ROOTDIR"
+	case $rootfs in *.gz) gzip -dc "$rootfs" > "$WORK/erofs-$NAME.img" ;; *) cp "$rootfs" "$WORK/erofs-$NAME.img" ;; esac
+	fsck.erofs --extract="$ROOTDIR" "$WORK/erofs-$NAME.img" >/dev/null || die "fsck.erofs --extract failed (erofs-utils)"
+	rm -f "$WORK/erofs-$NAME.img"
+	IDS_RAM=$WORK/ids-$NAME-ram.sh
+	printf 'SW_%s=%s\n' KERNEL_GUID "$(newid)" ROOTFS_GUID "$(newid)" DATA_GUID "$(newid)" DATA_FSUUID "$(newid)" > "$IDS_RAM"
+	"$HERE/builder/mkdisk.sh" -L ram -B "$ROOTDIR" -e $((ROOTFS_MB + 64)) -K "$kernel" -R "$rootfs" -i "$IDS_RAM" \
+		-o "$base-uki-ram-efi.img.gz" -d "$P3_MB" ${KEYDIR:+-s "$KEYDIR"} ${SPLASH:+-l "$SPLASH"}
+	rm -rf "$ROOTDIR"
+	log "install / sysupgrade (RAM layout): $base-uki-ram-efi.img.gz"
+fi

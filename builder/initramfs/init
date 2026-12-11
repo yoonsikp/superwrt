@@ -1,0 +1,53 @@
+#!/bin/sh
+# RAM layout (README "Disk Layout"): /init of the initramfs in the signed UKI.
+# The root filesystem is /rootfs.img in this initramfs (RAM): the erofs with its
+# dm-verity hash tree appended. It's attached to a loop device, verified with the
+# root hash from the UKI's command line (ramroot.verity=<data blocks>:<root hash>:<salt>),
+# mounted read-only and started with switch_root: OpenWrt's preinit then puts the
+# overlay (ZFS, p2 of the boot disk) over it. Nothing here reads the disk.
+# On an error: a message on the console, then init exits (kernel panic), as a
+# missing root does in the p1-p3 layout. No shell.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+fail() {
+	echo "init: $*"
+	sleep 10
+	exit 1
+}
+
+mount -t proc -o nosuid,nodev,noexec proc /proc || fail "can't mount /proc"
+mount -t sysfs -o nosuid,nodev,noexec sysfs /sys || fail "can't mount /sys"
+mount -t tmpfs -o nosuid,noexec,mode=0755,size=512k dev /dev || fail "can't mount /dev"
+mknod -m 600 /dev/console c 5 1
+exec </dev/console >/dev/console 2>&1   # the archive has no /dev/console for the kernel to open
+mknod -m 666 /dev/null c 1 3
+mknod -m 600 /dev/loop0 b 7 0
+mkdir -p /dev/mapper && mknod -m 600 /dev/mapper/control c 10 236
+
+verity=
+for arg in $(cat /proc/cmdline); do
+	case $arg in ramroot.verity=*) verity=${arg#ramroot.verity=} ;; esac
+done
+blocks=${verity%%:*} rest=${verity#*:}
+hash=${rest%%:*} salt=${rest#*:}
+case $blocks in ''|*[!0-9]*) fail "no ramroot.verity=<blocks>:<hash>:<salt> on the command line" ;; esac
+[ -n "$hash" ] && [ -n "$salt" ] || fail "ramroot.verity: no root hash or salt"
+
+# Read-only loop device on the image; direct I/O: no second copy of what's
+# already in RAM (tmpfs supports it)
+losetup -r --direct-io=on /dev/loop0 /rootfs.img || fail "can't attach /rootfs.img to /dev/loop0"
+# dm-verity as in the p1-p3 layout: data and hash tree on one device, the
+# hash tree right after the data; a changed block is a read error
+dmsetup --noudevsync create vroot --readonly \
+	--table "0 $((blocks * 8)) verity 1 /dev/loop0 /dev/loop0 4096 4096 $blocks $blocks sha256 $hash $salt" ||
+	fail "can't set up dm-verity on /dev/loop0"
+dmsetup --noudevsync mknodes vroot 2>/dev/null
+[ -b /dev/mapper/vroot ] || fail "no /dev/mapper/vroot"
+mkdir -p /newroot
+mount -t erofs -o ro /dev/mapper/vroot /newroot || fail "can't mount the verified root"
+
+# procd mounts its own /proc, /sys and /dev. switch_root deletes this
+# initramfs' files to free their memory, except /rootfs.img's data: the loop
+# device holds it
+umount /dev /sys /proc
+exec switch_root /newroot /sbin/init
