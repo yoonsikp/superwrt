@@ -1,0 +1,30 @@
+#!/bin/sh
+# d0-ls: each slot's desktop (/etc/config/d0): running, running (unsafe), stopped or missing.
+. /lib/functions.sh
+config_load d0
+. /lib/functions/d0.sh
+RUNLXC=/run/d0-lxc/lxc   # LXC's folder for the desktops d0-start starts
+die() { echo "d0-ls: $*" >&2; exit 1; }
+
+[ $# = 0 ] || die "usage: d0-ls"
+
+for n in $SLOTS; do
+	config_get name "$n" container_name
+	[ -n "$name" ] || continue
+	if running_in "$RUNLXC" "$name"; then state=running
+	elif running_in "$DESKTOPS_PATH" "$name"; then state="running (unsafe)"
+	elif running_in "$LXCPATH" "$name"; then state="running from $LXCPATH"
+	elif exists "$name"; then state=stopped
+	else state=missing; fi
+	echo "$n  $name  $state"
+done
+
+# running, but under a name no slot has any more
+lxc-ls -P "$RUNLXC" --active -1 | while read -r name; do
+	in_config=no
+	for n in $SLOTS; do
+		config_get slot_name "$n" container_name
+		[ "$slot_name" = "$name" ] && in_config=yes
+	done
+	[ "$in_config" = yes ] || echo "-  $name  running (not in the config)"
+done

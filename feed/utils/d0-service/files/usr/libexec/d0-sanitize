@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""d0-sanitize SLOT NAME < config: desktop NAME's config as d0 start gives it to LXC.
+"""d0-sanitize SLOT NAME < config: desktop NAME's config as d0-start gives it to LXC.
 
 stdin   the owner's file (/srv/desktops/NAME/config): text to this program, never read by LXC
 stdout  common.conf, the slot's ID range, the rootfs (ID-mapped, no device files), the reboot hook and the slot's folders

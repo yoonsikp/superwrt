@@ -1,4 +1,5 @@
-# For /etc/init.d/d0 and /usr/bin/d0, which load the config first (config_load d0).
+# For /etc/init.d/d0 and /usr/bin/d0-ls, d0-start, d0-stop, d0-attach, which load the config first
+# (config_load d0).
 
 SLOTS="1 2 3 4 5 6"
 config_get DESKTOPS_PATH 0 desktops /srv/desktops   # the desktops' folder: NAME/config, NAME/rootfs
@@ -17,6 +18,21 @@ running_in() {
 		case $line in *" @$sock") return 0 ;; esac   # a line ending in the socket's name
 	done < /proc/net/unix
 	return 1
+}
+
+# home NAME -> LXC's folder NAME runs from: the caller's $RUNLXC (sanitized), the desktops' own
+# (d0-start NAME --unsafe), or LXC's own (lxc-start by hand); fails if it runs from none
+home() {
+	if running_in "$RUNLXC" "$1"; then echo "$RUNLXC"
+	elif running_in "$DESKTOPS_PATH" "$1"; then echo "$DESKTOPS_PATH"
+	elif running_in "$LXCPATH" "$1"; then echo "$LXCPATH"
+	else return 1
+	fi
+}
+
+# is_name NAME: a desktop's name, which is a folder's name and must not read as an option
+is_name() {
+	case $1 in ''|-*|*/*|.|..) return 1 ;; esac
 }
 
 slot_of() {  # slot_of NAME -> its slot's number; fails if no enabled slot names it

@@ -1,0 +1,39 @@
+#!/bin/sh
+# d0-start NAME [--unsafe]: starts the desktop NAME of /etc/config/d0.
+# LXC gets what /usr/libexec/d0-sanitize makes of NAME's config; with --unsafe,
+# the config itself, as written (lxc/misc/README.md, "By hand").
+. /lib/functions.sh
+config_load d0
+. /lib/functions/d0.sh
+# LXC's folder for the desktops started here. NAME/config (sanitized) is in it only during the start.
+RUNLXC=/run/d0-lxc/lxc
+die() { echo "d0-start: $*" >&2; exit 1; }
+# sanitized SLOT NAME: NAME's config for LXC on stdout, the lines left out on stderr
+sanitized() { DESKTOPS_PATH=$DESKTOPS_PATH /usr/libexec/d0-sanitize "$1" "$2" < "$DESKTOPS_PATH/$2/config"; }
+
+name=$1
+[ -n "$name" ] || die "usage: d0-start NAME [--unsafe]"
+is_name "$name" || die "'$name' isn't a desktop's name"
+[ -z "$2" ] || [ "$2" = --unsafe ] || die "after the name, only --unsafe"
+
+slot=$(slot_of "$name") || die "$name is in no enabled slot of /etc/config/d0"
+exists "$name" || die "$name not started: $DESKTOPS_PATH/$name has no config and rootfs folder"
+mounted "$slot" slot || die "slot $slot isn't set up: /etc/init.d/d0 start"
+exec 9> /run/d0-lxc/lock; flock 9   # one start at a time (9>&- below: LXC's monitor mustn't keep the lock)
+for folder in "$RUNLXC" "$DESKTOPS_PATH" "$LXCPATH"; do   # two on one rootfs would ruin it
+	running_in "$folder" "$name" && die "$name is already running (LXC's folder: $folder)"
+done
+
+if [ "$2" = --unsafe ]; then
+	lxc-start -P "$DESKTOPS_PATH" -n "$name" 9>&- || die "$name (unsafe) failed to start"
+else
+	mkdir -p "$RUNLXC/$name"   # passable for the desktop's root: LXC wants that of its folder
+	started=no
+	if sanitized "$slot" "$name" > "$RUNLXC/$name/config"; then
+		lxc-start -P "$RUNLXC" -n "$name" 9>&- && started=yes
+	fi
+	# Started or not, the file goes: LXC keeps a running desktop's config in memory
+	rm -f "$RUNLXC/$name/config"
+	rmdir "$RUNLXC/$name"
+	[ "$started" = yes ] || die "$name not started"
+fi

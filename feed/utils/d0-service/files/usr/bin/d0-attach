@@ -1,0 +1,17 @@
+#!/bin/sh
+# d0-attach NAME [COMMAND...]: a shell in the running desktop NAME, or COMMAND.
+. /lib/functions.sh
+config_load d0
+. /lib/functions/d0.sh
+RUNLXC=/run/d0-lxc/lxc   # LXC's folder for the desktops d0-start starts
+die() { echo "d0-attach: $*" >&2; exit 1; }
+
+name=$1
+[ -n "$name" ] || die "usage: d0-attach NAME [COMMAND...]"
+is_name "$name" || die "'$name' isn't a desktop's name"
+
+folder=$(home "$name") || die "$name isn't running"   # home: the folder it runs from
+shift
+# --clear-env: nothing of this shell's environment goes into the desktop
+set -- lxc-attach --clear-env --keep-var TERM -P "$folder" -n "$name" ${1:+--} "$@"
+exec "$@"

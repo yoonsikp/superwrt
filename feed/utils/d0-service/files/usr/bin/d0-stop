@@ -1,0 +1,20 @@
+#!/bin/sh
+# d0-stop NAME [-t SECONDS]: stops the desktop NAME; with -t, it is killed if it
+# hasn't shut down by then (as lxc-stop -t).
+. /lib/functions.sh
+config_load d0
+. /lib/functions/d0.sh
+RUNLXC=/run/d0-lxc/lxc   # LXC's folder for the desktops d0-start starts
+die() { echo "d0-stop: $*" >&2; exit 1; }
+
+name=$1
+[ -n "$name" ] || die "usage: d0-stop NAME [-t SECONDS]"
+is_name "$name" || die "'$name' isn't a desktop's name"
+[ -z "$2" ] || [ "$2" = -t ] || die "after the name, only -t SECONDS"
+
+folder=$(home "$name") || die "$name isn't running"   # home: the folder it runs from
+if [ "$2" = -t ]; then
+	lxc-stop -P "$folder" -n "$name" -t "$3" || die "$name not stopped"
+else
+	lxc-stop -P "$folder" -n "$name" || die "$name not stopped"
+fi
