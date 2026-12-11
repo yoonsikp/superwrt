@@ -55,7 +55,7 @@ lxc.cgroup2.devices.allow = c 226:128 rwm
 lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0
 ```
 
-Run `d0-start desktop1 --unsafe` to start it with this config (or `lxc-start -P /srv/desktops desktop1`). Attach to the container with `lxc-attach desktop1`, and run:
+Run `d0-start desktop1 --unsafe` to start it with this config (or `lxc-start -P /srv/desktops desktop1`). Attach to the container with d0-attach desktop1 (or `lxc-attach -P /srv/desktops desktop1`), and run:
 ```
 # Wayland (mouse, keyboard, display)
 export WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0
@@ -68,7 +68,7 @@ brave-browser
 ```
 The browser should appear on the screen. See `./lxc/misc/` for more, such as disk-sharing (hotplug), unprivileged containers, and build scripts for the desktop containers (e.g. Debian 13 + Brave Browser, and Debian Sid + KDE).
 
-Stop a container started with `--unsafe` (`d0-stop desktop1`) before changing `/etc/config/d0`.
+Caution: changes to `/etc/config/d0` require stopping `--unsafe` containers beforehand (`d0-stop desktop1`), otherwise it will lose track of them.
 
 ## Autostart a Graphical Session
 A graphical session can start at boot inside the container, with a user-defined `systemd` service and `enable-linger`.
