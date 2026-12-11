@@ -16,8 +16,9 @@ grant() { echo "$2 $1" >> "$grants"; }
 grant_idmap() {
 	local path flags="" device folder type options rest
 	case $1 in /*) path=$1 ;; *) path=${1#*:} ;; esac
+	# /proc/mounts writes a space in a folder's name as \040: printf %b turns it back
 	while read -r device folder type options rest; do
-		[ "$folder" = "$path" ] && flags=",$options,"
+		[ "$(printf %b "$folder")" = "$path" ] && flags=",$options,"
 	done < /proc/mounts
 	has() { case $flags in *",$1,"*) return 0 ;; esac; return 1; }
 	if has nosuid && has nodev; then
