@@ -10,7 +10,7 @@ usage() {
   d0 ls                       each slot's desktop: running, running (unsafe), stopped, missing
   d0 start NAME [--unsafe]    LXC gets what /usr/libexec/d0-sanitize makes of NAME's config;
                               --unsafe: the config itself, as written (lxc/misc/README.md, "By hand")
-  d0 stop NAME [-t SECONDS]   -t: killed if it hasn't shut down by then (lxc-stop's options)
+  d0 stop NAME [-t SECONDS]   -t: killed if it hasn't shut down by then (as lxc-stop -t)
   d0 attach NAME [COMMAND...] a shell in it, or COMMAND
   d0 show NAME                the config LXC has, or would get
 EOF
@@ -68,9 +68,13 @@ start)
 		[ -z "$left_out" ] || log "$name: $left_out"
 		lxc-start -P "$RUNLXC" -n "$name" 9>&- || fail "$name failed to start"
 	fi ;;
-stop)  # d0 stop NAME [-t SECONDS]: what follows NAME goes to lxc-stop as it is
-	shift 2
-	if f=$(home "$name"); then lxc-stop -P "$f" -n "$name" "$@"; fi
+stop)  # d0 stop NAME [-t SECONDS]: $2 NAME, $3 -t, $4 SECONDS
+	[ -z "$3" ] || [ "$3" = -t ] || die "stop: after the name, only -t SECONDS"
+	if f=$(home "$name"); then
+		if [ "$3" = -t ]; then lxc-stop -P "$f" -n "$name" -t "$4"   # $4 is -t's value, whatever it holds
+		else lxc-stop -P "$f" -n "$name"
+		fi
+	fi
 	rm -rf "$RUNLXC/$name" ;;
 attach)
 	f=$(home "$name") || die "$name isn't running"
