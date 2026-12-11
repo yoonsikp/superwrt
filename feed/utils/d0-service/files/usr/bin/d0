@@ -80,7 +80,8 @@ start)
 			lxc-start -P "$RUNLXC" -n "$name" 9>&- && started=yes
 		fi
 		# Started or not, the file goes: LXC keeps a running desktop's config in memory
-		rm -rf "$RUNLXC/$name"
+		rm -f "$RUNLXC/$name/config"
+		rmdir "$RUNLXC/$name"
 		[ "$started" = yes ] || die "$name not started"
 	fi ;;
 stop)  # d0 stop NAME [-t SECONDS]: $2 NAME, $3 -t, $4 SECONDS
