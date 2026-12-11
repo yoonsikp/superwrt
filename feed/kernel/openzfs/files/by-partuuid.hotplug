@@ -1,6 +1,10 @@
 # 20-by-partuuid (README "Pulled disks"): /dev/disk/by-partuuid/<PARTUUID> -> ../../<partition>, as udev makes them
 # The PARTUUID comes with the event (kernel: patches/0004): no disk read, so this runs in place
 
+# Root on ZFS (superwrt's RAM layout: its rom-hotplug bind-mounts /dev /proc /sys /tmp into /rom): its zfs-uevent
+# runs this chrooted in /rom instead, from the kernel's events: nothing here waits on procd's hotplug queue
+# or is looked up through the overlay that it may resume
+[ "$HOTPLUG_TYPE" = block ] && [ -d /rom/proc/self ] && exit 0
 dir=${PARTUUIDS:-/dev/disk/by-partuuid}
 gone=${BY_PARTUUID_DIR:-/var/run/by-partuuid}
 sysblock=${SYSBLOCK:-/sys/class/block}
@@ -22,7 +26,9 @@ drop_links() {
 # remove: record each PARTUUID it had as gone (90-zfs-resume acts on real returns only), drop its links
 partuuid_remove() {
 	local l
-	mkdir -p "$gone"
+	# only if missing: mkdir -p takes / too, which waits while a stuck overlay (root in RAM) holds it,
+	# and every later hotplug event, the overlay's disk coming back included, waits behind
+	[ -d "$gone" ] || mkdir -p "$gone"
 	for l in "$dir"/*; do
 		[ "$(target "$l")" = "$DEVNAME" ] && : > "$gone/gone.${l##*/}"
 	done
@@ -46,7 +52,7 @@ partuuid_add() {
 	fi
 
 	# new or stale link: replaced in one step, never missing while a pool reopens its disk
-	mkdir -p "$dir"
+	[ -d "$dir" ] || mkdir -p "$dir"
 	ln -s "../../$DEVNAME" "$dir/.$uuid.$$" && mv -f "$dir/.$uuid.$$" "$dir/$uuid" || rm -f "$dir/.$uuid.$$"
 }
 

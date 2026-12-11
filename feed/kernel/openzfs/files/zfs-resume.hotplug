@@ -1,5 +1,9 @@
 # 90-zfs-resume: a pool's disk is back (pulled and plugged in again, or dropped out): resume or reopen the
 # pool; ZFS decides whether enough of its disks are back.
+# Root on ZFS (superwrt's RAM layout: its rom-hotplug bind-mounts /dev /proc /sys /tmp into /rom): its zfs-uevent
+# runs this chrooted in /rom instead, from the kernel's events: nothing here waits on procd's hotplug queue
+# or is looked up through the overlay that it may resume
+[ "$HOTPLUG_TYPE" = block ] && [ -d /rom/proc/self ] && exit 0
 case $DEVNAME in ''|*[!A-Za-z0-9_-]*) exit 0 ;; esac
 DIR=${ZFS_RESUME_DIR:-/var/run/zfs-resume}
 
@@ -18,7 +22,7 @@ for p in "$SYSBLOCK/$DEVNAME/$DEVNAME"*; do
 	uuid=$(sed -n 's/^PARTUUID=//p' "$p/uevent"); case $uuid in ''|*[!0-9A-Za-z-]*) continue ;; esac
 	paths="$paths $PARTUUIDS/$uuid"
 done
-[ -n "$paths" ] || exit 0
+[ -n "$paths" ] || { : < "/dev/$DEVNAME"; exit 0; }   # partitions dropped (card was out): re-read them
 pools=$(zpool status -jP | jq -r --arg p "$paths" '($p | split(" ")) as $want | .pools | to_entries[]
 	| select(any(.value | .. | objects | .path? // empty; IN($want[]))) | .key')
 # At once, before ZFS writes to whatever card is in. reopen checks the pool's disks (a missing card: UNAVAIL;
@@ -45,7 +49,7 @@ KSTAT=${KSTAT:-/proc/spl/kstat/zfs}
 set -- "$KSTAT"/*/state; [ -e "$1" ] || exit 0                    # no pool imported
 uuid=$PARTUUID                                                      # from the event (patches/0004)
 case $uuid in ''|*[!0-9A-Za-z-]*) exit 0 ;; esac                    # no PARTUUID: no by-partuuid link either
-mkdir -p "$DIR"
+[ -d "$DIR" ] || mkdir -p "$DIR"   # only if missing (as in 20-by-partuuid)
 token=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || date +%s%N)
 echo "$token" > "$DIR/dev.$DEVNAME"
 export KSTAT DIR DEVNAME uuid token DEBOUNCE=${DEBOUNCE:-2} PARTUUIDS=${PARTUUIDS:-/dev/disk/by-partuuid} \
@@ -54,20 +58,18 @@ sh <<'EOF' >/dev/null 2>&1 &
 log() { logger -t zfs "pool $pool: $*"; }
 sleep "$DEBOUNCE"; read -r tok < "$DIR/dev.$DEVNAME"; [ "$tok" = "$token" ] || exit 0
 
-# Which pool: the partition's ZFS label; data from the disk, checked, never evaluated
-type= pool=
-while IFS='=' read -r k v; do case $k in TYPE) type=$v;; LABEL) pool=$v;; esac; done <<EOB
-$(blkid -o export "/dev/$DEVNAME")
-EOB
-case $pool in [A-Za-z]*) ;; *) exit 0 ;; esac
-case $pool in *[!A-Za-z0-9_.:-]*) exit 0 ;; esac
-[ "$type" = zfs_member ] && [ -d "$KSTAT/$pool" ] || exit 0
-# that label was this partition's: its name still has the event's PARTUUID (not another disk's by now)
+# the name still has the event's PARTUUID (not another disk's by now)
 [ "$(sed -n 's/^PARTUUID=//p' "$SYSBLOCK/$DEVNAME/uevent" 2>/dev/null)" = "$uuid" ] || exit 0
 
 # A job killed after setting its marker aside (below) left it held: give it back
 [ -e "$GONE/held.$uuid" ] && mv -f "$GONE/held.$uuid" "$GONE/gone.$uuid"
-# Anything to do: a suspended pool, or an ONLINE one whose disk really went away (not boot's replayed adds)
+# Anything to do: a partition that really went away (not boot's replayed adds), or a suspended pool
+[ -e "$GONE/gone.$uuid" ] || grep -qx SUSPENDED "$KSTAT"/*/state || exit 0
+# Which pool: the one that opened this partition's path, as ZFS has it. Nothing read from the disk decides
+# (its label can carry any name); ZFS checks the label itself when it opens the disk
+pool=$(zpool status -jP | jq -r --arg p "$PARTUUIDS/$uuid" '.pools | to_entries[]
+	| select(any(.value | .. | objects | .path? // empty; . == $p)) | .key' | head -n 1)
+case $pool in ''|*[!A-Za-z0-9_.:-]*) exit 0 ;; esac
 read -r state < "$KSTAT/$pool/state" || exit 0
 [ "$state" = SUSPENDED ] || [ -e "$GONE/gone.$uuid" ] || exit 0
 mv -f "$GONE/gone.$uuid" "$GONE/held.$uuid"

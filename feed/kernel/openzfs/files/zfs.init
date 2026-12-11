@@ -130,7 +130,13 @@ start() {
 }
 
 stop() {
-	local cfg
+	local cfg p state
 	config_load zfs
 	for cfg in $(mounts_by_target -r); do umount_one "$cfg"; done
+	# each imported pool, from ZFS's kstat; not a suspended one: its export would wait for the
+	# pulled disk and hang the shutdown
+	for p in /proc/spl/kstat/zfs/*/state; do
+		[ -e "$p" ] && read -r state < "$p" && [ "$state" != SUSPENDED ] || continue
+		p=${p%/state}; zpool export "${p##*/}" 2>&1 | logger -t zfs
+	done
 }
