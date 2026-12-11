@@ -1,0 +1,38 @@
+#!/usr/bin/python3
+"""zfs-uevent (RAM layout, started by init.d/rom-hotplug, chrooted in /rom): openzfs' 20-by-partuuid and
+90-zfs-resume for each block event, straight from the kernel (netlink), not through procd's hotplug queue.
+
+That queue runs one command at a time: one waiting on a suspended overlay (any subsystem's script reading
+the overlay) would hold back the event that resumes it. Here nothing is looked up through the overlay
+either. Once /rom has its bind mounts, the scripts skip procd's run of them. The disk's node in /dev is
+made here too if procd hasn't yet: procd's makedev does mkdir("/dev") first, which waits for /'s lock
+while anything holding it waits on the overlay (e.g. a zpool create making its mount folder).
+"""
+import os
+import socket
+import stat
+import subprocess
+
+SCRIPTS = ("/etc/hotplug.d/block/20-by-partuuid", "/etc/hotplug.d/block/90-zfs-resume")
+
+s = socket.socket(socket.AF_NETLINK, socket.SOCK_DGRAM, 15)   # NETLINK_KOBJECT_UEVENT
+s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 20)
+s.bind((0, 1))                                                # the kernel's events
+
+while True:
+    fields = s.recv(1 << 16).split(b"\0")
+    if b"@" not in fields[0]:
+        continue                                              # not from the kernel (udev's own format)
+    env = dict(f.decode(errors="replace").split("=", 1) for f in fields[1:] if b"=" in f)
+    if env.get("SUBSYSTEM") != "block":
+        continue
+    dev = "/dev/" + env.get("DEVNAME", "")
+    if env.get("ACTION") == "add" and "/" not in dev[5:] and not os.path.lexists(dev):
+        try:
+            os.mknod(dev, stat.S_IFBLK | 0o600, os.makedev(int(env["MAJOR"]), int(env["MINOR"])))
+        except (OSError, KeyError, ValueError):
+            pass                                              # procd's, made meanwhile; or no numbers
+    env.update(HOTPLUG_TYPE="block-rom", PATH="/usr/sbin:/usr/bin:/sbin:/bin")
+    for script in SCRIPTS:
+        if os.path.isfile(script):
+            subprocess.run(["/bin/sh", "-c", '. "$0"', script], env=env)

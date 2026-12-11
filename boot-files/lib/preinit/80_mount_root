@@ -1,0 +1,216 @@
+# Copyright (C) 2006 OpenWrt.org
+# Copyright (C) 2010 Vertical Communications
+# OpenWrt's (v25.12.6), with zfs_overlay for the RAM layout
+
+missing_lines() {
+	local file1 file2 line
+	file1="$1"
+	file2="$2"
+	oIFS="$IFS"
+	IFS=":"
+	while read line; do
+		set -- $line
+		grep -q "^$1:" "$file2" || echo "$line"
+	done < "$file1"
+	IFS="$oIFS"
+}
+
+# Rootfs mount options can be passed by declaring in the kernel
+# cmdline as much options as needed prefixed with "rootfs_mount_options."
+#
+# Example:
+# rootfs_mount_options.compress_algorithm=zstd rootfs_mount_options.noinline_data
+#
+compose_rootfs_mount_options() {
+	local mount_options
+	local cmdlinevar
+
+	for cmdlinevar in $(cat /proc/cmdline); do
+		if [ "$cmdlinevar" != "${cmdlinevar#rootfs_mount_options\.}" ]; then
+			append mount_options "${cmdlinevar#rootfs_mount_options\.}"
+		fi
+	done
+
+	echo $mount_options
+}
+
+# RAM layout (README "RAM layout"): the overlay is this build's dataset under <pool>/overlay
+# (encrypted) on the ZFS pool on the boot disks' p2; a new build gets a new dataset. Only a fresh
+# install (fresh-install on the ESP, from the image) may make a pool: it takes over a surviving
+# overlay pool (e.g. a mirror half on a microSD) if there's exactly one, else creates one. The
+# key: stored in <pool>/keystore if chosen (a key file, or sealed to the TPM: overlay-key), else
+# typed on the serial console or in d0 (Ctrl+Alt+0)
+zfs_overlay() {
+	local p p2 esp pool b g c e m choice new= fresh=
+	. /lib/upgrade/common.sh; . /lib/upgrade/dm-verity-helper.sh
+	modprobe efivarfs; modprobe zfs
+	grep -q " /sys/firmware/efi/efivars " /proc/mounts || mount -t efivarfs efivarfs /sys/firmware/efi/efivars
+	[ -c /dev/zfs ] || mknod /dev/zfs c $(tr : ' ' < /sys/class/misc/zfs/dev) || return 1
+	# the boot disk may still be coming up (a USB stick on some ports): the root is in RAM, so nothing
+	# has waited for it yet. Up to 30 s
+	for p in $(seq 30); do [ -n "$(blkid -t "PARTUUID=$(booted_esp)" -o device)" ] && break; sleep 1; done
+	for p in /sys/class/block/*/partition; do
+		p=${p%/partition}; ACTION=add DEVTYPE=partition DEVNAME=${p##*/} sh /etc/hotplug.d/block/20-by-partuuid
+	done
+	case $(blkid -t "PARTUUID=$(booted_esp)" -o device | wc -l) in
+	1) ;;
+	0) echo "the boot disk (ESP $(booted_esp)) didn't appear in 30 s"; return 1 ;;
+	*) echo "two disks have this ESP's GUID: unplug the clone"; return 1 ;;
+	esac
+	export_verity_bootdevice && export_partdevice esp 1 && export_partdevice p2 2 || return 1
+	mkdir -p /tmp/esp && mount -t vfat -o ro "/dev/$esp" /tmp/esp && { [ -f /tmp/esp/fresh-install ] && fresh=1; umount /tmp/esp; }
+
+	# every overlay pool is named openwrt-overlay: found by GUID from the partitions' ZFS labels
+	# (overlay-pool.sh: zdb, nothing imported) and imported by it from its own partitions only (never
+	# with a member collision). What would be done: the pool on p2; on a fresh install, taking over
+	# the only other overlay pool, or a new pool
+	. /lib/functions/overlay-pool.sh
+	g=$(op_label "$p2" | cut -d' ' -f2) pool=
+	c=$(op_pools openwrt-overlay | awk -v not="${g:--}" '$1 != not { print $1 }')
+	if [ -n "$g" ]; then e="use pool $g on /dev/$p2"
+	elif [ -n "$fresh" ] && [ "$(echo "$c" | grep -c .)" = 1 ]; then e="fresh install: join pool $c onto /dev/$p2"
+	elif [ -n "$fresh" ]; then e="fresh install: new pool on /dev/$p2"
+	else e="stop: /dev/$p2 holds no overlay pool, and this isn't a fresh install"; fi
+	# the overlay menu, on every boot for now (serial console, and the screen: Ctrl+Alt+0): a pool
+	# chosen there is used as it is; a: what would be done (shown at its bottom); n: a new pool
+	# (fresh install only)
+	op_dir || return 1
+	export OVERLAY_EXPECT="$e" OVERLAY_NEW=${fresh:+$p2} OVERLAY_OUT=/tmp/overlay-pool/choice
+	rm -f "$OVERLAY_OUT"
+	/usr/libexec/overlay-menu </dev/console >/dev/console 2>&1 & m=$!
+	screen_up; screen_on /usr/libexec/overlay-menu
+	until [ -e "$OVERLAY_OUT" ]; do sleep 1; done
+	kill $m 2>/dev/null; choice=$(cat "$OVERLAY_OUT")
+	case $choice in
+	''|auto) ;;
+	new) [ -n "$fresh" ] || return 1; new=1 ;;
+	*) pool=$(op_import "$choice" rw keep) || return 1 ;;
+	esac
+
+	if [ -n "$pool" ]; then
+		:
+	elif [ -z "$new" ] && [ -n "$g" ]; then
+		# a pool on p2 is never cleared here, even on a fresh install: one that won't import stops the
+		# boot (tried again at the next; "n" in the menu replaces it, e.g. one a power cut left half-made)
+		pool=$(op_import "$g" rw keep) || { echo "- the pool $g on /dev/$p2 doesn't import -"; return 1; }
+	elif [ -n "$fresh" ]; then
+		[ -z "$new" ] || c=
+		if [ "$(echo "$c" | grep -c .)" = 1 ] && pool=$(op_import "$c" rw keep); then
+			echo "- fresh install: taking over the pool $c, mirroring it onto /dev/$p2 -"
+			zpool labelclear -f "$(op_link "$p2")" 2>/dev/null; op_join "$pool" "$p2" || return 1
+		else
+			pool=$(op_create "$p2") || return 1
+		fi
+	else
+		echo "- /dev/$p2 holds no overlay pool, and this isn't a fresh install -"; return 1
+	fi
+	b=$(zprop trial "$pool")   # this build is an upgrade's trial: it started
+	[ "${b%%:*}" != "$(booted_esp)" ] || [ "${b%:started}" != "$b" ] || zfs set "org.openwrt:trial=$b:started" "$pool"
+	if ! zfs list "$pool/overlay" >/dev/null 2>&1; then
+		ask_key create "$pool/overlay"
+	elif [ "$(zfs get -H -o value keystatus "$pool/overlay")" != available ]; then
+		/usr/libexec/overlay-key stored "$pool/overlay" 2>/dev/null | zfs load-key "$pool/overlay" ||
+			ask_key load "$pool/overlay"
+	fi
+	screen_down
+	b=$(build_dataset /proc/cmdline)
+	op_has_build "$pool" "$b" || zfs create -o mountpoint=legacy "$pool/overlay/$b" || return 1
+	b=$pool/overlay/$b
+	mount.zfs "$b" /overlay && mkdir -p /overlay/upper /overlay/work || return 1
+	[ -z "$fresh" ] || { mount -t vfat "/dev/$esp" /tmp/esp && rm -f /tmp/esp/fresh-install && umount /tmp/esp; }
+	fopivot /overlay/upper /overlay/work /rom 1
+}
+
+# ask_key create|load DATASET: overlay-key on the serial console and on the screen (screen_on);
+# done when either has given the key
+ask_key() {
+	local k
+	/usr/libexec/overlay-key "$1" "$2" </dev/console >/dev/console 2>&1 & k=$!
+	screen_on /usr/libexec/overlay-key "$1" "$2"
+	echo "- overlay passphrase: serial console, or Ctrl+Alt+0 on the screen -" >/dev/console
+	until [ "$(zfs get -H -o value keystatus "$2" 2>/dev/null)" = available ]; do sleep 1; done
+	kill $k 2>/dev/null
+}
+
+# screen_up: d0 on the screen, for preinit's prompts: its terminal (open at start, D0_SHOW_SYSTEM;
+# Ctrl+Alt+0 if closed) runs one after the other, as screen_on names them. screen_down stops it
+screen_up() {
+	local d n
+	op_dir || return 1
+	: > /tmp/overlay-pool/screen
+	# the terminal (and each reopened one) runs the current prompt, then waits for the next
+	cat > /tmp/overlay-pool/screen.sh <<-'EOF'
+		while sleep 1; do
+			read -r c < /tmp/overlay-pool/screen
+			[ "$c" = "$l" ] || { l=$c; $c; }
+		done
+	EOF
+	kmodloader   # then up to 10 s for a keyboard (no input hotplug yet)
+	for d in 1 2 3 4 5 6 7 8 9 10; do grep -qsx 120013 /sys/class/input/input*/capabilities/ev && break; sleep 1; done
+	for d in /sys/class/drm/card* /sys/class/drm/renderD* /sys/class/input/event*; do
+		n=$(sed -n 's/^DEVNAME=//p' "$d/uevent" 2>/dev/null) && [ -n "$n" ] && [ ! -e "/dev/$n" ] &&
+			mkdir -p "/dev/${n%/*}" && mknod "/dev/$n" c $(tr : ' ' < "$d/dev")
+	done
+	# as procd's hotplug at boot: d0's root is unprivileged (LXC passes these nodes in)
+	chmod 666 /dev/null /dev/zero /dev/full /dev/random /dev/urandom /dev/tty /dev/ptmx 2>/dev/null
+	mkdir -p /tmp/run   # /run is /var/run in the image (boot-files/run), /var is /tmp
+	mount --bind / /rom   # d0's folder is under /rom (/etc/config/d0)
+	# as /etc/init.d/d0 and d0-login: the slots, the login folder, d0's entry point
+	config_load d0
+	. /lib/functions/d0.sh
+	for n in $SLOTS; do
+		mkdir -p "/run/d0/$n/wayland" "/run/d0/$n/pulse"
+		chown 65000:65000 "/run/d0/$n/wayland"; chown 65001:65001 "/run/d0/$n/pulse"
+	done
+	mkdir -p /run/d0/login /run/d0-lxc
+	chmod 700 /run/d0; chmod 755 /run/d0/login
+	d0_up
+	# d0's login socket (as /etc/init.d/d0-login)
+	socat "UNIX-LISTEN:/run/d0/login/login.sock,fork,max-children=1,unlink-early,mode=0600,user=65000" \
+		"EXEC:sh /tmp/overlay-pool/screen.sh,pty,setsid,ctty,stderr,sane,ixon=0" & sock=$!
+	lxc-start -P "$D0_DIR" -n "$D0_NAME" -s lxc.environment=D0_PULSE_FULL= -s lxc.environment=D0_SHOW_SYSTEM=1
+	screen=1
+}
+
+# screen_on CMD...: the prompt for the screen's terminal (screen_up)
+screen_on() { echo "$*" > /tmp/overlay-pool/screen; }
+
+screen_down() {
+	[ -n "$screen" ] || return 0
+	lxc-stop -P "$D0_DIR" -n "$D0_NAME" -k
+	kill $sock 2>/dev/null
+	d0_down
+	umount /rom
+	screen= sock=
+}
+
+do_mount_root() {
+	if [ "$(. /lib/upgrade/dm-verity-helper.sh; root_layout)" = ram ]; then
+		# no overlay: reboot rather than start with default settings (no root password), into the
+		# next boot disk if there is one (this one may be the problem)
+		zfs_overlay 2>/dev/kmsg || {
+			screen_down 2>/dev/null
+			n=$(. /lib/upgrade/dm-verity-helper.sh; efi_next 2>/dev/null) && [ -n "$n" ] && efibootmgr -q -n "$n" || n=
+			echo "preinit: no ZFS overlay (dmesg), rebooting in 120 s${n:+ from the next boot disk (Boot$n)}" >/dev/console
+			sleep 120; reboot -f
+		}
+	else
+	mount_root start "$(compose_rootfs_mount_options)"
+	fi
+	boot_run_hook preinit_mount_root
+	[ -f /sysupgrade.tgz -o -f /tmp/sysupgrade.tar ] && {
+		echo "- config restore -"
+		cp /etc/passwd /etc/group /etc/shadow /tmp
+		cd /
+		[ -f /sysupgrade.tgz ] && tar xzf /sysupgrade.tgz
+		[ -f /tmp/sysupgrade.tar ] && tar xf /tmp/sysupgrade.tar
+		missing_lines /tmp/passwd /etc/passwd >> /etc/passwd
+		missing_lines /tmp/group /etc/group >> /etc/group
+		missing_lines /tmp/shadow /etc/shadow >> /etc/shadow
+		rm /tmp/passwd /tmp/group /tmp/shadow
+		# Prevent configuration corruption on a power loss
+		sync
+	}
+}
+
+[ "$INITRAMFS" = "1" ] || boot_hook_add preinit_main do_mount_root

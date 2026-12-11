@@ -9,6 +9,10 @@ move_config() {
 
 	. /lib/upgrade/common.sh
 	. /lib/upgrade/dm-verity-helper.sh
+	# RAM layout: upgrades leave the settings in the new build's dataset, not on the ESP; and an ESP
+	# mounted in the overlay (/boot) would be rmdir'd there by block when its disk is pulled, which waits
+	# on the suspended overlay holding /'s lock (procd's mkdir("/dev") for the returning disk waits behind)
+	[ "$(root_layout)" = ram ] && return 0
 
 	if export_verity_bootdevice && export_partdevice partdev 1; then
 		mkdir -p /boot
@@ -16,6 +20,7 @@ move_config() {
 		if [ -f "/boot/$BACKUP_FILE" ]; then
 			cp -f "/boot/$BACKUP_FILE" / && sync && rm -f "/boot/$BACKUP_FILE"   # on disk before the ESP copy goes
 		fi
+		mount -o remount,ro /boot   # only sysupgrade writes the ESP
 		[ -d /boot/boot ] && mount --bind /boot/boot /boot
 	fi
 }

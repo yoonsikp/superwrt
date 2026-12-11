@@ -1,0 +1,6 @@
+# RAM layout (ZFSROOT.md): the overlay is on ZFS (preinit). The disk layout's /overlay entry (image.sh,
+# same root filesystem) goes: block would mount a disk-layout disk of this build over it
+. /lib/upgrade/dm-verity-helper.sh
+[ "$(root_layout)" = ram ] || exit 0
+for s in $(uci -X -q show fstab | sed -n "s/^fstab\.\([^.]*\)\.target='\/overlay'$/\1/p"); do uci delete "fstab.$s"; done
+uci commit fstab
