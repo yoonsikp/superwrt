@@ -6,6 +6,9 @@
 #   slot '1'..'6': container_name, wayland, audio_out, audio_full, disabled
 #   	allow: a device the slot's desktop may have, if its own config asks for it:
 #   	       gpu, fuse, tun, kvm. 'none' blocks them all, whatever else is listed.
+#   	share: a folder of the host for the slot's desktop, writable, with all that is
+#   	       or gets mounted in it: 'movies:/mnt/media' is /mnt/share/movies there,
+#   	       '/mnt/media' alone is /mnt/share/media.
 
 config compositor '0'
 	option path '/rom/usr/share/lxc-system/d0'

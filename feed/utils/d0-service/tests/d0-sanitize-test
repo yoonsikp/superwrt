@@ -15,7 +15,6 @@ HEAD = [
     "lxc.hook.post-stop = /usr/libexec/d0-reboot",
     "lxc.mount.entry = /run/d0-lxc/3/slot mnt/slot none bind,create=dir 0 0",
     "lxc.mount.entry = /run/d0-lxc/3/dev mnt/dev none bind,ro,create=dir 0 0",
-    "lxc.mount.entry = /run/d0-lxc/3/share mnt/share none rbind,rslave,optional,create=dir 0 0",
 ]
 TAIL = ["lxc.tty.dir =", "lxc.mount.auto = sys:rw",
         "lxc.cgroup2.devices.deny =", "lxc.cgroup2.devices.allow =", "lxc.cgroup2.devices.deny = a"] + [
@@ -212,7 +211,7 @@ ok = out[1:7] == ["lxc.idmap = u 0 1000000 65536", "lxc.idmap = g 0 1000000 6553
                   "lxc.rootfs.path = dir:/srv/desktops/work-1/rootfs",
                   "lxc.rootfs.options = idmap=container,nodev",
                   "lxc.hook.post-stop = /usr/libexec/d0-reboot",
-                  "lxc.mount.entry = /run/d0-lxc/1/slot mnt/slot none bind,create=dir 0 0"] and len(out) == 23 and not err
+                  "lxc.mount.entry = /run/d0-lxc/1/slot mnt/slot none bind,create=dir 0 0"] and len(out) == 22 and not err
 failed += not ok
 print("ok  " if ok else "FAIL", "slot 1: its own range, rootfs and folders, whatever slot the file names")
 
@@ -233,7 +232,7 @@ failed += not ok
 print("ok  " if ok else "FAIL", "the reboot hook is ours alone: the file can't add one or clear it")
 
 rc, out, err = run("", name="my desk_1.old")
-ok = rc == 0 and out[3] == "lxc.rootfs.path = dir:/srv/desktops/my desk_1.old/rootfs" and len(out) == 23
+ok = rc == 0 and out[3] == "lxc.rootfs.path = dir:/srv/desktops/my desk_1.old/rootfs" and len(out) == 22
 failed += not ok
 print("ok  " if ok else "FAIL", "a name with a space, an underscore and a dot")
 
@@ -248,11 +247,41 @@ for args in (["3", "x"], ["3"], []):
     failed += not ok
     print("ok  " if ok else "FAIL", "refuses arguments", args)
 
-for grants in ("", "allow gpu\n", "desktops /srv/desktops\nshare x\n", "desktops /srv/desktops\nallow\n\n"):
+for grants in ("", "allow gpu\n", "desktops /srv/desktops\nmount x\n", "desktops /srv/desktops\nallow\n\n"):
     rc, out, err = run("", grants=grants)
     ok = rc != 0 and not out
     failed += not ok
     print("ok  " if ok else "FAIL", "refuses a grants file without a desktops line, or with a line it doesn't know", repr(grants))
+
+# shares: root's lines in /etc/config/d0, each a mount line or a report
+S = "lxc.mount.entry = {} none rbind,rslave,optional,create=dir 0 0"
+SHARES = (
+    ("movies:/mnt/media", S.format("/mnt/media mnt/share/movies"), "a name and a path"),
+    ("/mnt/media/", S.format("/mnt/media/ mnt/share/media"), "a path alone: its last part is the name"),
+    ("a:/mnt/b:c", S.format("/mnt/b:c mnt/share/a"), "colons in the path"),
+    ("my films:/mnt/my disk", S.format("/mnt/my\\040disk mnt/share/my\\040films"), "spaces"),
+    ("back:/mnt/a\\b", S.format("/mnt/a\\134b mnt/share/back"), "a backslash"),
+    ("movies:mnt/media", None, "a path that isn't absolute"),
+    ("movies", None, "a name alone"),
+    ("/", None, "a path without a last part"),
+    ("..:/mnt/media", None, "a name that isn't a folder's"),
+    ("a/b:/mnt/media", None, "a name with a slash"),
+    ("movies:/mnt/a\tb", None, "a tab in the path"),
+)
+for value, line, what in SHARES:
+    rc, out, err = run("", grants=f"desktops /srv/desktops\nshare {value}\n")
+    if line:
+        ok = rc == 0 and out == HEAD + [line] + TAIL and not err
+    else:
+        ok = rc == 0 and out == HEAD + TAIL and len(err) == 1 and err[0].startswith(f"desktop3: share {value!r} not used: ")
+    failed += not ok
+    print("ok  " if ok else "FAIL", "share:", what)
+
+rc, out, err = run("", grants="desktops /srv/desktops\nshare a:/mnt/x\nshare /mnt/y/a\nshare b:/mnt/x\n")
+ok = (rc == 0 and out == HEAD + [S.format("/mnt/x mnt/share/a"), S.format("/mnt/x mnt/share/b")] + TAIL
+      and err == ["desktop3: share '/mnt/y/a' not used: another share is already 'a'"])
+failed += not ok
+print("ok  " if ok else "FAIL", "share: a name twice: the first one is used")
 
 # what root allows a slot by name, and what the desktop's file asks for: both are needed
 ASKS = {

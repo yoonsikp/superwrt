@@ -5,6 +5,8 @@ stdin   the owner's file (/srv/desktops/NAME/config): text to this program, neve
 FOLDER/grants   what root gives the slot (d0-start writes it from /etc/config/d0), a line each:
         desktops PATH   where the desktops are
         allow NAME      a device this slot may have: gpu, fuse, tun, kvm; none: no such device
+        share NAME:PATH the host's folder PATH, in the desktop at /mnt/share/NAME
+                        (or just PATH: NAME is then its last part)
 stdout  common.conf, the slot's ID range, the rootfs (ID-mapped, nodev), the reboot hook and the slot's folders
         (always, whatever the file says), then the file's approved lines in their order, then what
         makes common.conf fit an unprivileged container, and the device rules
@@ -66,9 +68,30 @@ def parse(text):
             yield key, " ".join(value.split()) if equals else None
 
 
+def share(value):
+    """NAME:/PATH, or /PATH (NAME is then its last part) -> (NAME, PATH, why it can't be used)."""
+    if value.startswith("/"):
+        path, name = value, os.path.basename(value.rstrip("/"))
+    else:
+        name, _, path = value.partition(":")   # the first ':', the path may have more
+    why_not = None
+    if not path.startswith("/"):
+        why_not = "the path has to start with /"
+    elif not path.isprintable():
+        why_not = "the path has to be printable characters"
+    elif not is_name(name):
+        why_not = f"{name!r} can't be a folder's name in /mnt/share"
+    return name, path, why_not
+
+
+def escaped(text):
+    """As one field of a mount line, where a space ends a field."""
+    return text.replace("\\", "\\134").replace(" ", "\\040")
+
+
 def grants(folder):
-    """FOLDER/grants -> (the desktops' folder, the names allowed, names that aren't any)."""
-    desktops, names = None, []
+    """FOLDER/grants -> (the desktops' folder, the names allowed, names that aren't any, the shares)."""
+    desktops, names, shares = None, [], []
     with open(os.path.join(folder, "grants")) as f:
         for line in f.read().splitlines():
             kind, _, value = line.partition(" ")
@@ -76,13 +99,15 @@ def grants(folder):
                 desktops = value
             elif kind == "allow":
                 names.append(value)
+            elif kind == "share":
+                shares.append(value)
             else:
                 sys.exit(f"d0-sanitize: {folder}/grants: {line!r}?")
     if not desktops:
         sys.exit(f"d0-sanitize: {folder}/grants has no desktops line")
     unknown = [name for name in names if name not in ALLOW and name != "none"]
     allowed = set() if "none" in names else {name for name in names if name in ALLOW}   # none: before all others
-    return desktops, allowed, unknown
+    return desktops, allowed, unknown, shares
 
 
 def device(key, value):
@@ -103,8 +128,8 @@ def approved(key, value):
     return None
 
 
-def sanitize(text, slot, name, desktops, allowed):
-    """-> (lines for LXC, lines left out, each as it is reported)."""
+def sanitize(text, slot, name, desktops, allowed, shares=()):
+    """shares: their mount lines. -> (lines for LXC, lines left out, each as it is reported)."""
     rootfs = f"dir:{desktops}/{name}/rootfs"
     pairs = list(parse(text))
     fixed = [
@@ -119,8 +144,7 @@ def sanitize(text, slot, name, desktops, allowed):
         "lxc.hook.post-stop = /usr/libexec/d0-reboot",   # LXC's own reboot loses the rootfs options
         f"lxc.mount.entry = {RUN}/{slot}/slot mnt/slot none bind,create=dir 0 0",
         f"lxc.mount.entry = {RUN}/{slot}/dev mnt/dev none bind,ro,create=dir 0 0",
-        f"lxc.mount.entry = {RUN}/{slot}/share mnt/share none rbind,rslave,optional,create=dir 0 0",
-    ]
+    ] + list(shares)
     # in the file, these only repeat what is fixed
     redundant = {
         "lxc.include": (COMMON, USERNS),
@@ -173,9 +197,19 @@ def main():
     if len(sys.argv) != 4 or not is_slot(sys.argv[1]) or not is_name(sys.argv[2]):
         sys.exit("usage: d0-sanitize SLOT NAME FOLDER < config   (SLOT 1-4294; FOLDER has the file grants)")
     slot, name, folder = int(sys.argv[1]), sys.argv[2], sys.argv[3]
-    desktops, allowed, unknown = grants(folder)
+    desktops, allowed, unknown, shares = grants(folder)
+    mounts = {}
+    for value in shares:
+        share_name, path, why_not = share(value)
+        if not why_not and share_name in mounts:
+            why_not = f"another share is already {share_name!r}"
+        if why_not:
+            print(f"{name}: share {value!r} not used: {why_not}", file=sys.stderr)
+            continue
+        mounts[share_name] = (f"lxc.mount.entry = {escaped(path)} mnt/share/{escaped(share_name)}"
+                              " none rbind,rslave,optional,create=dir 0 0")
     text = sys.stdin.buffer.read().decode("utf-8", "replace")
-    lines, left_out = sanitize(text, slot, name, desktops, allowed)
+    lines, left_out = sanitize(text, slot, name, desktops, allowed, list(mounts.values()))
     print("\n".join(lines))
     for word in unknown:
         print(f"{name}: slot {slot} allows {word!r}, which isn't one of: {', '.join(ALLOW)}, none", file=sys.stderr)

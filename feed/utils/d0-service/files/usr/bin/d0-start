@@ -36,6 +36,7 @@ else
 	grants=$RUNLXC/$name/grants
 	echo "desktops $DESKTOPS_PATH" > "$grants"
 	config_list_foreach "$slot" allow grant allow
+	config_list_foreach "$slot" share grant share
 	# LXC gets what d0-sanitize makes of NAME's config; the lines left out are reported
 	if /usr/libexec/d0-sanitize "$slot" "$name" "$RUNLXC/$name" \
 		< "$DESKTOPS_PATH/$name/config" > "$RUNLXC/$name/config"; then

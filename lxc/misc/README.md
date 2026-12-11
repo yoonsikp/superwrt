@@ -101,13 +101,16 @@ slot must be free in `/etc/config/d0` and the `d0` service started:
 
 ## Disks for desktops
 
-`/etc/init.d/mount_propagate` makes `/mnt` a shared mount at boot, so a
-desktop given a folder of it sees disks mounted inside that folder later,
-and loses them on unplug, without a restart:
-`lxc.mount.entry = /mnt/X mnt/X none rbind,rslave,create=dir 0 0` in its
-config. Mount disks inside such a folder (`/mnt/X/disk`), never on it, or a
-replug won't reach the desktop; a folder listed by several desktops is
-shared between them. A disk without owners (FAT, exFAT, NTFS) is the same
+A slot's desktop gets a folder of the host by a line in its slot in
+`/etc/config/d0`, not in its own config (a mount line there is left out):
+`list share 'movies:/mnt/media'` is `/mnt/share/movies` in the desktop,
+`list share '/mnt/media'` is `/mnt/share/media`. It is writable; `d0-start`
+reports a share it can't use and starts the desktop without it.
+`/etc/init.d/mount_propagate` makes `/mnt` a shared mount at boot, so the
+desktop sees disks mounted inside a shared folder of it later, and loses
+them on unplug, without a restart. Mount disks inside such a folder
+(`/mnt/X/disk`), never on it, or a replug won't reach the desktop; a folder
+listed by several slots is shared between them. A disk without owners (FAT, exFAT, NTFS) is the same
 for every desktop: mount it with `fmask=0000,dmask=0000,nosuid,nodev`, and
 it shows as `nobody` inside, readable and writable by all. A disk with
 owners (ext4, btrfs, ZFS 2.2+) gets an idmapped bind per desktop, made on
@@ -129,7 +132,9 @@ For a group on such a disk, map the users who write as well as the group
 `groupadd -g 2000 share`, `usermod -aG share USER`, and umask 002 for those
 users so their files stay group-writable.
 
-Read-only for one desktop is simplest without hotplug: a line in its config,
+Read-only isn't offered for a slot's desktop yet: its root can make a
+read-only bind writable again (tested). For a desktop started with
+`--unsafe`, read-only is simplest without hotplug: a line in its config,
 `lxc.mount.entry = /mnt/data mnt/data none bind,ro,idmap=container,optional,create=dir 0 0`
 (LXC makes it read-only before the desktop sees it; `idmap=container` maps
 the owners through the desktop's own map). A `ro` bind made into a shared
