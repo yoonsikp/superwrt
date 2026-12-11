@@ -43,6 +43,15 @@ ls)
 		else state=missing; fi
 		echo "$n  $name  $state"
 	done
+	# running, but under a name no slot has any more
+	lxc-ls -P "$RUNLXC" --active -1 | while read -r name; do
+		in_config=no
+		for n in $SLOTS; do
+			config_get slot_name "$n" container_name
+			[ "$slot_name" = "$name" ] && in_config=yes
+		done
+		[ "$in_config" = yes ] || echo "-  $name  running (not in the config)"
+	done
 	exit ;;
 start|stop|attach)
 	case $name in
