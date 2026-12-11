@@ -68,7 +68,7 @@ brave-browser
 ```
 The browser should appear on the screen. See `./lxc/misc/` for more, such as disk-sharing (hotplug), unprivileged containers, and build scripts for the desktop containers (e.g. Debian 13 + Brave Browser, and Debian Sid + KDE).
 
-Caution: changes to `/etc/config/d0` require stopping `--unsafe` containers beforehand (`d0-stop desktop1`), otherwise it will lose track of them.
+Caution: editing `/etc/config/d0` can lose track of `--unsafe` containers. Stop them beforehand (e.g. `d0-stop desktop1`).
 
 ## Autostart a Graphical Session
 A graphical session can start at boot inside the container, with a user-defined `systemd` service and `enable-linger`.
