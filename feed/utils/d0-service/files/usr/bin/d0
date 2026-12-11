@@ -17,7 +17,7 @@ EOF
 	exit 1
 }
 die() { echo "d0: $*" >&2; exit 1; }
-log() { echo "d0: $*" >&2; logger -t d0-service "$*"; }   # also what the service's own starts say
+log() { echo "d0: $*" >&2; logger -t d0-service -- "$*"; }   # also what the service's own starts say
 fail() { log "$*"; exit 1; }
 # sanitized N NAME: NAME's config for LXC on stdout, the lines left out on stderr
 sanitized() { DESKTOPS_PATH=$DESKTOPS_PATH /usr/libexec/d0-sanitize "$1" "$2" < "$DESKTOPS_PATH/$2/config"; }
