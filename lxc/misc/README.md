@@ -47,8 +47,12 @@ N * 1000000).
    for an unprivileged container is written out, without its return of every
    capability to the container's root.
    Devices are allowed by rule, not by what files exist: the basics
-   (`/dev/null`, terminals, ...) for every desktop, and a render node if the
-   file has its rule (`lxc.cgroup2.devices.allow = c 226:128 rwm`).
+   (`/dev/null`, terminals, ...) for every desktop. A further device needs
+   two entries. The desktop's file asks for it, with its rule and its mount
+   (`lxc.cgroup2.devices.allow = c 226:128 rwm` and the `renderD128` line),
+   and the slot allows it by name in `/etc/config/d0`: `list allow 'gpu'`
+   (also `fuse`, `tun`, `kvm`; `none` blocks them all). The default config
+   allows `gpu` in every slot.
    A rootfs whose files are already owned by the slot's IDs on disk doesn't
    fit that: start it with `d0-start NAME --unsafe` and its own config.
 
