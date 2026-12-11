@@ -3,8 +3,8 @@
 
 stdin   the owner's file (/srv/desktops/NAME/config): text to this program, never read by LXC
 stdout  common.conf, the slot's ID range, the rootfs (ID-mapped, nodev), the reboot hook and the slot's folders
-        (always, whatever the file says), then the file's approved lines in their order, then userns.conf
-        and the device rules
+        (always, whatever the file says), then the file's approved lines in their order, then what
+        makes common.conf fit an unprivileged container, and the device rules
 stderr  each line left out, as  NAME: left out: LINE
 """
 import os
@@ -100,8 +100,15 @@ def sanitize(text, slot, name):
         "lxc.cgroup2.devices.deny": ("a",),
         "lxc.cgroup2.devices.allow": DEVICES,
     }
-    # userns.conf clears the device rules, so they come after it: deny all, then DEVICES and the file's
-    devices = ["lxc.cgroup2.devices.deny = a"] + [f"lxc.cgroup2.devices.allow = {rule}" for rule in DEVICES]
+    # What LXC's userns.conf would do, written out; not its return of every capability to the
+    # desktop's root (common.conf's removals stay), nor its userns.conf.d folder.
+    unprivileged = [
+        "lxc.tty.dir =",             # common.conf's /dev/lxc/: not possible in an unprivileged container
+        "lxc.mount.auto = sys:rw",   # in place of common.conf's sys:mixed, for the same reason
+    ]
+    # common.conf's device rules are cleared: deny all, then DEVICES and the file's
+    devices = ["lxc.cgroup2.devices.deny =", "lxc.cgroup2.devices.allow =", "lxc.cgroup2.devices.deny = a"]
+    devices += [f"lxc.cgroup2.devices.allow = {rule}" for rule in DEVICES]
     passed, left_out = [], []
     for key, value in pairs:
         if key in ("lxc.idmap", "lxc.rootfs.path") or value in redundant.get(key, ()):
@@ -116,7 +123,7 @@ def sanitize(text, slot, name):
             left_out.append(key if value is None else f"{key} = {value}")
         else:
             passed.append(f"{key} = {value_out}")
-    return fixed + passed + [f"lxc.include = {USERNS}"] + devices, left_out
+    return fixed + passed + unprivileged + devices, left_out
 
 
 def is_name(name):

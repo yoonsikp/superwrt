@@ -16,7 +16,8 @@ HEAD = [
     "lxc.mount.entry = /run/d0-lxc/3/dev mnt/dev none bind,ro,create=dir 0 0",
     "lxc.mount.entry = /run/d0-lxc/3/share mnt/share none rbind,rslave,optional,create=dir 0 0",
 ]
-TAIL = ["lxc.include = /usr/share/lxc/config/userns.conf", "lxc.cgroup2.devices.deny = a"] + [
+TAIL = ["lxc.tty.dir =", "lxc.mount.auto = sys:rw",
+        "lxc.cgroup2.devices.deny =", "lxc.cgroup2.devices.allow =", "lxc.cgroup2.devices.deny = a"] + [
     "lxc.cgroup2.devices.allow = " + rule for rule in (
         "c 1:3 rwm", "c 1:5 rwm", "c 1:7 rwm", "c 1:8 rwm", "c 1:9 rwm", "c 5:0 rwm", "c 5:1 rwm", "c 5:2 rwm", "c 136:* rwm")]
 failed = 0
@@ -71,7 +72,7 @@ lxc.include = /usr/share/lxc/config/userns.conf
 check("empty file: still unprivileged, on its own rootfs", "", [], 0)
 
 A = "lxc.cgroup2.devices.allow = "
-check("device rules: a render node's is passed, after userns.conf", A + "c 226:128 rwm\n" + A + "c 226:129 rwm\n", [], 0,
+check("device rules: a render node's is passed, after the fixed ones", A + "c 226:128 rwm\n" + A + "c 226:129 rwm\n", [], 0,
       devices=[A + "c 226:128 rwm", A + "c 226:129 rwm"])
 check("device rules: the fixed ones in the file are dropped quietly",
       "lxc.cgroup2.devices.deny = a\n" + A + "c 1:3 rwm\n" + A + "c 136:* rwm\n", [], 0)
@@ -79,6 +80,11 @@ M = "lxc.mount.entry = /dev/dri/renderD{0} dev/dri/renderD{0} none bind,optional
 check("render nodes are 128 to 999: 100 and 127 are left out, as mount and as rule",
       "".join(M.format(n) + "\n" + A + f"c 226:{n} rwm\n" for n in (100, 127, 128, 999)),
       [M.format(128), M.format(999)], 4, devices=[A + "c 226:128 rwm", A + "c 226:999 rwm"])
+rc, out, err = run("lxc.include = /usr/share/lxc/config/userns.conf\nlxc.cap.drop =\nlxc.cap.keep =\n")
+ok = rc == 0 and not any("userns" in line or line.startswith("lxc.cap.") for line in out) and len(err) == 2
+failed += not ok
+print("ok  " if ok else "FAIL", "no userns.conf: its include is dropped quietly, and the capabilities common.conf removes stay removed")
+
 check("device rules: any other is left out",
       A + "a\n" + A + "c 226:0 rwm\n" + A + "c 226:128 rw\n" + A + "b 8:0 rwm\n" + A + "c *:* m\n" + A + "c 10:229 rwm\n"
       + A + "\n" + "lxc.cgroup2.devices.deny =\n" + "lxc.cgroup2.devices.deny = c 1:3 rwm\n", [], 9)
@@ -201,7 +207,7 @@ ok = out[1:7] == ["lxc.idmap = u 0 1000000 65536", "lxc.idmap = g 0 1000000 6553
                   "lxc.rootfs.path = dir:/srv/desktops/work-1/rootfs",
                   "lxc.rootfs.options = idmap=container,nodev",
                   "lxc.hook.post-stop = /usr/libexec/d0-reboot",
-                  "lxc.mount.entry = /run/d0-lxc/1/slot mnt/slot none bind,create=dir 0 0"] and len(out) == 20 and not err
+                  "lxc.mount.entry = /run/d0-lxc/1/slot mnt/slot none bind,create=dir 0 0"] and len(out) == 23 and not err
 failed += not ok
 print("ok  " if ok else "FAIL", "slot 1: its own range, rootfs and folders, whatever slot the file names")
 
@@ -222,7 +228,7 @@ failed += not ok
 print("ok  " if ok else "FAIL", "the reboot hook is ours alone: the file can't add one or clear it")
 
 rc, out, err = run("", name="my desk_1.old")
-ok = rc == 0 and out[3] == "lxc.rootfs.path = dir:/srv/desktops/my desk_1.old/rootfs" and len(out) == 20
+ok = rc == 0 and out[3] == "lxc.rootfs.path = dir:/srv/desktops/my desk_1.old/rootfs" and len(out) == 23
 failed += not ok
 print("ok  " if ok else "FAIL", "a name with a space, an underscore and a dot")
 
