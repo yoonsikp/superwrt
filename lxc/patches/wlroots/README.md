@@ -53,7 +53,8 @@ the nested sway sends its parent for a 9x15 cursor image, with
 | + MR | `attach`, `commit`, `set_destination(9, 15)` |
 | + MR + this patch | `attach`, `set_destination(6, 10)`, `commit` |
 
-Not tested: on a screen, where the cursor can be seen.
+On the box: desktop2 (nested sway with the patched `libwlroots-0.20`), d0 at
+`scale 1.5`: the cursor keeps its size.
 
 ## Build Debian's package with the patches (Debian sid)
 
