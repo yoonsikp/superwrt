@@ -100,9 +100,14 @@ def is_name(name):
     return name not in ("", ".", "..") and "/" not in name and name.isprintable()
 
 
+def is_slot(slot):
+    """1 to 4294: the slot's IDs, 65536 from SLOT * 1000000, are 32-bit."""
+    return re.fullmatch(r"[1-9][0-9]{0,3}", slot) is not None and int(slot) <= 4294
+
+
 def main():
-    if len(sys.argv) != 3 or sys.argv[1] not in list("123456") or not is_name(sys.argv[2]):
-        sys.exit("usage: d0-sanitize SLOT NAME < config   (SLOT 1-6)")
+    if len(sys.argv) != 3 or not is_slot(sys.argv[1]) or not is_name(sys.argv[2]):
+        sys.exit("usage: d0-sanitize SLOT NAME < config   (SLOT 1-4294)")
     text = sys.stdin.buffer.read().decode("utf-8", "replace")
     lines, left_out = sanitize(text, int(sys.argv[1]), sys.argv[2])
     print("\n".join(lines))

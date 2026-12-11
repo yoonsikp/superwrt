@@ -177,7 +177,8 @@ lxc.uts.name = two
 check("carriage returns, no final newline, a NUL",
       "lxc.arch = linux64\r\nlxc.uts.name = ok\r\nlxc.hook.start = \xff\x00x", ["lxc.arch = linux64", "lxc.uts.name = ok"], 1)
 
-for args in (["0", "x"], ["7", "x"], ["12", "x"], ["", "x"], ["3", "../x"], ["3", "a/b"], ["3", ""], ["3", "."],
+for args in (["0", "x"], ["07", "x"], ["4295", "x"], ["12345", "x"], ["1 ", "x"], ["-1", "x"], ["\u0661", "x"],
+             ["", "x"], ["3", "../x"], ["3", "a/b"], ["3", ""], ["3", "."],
              ["3", ".."], ["3", "x\nlxc.cap.keep = sys_admin"], ["3", "x\ry"], ["3", "x\u2028y"], ["3"], []):
     r = subprocess.run([sys.executable, "-B", TOOL, *args], input=b"", capture_output=True)
     ok = r.returncode != 0 and not r.stdout
@@ -190,6 +191,11 @@ ok = out[1:5] == ["lxc.idmap = u 0 1000000 65536", "lxc.idmap = g 0 1000000 6553
                   "lxc.mount.entry = /run/d0-lxc/1/slot mnt/slot none bind,create=dir 0 0"] and len(out) == 9 and not err
 failed += not ok
 print("ok  " if ok else "FAIL", "slot 1: its own range, rootfs and folders, whatever slot the file names")
+
+rc, out, err = run("", slot="4294")
+ok = rc == 0 and out[1] == "lxc.idmap = u 0 4294000000 65536" and "/run/d0-lxc/4294/slot " in out[4]
+failed += not ok
+print("ok  " if ok else "FAIL", "slot 4294, the last whose IDs fit")
 
 rc, out, err = run("", name="my desk_1.old")
 ok = rc == 0 and out[3] == "lxc.rootfs.path = dir:/srv/desktops/my desk_1.old/rootfs" and len(out) == 9
