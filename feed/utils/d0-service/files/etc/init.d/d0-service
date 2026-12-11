@@ -149,14 +149,16 @@ start() {
 # takes that shell's terminal away; a restart must still get to start()
 stop() {
 	trap '' TERM HUP
-	for n in $SLOTS; do
-		config_get ctr "$n" container_name
-		[ -n "$ctr" ] && d0 stop "$ctr" -t 22 2>/dev/null &
-	done
-	wait
-	# what still runs was started under a name the config no longer has
-	# (the braces: wait must run in the shell that started the stops)
-	lxc-ls -P /run/d0-lxc/lxc --active -1 | {
+	# Every desktop to stop, each once: those the config names, and any still
+	# running under a name it no longer has. All at once, then wait
+	# (inside the braces: wait must run in the shell that started the stops).
+	{
+		for n in $SLOTS; do
+			config_get ctr "$n" container_name
+			[ -n "$ctr" ] && printf '%s\n' "$ctr"
+		done
+		lxc-ls -P /run/d0-lxc/lxc --active -1
+	} | sort -u | {
 		while read -r ctr; do
 			d0 stop "$ctr" -t 22 2>/dev/null &
 		done
