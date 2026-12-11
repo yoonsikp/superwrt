@@ -256,11 +256,11 @@ for grants in ("", "allow gpu\n", "desktops /srv/desktops\nmount x\n", "desktops
 # shares: root's lines in /etc/config/d0, each a mount line or a report
 S = "lxc.mount.entry = {} none rbind,rslave,optional,create=dir 0 0"
 SHARES = (
-    ("movies:/mnt/media", S.format("/mnt/media mnt/share/movies"), "a name and a path"),
-    ("/mnt/media/", S.format("/mnt/media/ mnt/share/media"), "a path alone: its last part is the name"),
-    ("a:/mnt/b:c", S.format("/mnt/b:c mnt/share/a"), "colons in the path"),
-    ("my films:/mnt/my disk", S.format("/mnt/my\\040disk mnt/share/my\\040films"), "spaces"),
-    ("back:/mnt/a\\b", S.format("/mnt/a\\134b mnt/share/back"), "a backslash"),
+    ("movies:/mnt/media", S.format("/mnt/media mnt/d0/movies"), "a name and a path"),
+    ("/mnt/media/", S.format("/mnt/media/ mnt/d0/media"), "a path alone: its last part is the name"),
+    ("a:/mnt/b:c", S.format("/mnt/b:c mnt/d0/a"), "colons in the path"),
+    ("my films:/mnt/my disk", S.format("/mnt/my\\040disk mnt/d0/my\\040films"), "spaces"),
+    ("back:/mnt/a\\b", S.format("/mnt/a\\134b mnt/d0/back"), "a backslash"),
     ("movies:mnt/media", None, "a path that isn't absolute"),
     ("movies", None, "a name alone"),
     ("/", None, "a path without a last part"),
@@ -278,7 +278,7 @@ for value, line, what in SHARES:
     print("ok  " if ok else "FAIL", "share:", what)
 
 rc, out, err = run("", grants="desktops /srv/desktops\nshare a:/mnt/x\nshare /mnt/y/a\nshare b:/mnt/x\n")
-ok = (rc == 0 and out == HEAD + [S.format("/mnt/x mnt/share/a"), S.format("/mnt/x mnt/share/b")] + TAIL
+ok = (rc == 0 and out == HEAD + [S.format("/mnt/x mnt/d0/a"), S.format("/mnt/x mnt/d0/b")] + TAIL
       and err == ["desktop3: share '/mnt/y/a' not used: another share is already 'a'"])
 failed += not ok
 print("ok  " if ok else "FAIL", "share: a name twice: the first one is used")
@@ -287,8 +287,8 @@ print("ok  " if ok else "FAIL", "share: a name twice: the first one is used")
 I = "lxc.mount.entry = {} none bind,idmap=container,optional,create=dir 0 0"
 rc, out, err = run("", grants="desktops /srv/desktops\nshare a:/mnt/x\nshare_idmap my disk:/mnt/d 1\n"
                               "share_idmap /mnt/data\nshare_idmap a:/mnt/y\nshare_idmap data\n")
-ok = (rc == 0 and out == HEAD + [S.format("/mnt/x mnt/share/a"), I.format("/mnt/d\\0401 mnt/share/my\\040disk"),
-                                 I.format("/mnt/data mnt/share/data")] + TAIL
+ok = (rc == 0 and out == HEAD + [S.format("/mnt/x mnt/d0/a"), I.format("/mnt/d\\0401 mnt/d0/my\\040disk"),
+                                 I.format("/mnt/data mnt/d0/data")] + TAIL
       and err == ["desktop3: share_idmap 'a:/mnt/y' not used: another share is already 'a'",
                   "desktop3: share_idmap 'data' not used: the path has to start with /"])
 failed += not ok

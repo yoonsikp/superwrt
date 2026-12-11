@@ -7,8 +7,8 @@
 #   	allow: a device the slot's desktop may have, if its own config asks for it:
 #   	       gpu, fuse, tun, kvm. 'none' blocks them all, whatever else is listed.
 #   	share: a folder of the host for the slot's desktop, writable, with all that is
-#   	       or gets mounted in it: 'movies:/mnt/media' is /mnt/share/movies there,
-#   	       '/mnt/media' alone is /mnt/share/media.
+#   	       or gets mounted in it: 'movies:/mnt/media' is /mnt/d0/movies there,
+#   	       '/mnt/media' alone is /mnt/d0/media.
 #   	share_idmap: the same for one disk with owners (ext4, ZFS...), which are then the
 #   	       desktop's own: its user 1000 is the disk's 1000. The disk has to be mounted
 #   	       with nosuid,nodev, before the desktop starts.

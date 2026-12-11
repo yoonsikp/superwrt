@@ -5,7 +5,7 @@ stdin   the owner's file (/srv/desktops/NAME/config): text to this program, neve
 FOLDER/grants   what root gives the slot (d0-start writes it from /etc/config/d0), a line each:
         desktops PATH   where the desktops are
         allow NAME      a device this slot may have: gpu, fuse, tun, kvm; none: no such device
-        share NAME:PATH the host's folder PATH, in the desktop at /mnt/share/NAME
+        share NAME:PATH the host's folder PATH, in the desktop at /mnt/d0/NAME
                         (or just PATH: NAME is then its last part)
         share_idmap NAME:PATH   the same for one disk, its owners being the desktop's own
 stdout  common.conf, the slot's ID range, the rootfs (ID-mapped, nodev), the reboot hook and the slot's folders
@@ -86,7 +86,7 @@ def share(value):
     elif not path.isprintable():
         why_not = "the path has to be printable characters"
     elif not is_name(name):
-        why_not = f"{name!r} can't be a folder's name in /mnt/share"
+        why_not = f"{name!r} can't be a folder's name in /mnt/d0"
     return name, path, why_not
 
 
@@ -213,7 +213,7 @@ def main():
         if why_not:
             print(f"{name}: {kind} {value!r} not used: {why_not}", file=sys.stderr)
             continue
-        mounts[share_name] = (f"lxc.mount.entry = {escaped(path)} mnt/share/{escaped(share_name)}"
+        mounts[share_name] = (f"lxc.mount.entry = {escaped(path)} mnt/d0/{escaped(share_name)}"
                               f" none {MOUNT_OPTIONS[kind]},optional,create=dir 0 0")
     text = sys.stdin.buffer.read().decode("utf-8", "replace")
     lines, left_out = sanitize(text, slot, name, desktops, allowed, list(mounts.values()))

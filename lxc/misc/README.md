@@ -103,8 +103,8 @@ slot must be free in `/etc/config/d0` and the `d0` service started:
 
 A slot's desktop gets a folder of the host by a line in its slot in
 `/etc/config/d0`, not in its own config (a mount line there is left out):
-`list share 'movies:/mnt/media'` is `/mnt/share/movies` in the desktop,
-`list share '/mnt/media'` is `/mnt/share/media`. It is writable; `d0-start`
+`list share 'movies:/mnt/media'` is `/mnt/d0/movies` in the desktop,
+`list share '/mnt/media'` is `/mnt/d0/media`. It is writable; `d0-start`
 reports a share it can't use and starts the desktop without it.
 `/etc/init.d/mount_propagate` makes `/mnt` a shared mount at boot, so the
 desktop sees disks mounted inside a shared folder of it later, and loses
