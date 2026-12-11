@@ -71,7 +71,7 @@ start)
 stop)  # d0 stop NAME [-t SECONDS]: $2 NAME, $3 -t, $4 SECONDS
 	[ -z "$3" ] || [ "$3" = -t ] || die "stop: after the name, only -t SECONDS"
 	if f=$(home "$name"); then
-		if [ "$3" = -t ]; then lxc-stop -P "$f" -n "$name" -t "$4"   # $4 is -t's value, whatever it holds
+		if [ "$3" = -t ]; then lxc-stop -P "$f" -n "$name" -t "$4" 
 		else lxc-stop -P "$f" -n "$name"
 		fi
 	fi
