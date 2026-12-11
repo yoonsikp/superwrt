@@ -14,7 +14,7 @@ Video/Wayland only (audio is separate).
 | Ctrl+Alt (alone) | the desktop label: the window's title bar (`[desktopN] …`) over the top of the screen, for 3 s; held: until 3 s after release (shown for 3 s after every switch, 5 s when a desktop's window opens) |
 
 ```
-OpenWrt host ─ /etc/init.d/d0-service ─┬─ d0  /rom/usr/share/lxc-system/d0 (read-only)
+OpenWrt host ─ /etc/init.d/d0 ─────────┬─ d0  /rom/usr/share/lxc-system/d0 (read-only)
   no VTs (no console on the screen)   │    seatd + sway + sec_ctx_wl; card0, renderD128, /dev/input
   d0-login: /bin/login on             │    slots' wayland/ + pulse/, login/ (each mounted)
   /run/d0/login/login.sock            │
@@ -55,14 +55,14 @@ OpenWrt host ─ /etc/init.d/d0-service ─┬─ d0  /rom/usr/share/lxc-system/
    sysupgrade updates it with the rest of the system.
 
 3. **On the box:** nothing to do. The ImageBuilder enables every init
-   script in the image, so `d0-service` and `d0-login` start at boot.
-   Without rebooting: `/etc/init.d/d0-service start`.
+   script in the image, so `/etc/init.d/d0` and `d0-login` start at boot.
+   Without rebooting: `/etc/init.d/d0 start`.
 
-   `/etc/init.d/d0-service disable` stops it starting at boot, but only until
+   `/etc/init.d/d0 disable` stops it starting at boot, but only until
    the next sysupgrade: the enable links are part of the image, and
    sysupgrade doesn't keep their removal.
 
-`/etc/init.d/d0-service start`: creates `/run/d0` (root only, 0700) with
+`/etc/init.d/d0 start`: creates `/run/d0` (root only, 0700) with
 the slots `1…6` (each with `wayland/` and `pulse/`) and `login/` in it, starts the login bridge,
 starts d0 from its own LXC directory in the image (`lxc-start -P
 /rom/usr/share/lxc-system -n d0`: config and rootfs read-only and
@@ -92,14 +92,14 @@ does the reverse.
 | `lxc/d0/sec_pulse.c` | PulseAudio proxy per slot: playback yes, recording no ([audio.md](../d0/audio.md)) |
 | `lxc/d0/Makefile` | builds `sec_ctx_wl` and `sec_pulse` (inside the build) |
 | `feed/utils/d0-service/files/usr/libexec/d0-devices` | on the host: which input devices and GPU cards d0 gets (the device files' group), and their fake udev database (`/run/d0-udev`, d0's `/run/udev`, read-only) |
-| `feed/utils/d0-service/files/etc/config/d0-service` | host settings: d0 and the slots (below) |
+| `feed/utils/d0-service/files/etc/config/d0` | host settings: d0 and the slots (below) |
 | `lxc/d0/config` | d0's LXC config, used from `/rom` (read-only, verified) |
 | `lxc/misc/desktop.conf` | the config every desktop image carries (LXC's base, devices, render node, FUSE, TUN); a desktop from an image: [README.md](README.md) |
 | `README.md`, "Autostart a graphical session" | for desktop1…6: their session (nested sway) as a systemd user service, `desktop-session.service` |
 | `lxc/patches/kwin/` | KWin patch for nested scrolling (a KDE desktop) |
 | `lxc/patches/sunshine/` | Sunshine in a desktop: libvirtualhid patch for Wayland keyboard/mouse input, build instructions |
 | `feed/utils/d0-service/files/etc/d0/sway_config` | **local sway settings** (outputs, keyboard layout), edited on the host |
-| `feed/utils/d0-service/files/etc/init.d/d0-service` | starts/stops d0 and the desktops |
+| `feed/utils/d0-service/files/etc/init.d/d0` | starts/stops d0 and the desktops |
 | `feed/utils/d0-service/files/etc/init.d/d0-login` | Ctrl+Alt+0 host side: `socat` runs `/bin/login` per connection |
 | `feed/utils/d0-service/files/etc/profile.d/resize.sh` | that login's terminal size: its pty (made by socat) starts at 0×0, so BusyBox `resize` asks the terminal; run `resize` again after the window changes size |
 | `feed/utils/d0-service/files/etc/init.d/backlight` | the screen backlight for d0 (brightness keys): picks the device, links it at `/run/backlight` |
@@ -135,13 +135,13 @@ injected can type into the compositor. To use all input devices, on the
 host:
 
 ```sh
-uci set d0-service.0.all_inputs=1
+uci set d0.0.all_inputs=1
 uci commit desktop
-/etc/init.d/d0-service restart
+/etc/init.d/d0 restart
 ```
 
 The host's `/usr/libexec/d0-devices` reads it (run by
-`/etc/init.d/d0-service` and by hotplug); `logread -e d0-devices` shows
+`/etc/init.d/d0` and by hotplug); `logread -e d0-devices` shows
 the mode and each device. Risk: with all devices, a desktop
 given `/dev/uinput` (e.g. Sunshine for gamepads) can type into d0,
 Ctrl+Alt+0 to the root login included. sway reads its devices when it
@@ -150,7 +150,7 @@ starts; one plugged in later needs a restart either way.
 ### Changing sway settings
 
 Edit `/etc/d0/sway_config` on the host (kept across sysupgrade), then
-`/etc/init.d/d0-service restart`. It's included before the built-in policy,
+`/etc/init.d/d0 restart`. It's included before the built-in policy,
 so it can set outputs, input and looks, but the keys, slots and tag rules
 come after it and win. It is trusted like the image (only host root can
 edit it): a sway config can run commands.
@@ -242,7 +242,7 @@ Root in an unprivileged desktop is an unprivileged host uid (here
 2000000), so a root exploit in it doesn't become host root. The one
 difference for the slot: LXC mounts an unprivileged container's
 `lxc.mount.entry` lines *as its root*, which can't get through the host's
-root-only `/run/d0`. So `/etc/init.d/d0-service` gives every desktop its
+root-only `/run/d0`. So `/etc/init.d/d0` gives every desktop its
 own entry point before starting it: `/run/d0-lxc/N` (owned by that
 container's root, 0700) with its slot folder bind-mounted at `slot`, removed
 again on stop. Privileged desktops get one too (owned by root), so every
@@ -250,9 +250,9 @@ desktop's config mounts its slot the same way. (An LXC hook can't do this:
 hooks run inside the container's user namespace too.)
 
 On the host: create it in the desktops' folder and name it in a slot of
-`/etc/config/d0-service` (`README.md` next to this file, "Create"; the top
+`/etc/config/d0` (`README.md` next to this file, "Create"; the top
 `README.md` for one from LXC's image server). The folder must be on a data
-disk, not the overlay (128 MiB). `d0-service` starts it unprivileged, with
+disk, not the overlay (128 MiB). The `d0` service starts it unprivileged, with
 the slot's ID range, from what `/usr/libexec/d0-sanitize` makes of its config.
 
 Inside (`lxc-attach -P /run/d0-lxc/lxc -n desktop2`), as root, on **Debian 13**:
@@ -388,7 +388,7 @@ Notes:
   services (`plasma-kwin_wayland`, `plasma-plasmashell`, ...), not in
   `desktop-session`: `journalctl --user -M browser@ --since -10min`.
 - Shutdown/restart in Plasma act on the container (its systemd is PID 1):
-  shutdown stops the desktop until `/etc/init.d/d0-service start` or the
+  shutdown stops the desktop until `/etc/init.d/d0 start` or the
   next boot, restart restarts it, log out restarts the session.
 - Right Ctrl toggles KWin's nested-mode pointer grab (see its title bar;
   hardwired in KWin, no setting). Without the grab, KWin hands its cursor
@@ -672,7 +672,7 @@ radeonsi, iris, crocus, softpipe; libgallium needs no libLLVM, d0
 120 MiB instead of 295, ~49 MiB in the erofs instead of ~123), on the box:
 sway and the desktops work on AMD (radeonsi) and Intel (iris).
 
-Unprivileged desktop, with the real `/etc/init.d/d0-service` (sourced as
+Unprivileged desktop, with the real `/etc/init.d/d0` (sourced as
 rc.common does, umask 077; d0-login stubbed) under LXC 5.0.3 here:
 d0 (headless), desktop2 unprivileged (Debian 13, cage + Brave 158,
 root = host 200000, the range before desktop*N* = *N* × 1000000) and desktop3

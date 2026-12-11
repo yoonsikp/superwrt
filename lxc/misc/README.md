@@ -29,7 +29,7 @@ N * 1000000).
    ```
 
 2. **Unpack, without a map,** into the desktops' folder (`option desktops`
-   in `/etc/config/d0-service`; not LXC's own `/srv/lxc`, whose tools read
+   in `/etc/config/d0`; not LXC's own `/srv/lxc`, whose tools read
    every config there). No `-f`: the files are unpacked with their plain owners.
 
    ```sh
@@ -37,28 +37,28 @@ N * 1000000).
    ```
 
 3. **Its slot:** `option container_name 'desktop1'` in slot '1' of
-   `/etc/config/d0-service`. Nothing to add to the desktop's config: LXC never
-   reads that file. `d0-service` gives LXC what `/usr/libexec/d0-sanitize`
+   `/etc/config/d0`. Nothing to add to the desktop's config: LXC never
+   reads that file. The `d0` service gives LXC what `/usr/libexec/d0-sanitize`
    makes of it: unprivileged with the slot's ID range (N * 1000000), the
    rootfs (always `idmap=container,nodev`), the slot's folders, and of the
    file itself the network (`veth` on `br-lan`), MAC, host name and a render
-   node's mount. The log names every other line (`logread -e d0-service`).
+   node's mount. The log names every other line (`logread -e d0`).
    A rootfs whose files are already owned by the slot's IDs on disk doesn't
    fit that: start it with `d0 start NAME --unsafe` and its own config.
 
 4. **Start and check:**
 
    ```sh
-   /etc/init.d/d0-service restart
+   /etc/init.d/d0 restart
    lxc-attach -P /run/d0-lxc/lxc -n desktop1
    ```
 
 ## By hand
 
-`d0-service` writes the lines below itself for a desktop in `/srv/desktops`. To
+The `d0` service writes the lines below itself for a desktop in `/srv/desktops`. To
 see how it works, or for a container you trust and run with LXC's own tools
 (in `/srv/lxc`, `lxc-start -n NAME`), the same in its config, for slot 1; its
-slot must be free in `/etc/config/d0-service` and `d0-service` started:
+slot must be free in `/etc/config/d0` and the `d0` service started:
 
    ```
    # Guards against accidental starts as privileged
@@ -78,7 +78,7 @@ slot must be free in `/etc/config/d0-service` and `d0-service` started:
 
    Take out the first five lines, then it becomes privileged again (container root becomes host root, with only namespace separation).
 
-   A `reboot` inside such a container stops it (an LXC bug). `d0-service` works around that
+   A `reboot` inside such a container stops it (an LXC bug). The `d0` service works around that
    only for the desktops it starts itself.
 
 ## Notes

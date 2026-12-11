@@ -34,7 +34,7 @@ MESA_LLVM=1 lxc/d0/build-rootfs.sh ./d0-out
 ```
 
 ## d0: the central compositor
-The [`d0-service`](feed/utils/d0-service) will first start [`d0`](lxc/d0/), a minimal Alpine container with Sway (Wayland) and a PulseAudio proxy installed. After that, the containers from `/etc/config/d0-service` are started in order, each container receiving a PulseAudio socket and a Wayland socket that only displays on a specific Sway workspace. Pressing `Ctrl+Alt+<n>` switches to the `[n]`th workspace (fullscreen by default). Holding `Ctrl+Alt` will flash the current workspace number. Lastly, `Ctrl+Alt+0` always brings you to a trusted login shell. 
+The [`d0-service`](feed/utils/d0-service) will first start [`d0`](lxc/d0/), a minimal Alpine container with Sway (Wayland) and a PulseAudio proxy installed. After that, the containers from `/etc/config/d0` are started in order, each container receiving a PulseAudio socket and a Wayland socket that only displays on a specific Sway workspace. Pressing `Ctrl+Alt+<n>` switches to the `[n]`th workspace (fullscreen by default). Holding `Ctrl+Alt` will flash the current workspace number. Lastly, `Ctrl+Alt+0` always brings you to a trusted login shell. 
 
 Create a container with the following command on the host:
 
@@ -68,7 +68,7 @@ brave-browser
 ```
 The browser should appear on the screen. See `./lxc/misc/` for more, such as disk-sharing (hotplug), unprivileged containers, and build scripts for the desktop containers (e.g. Debian 13 + Brave Browser, and Debian Sid + KDE).
 
-Stop a container started with `--unsafe` (`d0 stop desktop1`) before changing `/etc/config/d0-service`.
+Stop a container started with `--unsafe` (`d0 stop desktop1`) before changing `/etc/config/d0`.
 
 ## Autostart a Graphical Session
 A graphical session can start at boot inside the container, with a user-defined `systemd` service and `enable-linger`.
@@ -103,7 +103,7 @@ systemctl --user daemon-reload && systemctl --user enable --now desktop-session
 ```
 
 ## Desktop Configuration
-The configuration is read from `/etc/config/d0-service`; after changing it: `/etc/init.d/d0-service restart`. These are the default values if missing:
+The configuration is read from `/etc/config/d0`; after changing it: `/etc/init.d/d0 restart`. These are the default values if missing:
 ```
 config compositor '0'
 	option path '/rom/usr/share/lxc-system/d0'

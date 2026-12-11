@@ -4,8 +4,8 @@ The host side of the desktops: starts d0 (the compositor: `image.sh -F`, or the 
 containers in their slots, shares sound, sets the backlight.
 
 ```
-etc/config/d0-service                     settings: d0's input, each slot's container and sound
-etc/init.d/d0-service                     starts d0 and the desktops, makes their slots /run/d0/N
+etc/config/d0                             settings: d0's input, each slot's container and sound
+etc/init.d/d0                             starts d0 and the desktops, makes their slots /run/d0/N
 etc/init.d/d0-login                       the root login socket for d0 (/run/d0/login)
 etc/profile.d/resize.sh                   that login's terminal size: BusyBox resize when the size is 0x0
 etc/init.d/d0-pulse                       PulseAudio's system instance (state in /etc/pulse-state)
@@ -26,5 +26,5 @@ lib/functions/d0.sh                       shared library functions
 lib/upgrade/keep.d/d0-service             kept across sysupgrade: machine-id, PulseAudio state
 ```
 
-`/etc/config/d0-service` and `/etc/d0/sway_config` are the package's config files: kept across sysupgrade
+`/etc/config/d0` and `/etc/d0/sway_config` are the package's config files: kept across sysupgrade
 and package upgrades.
