@@ -148,5 +148,5 @@ lxc/          - secure compositor, desktop patches, and container builder
 - FUSE and tun in desktops
 - Remove lxc-ls dependency
 - d0-import for untrusted images
-- Report LXC bugs upstream
+- Report LXC bugs upstream: reboot drops the rootfs mount options; config parsing creates the log file
 - Send wlroots cursor fix upstream
