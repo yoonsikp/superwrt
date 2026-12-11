@@ -146,3 +146,4 @@ lxc/          - secure compositor, desktop patches, and container builder
 - tpm2-pkcs11 (SSH key for openwrt in TPM)
 - More than six slots
 - FUSE and tun in desktops
+- Remove lxc-ls dependency
