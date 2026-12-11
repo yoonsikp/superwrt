@@ -44,7 +44,7 @@ N * 1000000).
    file itself the network (`veth` on `br-lan`), MAC, host name and a render
    node's mount. The log names every other line (`logread -e d0`).
    A rootfs whose files are already owned by the slot's IDs on disk doesn't
-   fit that: start it with `d0 start NAME --unsafe` and its own config.
+   fit that: start it with `d0-start NAME --unsafe` and its own config.
 
 4. **Start and check:**
 

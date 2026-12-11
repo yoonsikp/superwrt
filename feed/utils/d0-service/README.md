@@ -21,7 +21,10 @@ usr/libexec/d0-devices                    which input devices and GPU cards d0 g
 usr/libexec/d0-sanitize                   a desktop's config, filtered for LXC (../tests)
 usr/libexec/d0-fnv1a                      the hash in the socket name of a container with a long name
 usr/libexec/d0-reboot                     a desktop rebooted from inside: started again (LXC's post-stop hook)
-usr/bin/d0                                lxc-* style command: d0 ls | start NAME [--unsafe] | stop | attach
+usr/bin/d0-ls                             each slot's desktop: running, stopped, missing
+usr/bin/d0-start                          d0-start NAME [--unsafe]: starts a desktop (through d0-sanitize, or as its config says)
+usr/bin/d0-stop                           d0-stop NAME [-t SECONDS]
+usr/bin/d0-attach                         d0-attach NAME [COMMAND...]: a shell in a running desktop
 lib/functions/d0.sh                       shared library functions
 lib/upgrade/keep.d/d0-service             kept across sysupgrade: machine-id, PulseAudio state
 ```
