@@ -197,6 +197,11 @@ ok = rc == 0 and out[1] == "lxc.idmap = u 0 4294000000 65536" and "/run/d0-lxc/4
 failed += not ok
 print("ok  " if ok else "FAIL", "slot 4294, the last whose IDs fit")
 
+rc, out, err = run("lxc.hook.start = /bin/x\nlxc.arch = linux64", name="work-1")
+ok = err == ["work-1: left out: 'lxc.hook.start = /bin/x'"]
+failed += not ok
+print("ok  " if ok else "FAIL", "a left-out line is reported with the desktop's name")
+
 rc, out, err = run("", name="my desk_1.old")
 ok = rc == 0 and out[3] == "lxc.rootfs.path = dir:/srv/desktops/my desk_1.old/rootfs" and len(out) == 9
 failed += not ok

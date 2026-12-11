@@ -4,7 +4,7 @@
 stdin   the owner's file (/srv/desktops/NAME/config): text to this program, never read by LXC
 stdout  common.conf, the slot's ID range, the rootfs (no device files) and the slot's folders
         (always, whatever the file says), then the file's approved lines in their order, then userns.conf
-stderr  each line left out
+stderr  each line left out, as  NAME: left out: LINE
 """
 import os
 import re
@@ -112,7 +112,7 @@ def main():
     lines, left_out = sanitize(text, int(sys.argv[1]), sys.argv[2])
     print("\n".join(lines))
     for line in left_out:
-        print(f"left out: {line!r}", file=sys.stderr)
+        print(f"{sys.argv[2]}: left out: {line!r}", file=sys.stderr)
 
 
 if __name__ == "__main__":
