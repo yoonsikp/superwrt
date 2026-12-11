@@ -46,7 +46,7 @@ ls)
 	done
 	exit ;;
 start|stop|attach|show)
-	case $name in ''|*/*|.|..) die "$cmd: which desktop? (a name, as in /etc/config/d0-service)" ;; esac ;;
+	case $name in ''|-*|*/*|.|..) die "$cmd: which desktop? (a name, as in /etc/config/d0-service)" ;; esac ;;
 *)
 	usage ;;
 esac
