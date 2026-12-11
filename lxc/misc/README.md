@@ -77,6 +77,9 @@ slot must be free in `/etc/config/d0-service` and `d0-service` started:
 
    Take out the first five lines, then it becomes privileged again (container root becomes host root, with only namespace separation).
 
+   A `reboot` inside such a container stops it (an LXC bug). `d0-service` works around that
+   only for the desktops it starts itself.
+
 ## Notes
 
 - The filesystem under `/srv/desktops` must support idmapped mounts: ext4,
