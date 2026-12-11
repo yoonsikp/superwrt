@@ -155,9 +155,13 @@ stop() {
 	done
 	wait
 	# what still runs was started under a name the config no longer has
-	lxc-ls -P /run/d0-lxc/lxc --active -1 | while read -r ctr; do
-		d0 stop "$ctr" -t 22 2>/dev/null
-	done
+	# (the braces: wait must run in the shell that started the stops)
+	lxc-ls -P /run/d0-lxc/lxc --active -1 | {
+		while read -r ctr; do
+			d0 stop "$ctr" -t 22 2>/dev/null &
+		done
+		wait
+	}
 	for n in $SLOTS; do entry_point_down "$n"; done
 	rm -rf /run/d0-lxc/lxc
 	running_in "$D0_DIR" "$D0_NAME" && lxc-stop -P "$D0_DIR" -n "$D0_NAME" -t 2
