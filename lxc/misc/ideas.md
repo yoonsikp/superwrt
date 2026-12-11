@@ -79,9 +79,65 @@ and ZFS tools of the box's version in the desktop. Untested here.
   than a bind. For sharing between desktops, idmapped binds are simpler;
   this is for one desktop that should own its snapshots.
 
+## Security keys (FIDO)
+
+Not built. The branch `fido` has an older version (a hotplug script, a
+folder per desktop, an `lxc.hook.autodev` for the links in `/dev`); it
+predates `d0-sanitize`.
+
+**The rule, as for shares:** `list allow 'fido'` in a slot decides who gets
+the key. A desktop that has it is trusted with it entirely: it can reset it
+or use up its PIN tries, as a desktop with a writable share can delete
+everything in it. What it sends to the key is not filtered.
+
+**One desktop allowed the key:** it gets the device itself. The host puts a
+device file for each key into the slot's `dev` folder when one is plugged in
+(only keys: HID usage page 0xF1D0, never a keyboard), `d0-sanitize` adds the
+device rule and the hook that links `/dev/hidrawN` to it.
+
+**Several desktops allowed the same key:** sharing the device file is not
+enough. Each program gets its own channel from the key, but every opener
+reads every reply, can send on another's channel, and a touch approves
+whichever request is waiting: you can't tell whose. The design for that:
+
+- A daemon on the host makes one virtual key per slot (`uhid`) and passes
+  the packets between it and the real key. Which desktop a packet is from
+  is known from which virtual key it arrived on.
+- Only the desktop on display can have the key. A hidden one never gets it.
+- A request that will want a touch (log in, register: one byte of the
+  request says so) makes d0 show "exclusive" over that desktop. It is passed
+  to the key only once d0 confirms the overlay is up, and until the key has
+  answered (or the request is cancelled or times out) every other desktop is
+  blocked. Other traffic ("what can you do?", opening a channel) passes with
+  no overlay: nothing is shown unless a touch is likely to be asked for.
+- On a switch of desktops the key is taken from the old one.
+- **Always true:** "exclusive" on the screen in front of you means the
+  key's answer goes to that desktop. This holds in a lag or hang too, where
+  the old desktop may keep the key a moment longer: the new one shows
+  nothing. No overlay, no touch.
+- Nice to have: when the overlay comes down because of a switch, the daemon
+  cancels that desktop's pending request at the key, so it stops blinking.
+
+It needs a piece in d0 (the overlay, drawn where no desktop can draw; which
+desktop is displayed), so a new d0 build; `uhid` in the kernel; and a real
+key for the last test.
+
+Looked at and left: holding the key's reply until a click on a prompt
+(more machinery: the daemon has to keep the browser waiting itself), and
+refusing requests that change the key (reset, PIN, stored logins), which
+the rule above makes the allowed desktop's own business.
+
+About the protocol (from the specification, to be checked against it):
+packets are 64 bytes; a message is all or nothing, and the key gives up on
+one whose packets stall; between messages a program may wait as long as the
+key keeps sending "still waiting" (about ten a second); a login is some 10
+to 20 packets; unplugged, the key forgets every channel.
+
 ## To do
 
 - [ ] A desktop's map from its slot (plan above): the rewrite in
       `/etc/init.d/d0`.
 - [ ] Shared disks: the script that makes the binds when a disk is
       mounted (`list share` in `/etc/config/d0`).
+- [ ] Security keys: one desktop first (the `fido` branch, ported to the
+      slot's `dev` folder and `list allow 'fido'`); then the daemon.
