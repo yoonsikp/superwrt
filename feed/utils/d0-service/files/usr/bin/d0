@@ -1,16 +1,21 @@
 #!/bin/sh
 # d0: the desktops of /etc/config/d0-service, one at a time (/etc/init.d/d0-service: all of them, and d0).
-#   d0 ls                       each slot's desktop: running, running (unsafe), stopped, missing
-#   d0 start NAME [--unsafe]    LXC gets what /usr/libexec/d0-sanitize makes of NAME's config;
-#                               --unsafe: the config itself, as written (lxc/misc/README.md, "By hand")
-#   d0 stop NAME [-t SECONDS]   -t: killed if it hasn't shut down by then (as lxc-stop -t)
-#   d0 attach NAME [COMMAND...] a shell in it, or COMMAND
-#   d0 show NAME                the config LXC has, or would get
 . /lib/functions.sh
 config_load d0-service
 . /lib/functions/d0.sh
 RUNLXC=/run/d0-lxc/lxc   # LXC's folder for the running desktops: NAME/config, sanitized
 
+usage() {
+	cat >&2 <<'EOF'
+  d0 ls                       each slot's desktop: running, running (unsafe), stopped, missing
+  d0 start NAME [--unsafe]    LXC gets what /usr/libexec/d0-sanitize makes of NAME's config;
+                              --unsafe: the config itself, as written (lxc/misc/README.md, "By hand")
+  d0 stop NAME [-t SECONDS]   -t: killed if it hasn't shut down by then (as lxc-stop -t)
+  d0 attach NAME [COMMAND...] a shell in it, or COMMAND
+  d0 show NAME                the config LXC has, or would get
+EOF
+	exit 1
+}
 die() { echo "d0: $*" >&2; exit 1; }
 log() { echo "d0: $*" >&2; logger -t d0-service "$*"; }   # also what the service's own starts say
 fail() { log "$*"; exit 1; }
@@ -43,7 +48,7 @@ ls)
 start|stop|attach|show)
 	case $name in ''|*/*|.|..) die "$cmd: which desktop? (a name, as in /etc/config/d0-service)" ;; esac ;;
 *)
-	sed -n '3,8s/^# //p' "$0" >&2; exit 1 ;;
+	usage ;;
 esac
 
 case $cmd in
