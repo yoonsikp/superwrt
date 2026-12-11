@@ -110,12 +110,25 @@ reports a share it can't use and starts the desktop without it.
 desktop sees disks mounted inside a shared folder of it later, and loses
 them on unplug, without a restart. Mount disks inside such a folder
 (`/mnt/X/disk`), never on it, or a replug won't reach the desktop; a folder
-listed by several slots is shared between them. A disk without owners (FAT, exFAT, NTFS) is the same
-for every desktop: mount it with `fmask=0000,dmask=0000,nosuid,nodev`, and
-it shows as `nobody` inside, readable and writable by all. A disk with
-owners (ext4, btrfs, ZFS 2.2+) gets an idmapped bind per desktop, made on
-the box with util-linux mount, so its user 1000 owns the files as on the
-disk; for desktop3 (root 3000000):
+listed by several slots is shared between them.
+
+A disk without owners (FAT, exFAT, NTFS) is the same for every desktop:
+mount it with `fmask=0000,dmask=0000,nosuid,nodev`, and it shows as `nobody`
+inside, readable and writable by all.
+
+A disk with owners (ext4, btrfs, ZFS 2.2+) shows them as `nobody` through
+`share`. `list share_idmap 'data:/mnt/data'` gives the slot's desktop that
+one disk with its owners as the desktop's own: its user 1000 is the disk's
+1000, its root the disk's root, in every slot that lists it. The path has
+to be where the disk is mounted, and mounted with `nosuid,nodev`, or the
+share isn't used: a setuid file made by one desktop's root would work in
+the next. It is the disk as mounted when the desktop starts: one mounted
+later, or inside it, isn't there (restart the desktop), and the desktop
+keeps the disk in use until it stops, also after `umount` on the host.
+
+Only some owners, or a disk that comes and goes while the desktop runs: an
+idmapped bind per desktop, made on the box with util-linux mount inside a
+folder the slot has as `share`; for desktop3 (root 3000000) and user 1000:
 `/usr/bin/mount --bind -o X-mount.idmap='b:1000:3001000:1' /mnt/data /mnt/X/data`.
 Only the mapped IDs work there: folders written to must be owned by 1000 on
 the disk (`chown 1000:1000` the top once), and root inside can't create

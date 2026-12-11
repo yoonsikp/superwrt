@@ -7,6 +7,7 @@ FOLDER/grants   what root gives the slot (d0-start writes it from /etc/config/d0
         allow NAME      a device this slot may have: gpu, fuse, tun, kvm; none: no such device
         share NAME:PATH the host's folder PATH, in the desktop at /mnt/share/NAME
                         (or just PATH: NAME is then its last part)
+        share_idmap NAME:PATH   the same for one disk, its owners being the desktop's own
 stdout  common.conf, the slot's ID range, the rootfs (ID-mapped, nodev), the reboot hook and the slot's folders
         (always, whatever the file says), then the file's approved lines in their order, then what
         makes common.conf fit an unprivileged container, and the device rules
@@ -68,6 +69,11 @@ def parse(text):
             yield key, " ".join(value.split()) if equals else None
 
 
+# share: with what is, and gets, mounted inside the folder. share_idmap: the one disk, its owners
+# seen through the desktop's ID range (a mount inside it would come with the host's owners)
+MOUNT_OPTIONS = {"share": "rbind,rslave", "share_idmap": "bind,idmap=container"}
+
+
 def share(value):
     """NAME:/PATH, or /PATH (NAME is then its last part) -> (NAME, PATH, why it can't be used)."""
     if value.startswith("/"):
@@ -90,7 +96,8 @@ def escaped(text):
 
 
 def grants(folder):
-    """FOLDER/grants -> (the desktops' folder, the names allowed, names that aren't any, the shares)."""
+    """FOLDER/grants -> (the desktops' folder, the names allowed, names that aren't any,
+    the shares, each as (share or share_idmap, its value))."""
     desktops, names, shares = None, [], []
     with open(os.path.join(folder, "grants")) as f:
         for line in f.read().splitlines():
@@ -99,8 +106,8 @@ def grants(folder):
                 desktops = value
             elif kind == "allow":
                 names.append(value)
-            elif kind == "share":
-                shares.append(value)
+            elif kind in MOUNT_OPTIONS:
+                shares.append((kind, value))
             else:
                 sys.exit(f"d0-sanitize: {folder}/grants: {line!r}?")
     if not desktops:
@@ -199,15 +206,15 @@ def main():
     slot, name, folder = int(sys.argv[1]), sys.argv[2], sys.argv[3]
     desktops, allowed, unknown, shares = grants(folder)
     mounts = {}
-    for value in shares:
+    for kind, value in shares:
         share_name, path, why_not = share(value)
         if not why_not and share_name in mounts:
             why_not = f"another share is already {share_name!r}"
         if why_not:
-            print(f"{name}: share {value!r} not used: {why_not}", file=sys.stderr)
+            print(f"{name}: {kind} {value!r} not used: {why_not}", file=sys.stderr)
             continue
         mounts[share_name] = (f"lxc.mount.entry = {escaped(path)} mnt/share/{escaped(share_name)}"
-                              " none rbind,rslave,optional,create=dir 0 0")
+                              f" none {MOUNT_OPTIONS[kind]},optional,create=dir 0 0")
     text = sys.stdin.buffer.read().decode("utf-8", "replace")
     lines, left_out = sanitize(text, slot, name, desktops, allowed, list(mounts.values()))
     print("\n".join(lines))

@@ -283,6 +283,17 @@ ok = (rc == 0 and out == HEAD + [S.format("/mnt/x mnt/share/a"), S.format("/mnt/
 failed += not ok
 print("ok  " if ok else "FAIL", "share: a name twice: the first one is used")
 
+# share_idmap: one disk, with the desktop's own owners
+I = "lxc.mount.entry = {} none bind,idmap=container,optional,create=dir 0 0"
+rc, out, err = run("", grants="desktops /srv/desktops\nshare a:/mnt/x\nshare_idmap my disk:/mnt/d 1\n"
+                              "share_idmap /mnt/data\nshare_idmap a:/mnt/y\nshare_idmap data\n")
+ok = (rc == 0 and out == HEAD + [S.format("/mnt/x mnt/share/a"), I.format("/mnt/d\\0401 mnt/share/my\\040disk"),
+                                 I.format("/mnt/data mnt/share/data")] + TAIL
+      and err == ["desktop3: share_idmap 'a:/mnt/y' not used: another share is already 'a'",
+                  "desktop3: share_idmap 'data' not used: the path has to start with /"])
+failed += not ok
+print("ok  " if ok else "FAIL", "share_idmap: its own mount options; names are shared with share")
+
 # what root allows a slot by name, and what the desktop's file asks for: both are needed
 ASKS = {
     "gpu": [A + "c 226:128 rwm", M.format(128)],
