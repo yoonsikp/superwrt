@@ -15,6 +15,7 @@ etc/pulse/client.conf.d/d0.conf           pactl and friends on the host use /run
 etc/hotplug.d/sound/50-d0-pulse           adds and removes sound cards in PulseAudio
 etc/init.d/backlight                      the screen backlight for sway's brightness keys
 etc/hotplug.d/block/05-mnt-shared         disks mounted under /mnt later reach the desktops
+etc/init.d/mount_propagate                boot waits here until that script has run
 etc/d0/sway_config                        local sway settings for d0
 etc/hotplug.d/{input,drm}/50-d0-device    a device came or went: usr/libexec/d0-devices again
 usr/libexec/d0-devices                    which input devices and GPU cards d0 gets
