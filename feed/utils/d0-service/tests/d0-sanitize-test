@@ -91,7 +91,7 @@ O = "lxc.rootfs.options = "
 check("rootfs options: fixed, with no line in the file", "", [], 0)
 check("rootfs options: a line that only repeats them is dropped quietly",
       O + "nodev\n" + O + "idmap=container\n" + O + "idmap=container,nodev\n" + O + "nodev,idmap=container\n", [], 0)
-check("rootfs options: an empty line doesn't clear them", O + "\n", [], 0)
+check("rootfs options: an empty line (LXC: clear them) is left out", O + "\n", [], 1)
 check("rootfs options: a line asking for anything else is left out", O + "dev\n" + O + "ro\n" + O + "ro,idmap=container\n", [], 3)
 
 hostile = """

@@ -79,7 +79,7 @@ def sanitize(text, slot, name):
     # in the file, these only repeat what is fixed
     redundant = {
         "lxc.include": (COMMON, USERNS),
-        "lxc.rootfs.options": ("", "nodev", "idmap=container", "idmap=container,nodev", "nodev,idmap=container"),
+        "lxc.rootfs.options": ("nodev", "idmap=container", "idmap=container,nodev", "nodev,idmap=container"),
     }
     passed, left_out = [], []
     for key, value in pairs:
