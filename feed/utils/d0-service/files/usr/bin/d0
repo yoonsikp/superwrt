@@ -69,6 +69,7 @@ start)
 	fi ;;
 stop)  # d0 stop NAME [-t SECONDS]: $2 NAME, $3 -t, $4 SECONDS
 	[ -z "$3" ] || [ "$3" = -t ] || die "stop: after the name, only -t SECONDS"
+	# only if it is running: home finds the folder it runs from
 	if f=$(home "$name"); then
 		if [ "$3" = -t ]; then lxc-stop -P "$f" -n "$name" -t "$4" 
 		else lxc-stop -P "$f" -n "$name"
@@ -82,6 +83,7 @@ attach)
 	set -- lxc-attach --clear-env --keep-var TERM -P "$f" -n "$name" ${1:+--} "$@"
 	exec "$@" ;;
 show)
+	# only if it is running: home finds the folder it runs from
 	if f=$(home "$name"); then cat "$f/$name/config"
 	else
 		n=$(slot_of "$name") || die "$name is in no enabled slot of /etc/config/d0-service"
