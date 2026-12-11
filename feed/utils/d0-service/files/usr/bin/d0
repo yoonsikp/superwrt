@@ -20,11 +20,12 @@ die() { echo "d0: $*" >&2; exit 1; }
 # sanitized N NAME: NAME's config for LXC on stdout, the lines left out on stderr
 sanitized() { DESKTOPS_PATH=$DESKTOPS_PATH /usr/libexec/d0-sanitize "$1" "$2" < "$DESKTOPS_PATH/$2/config"; }
 
-# home NAME -> LXC's folder NAME runs from: sanitized, or the desktops' own (d0 start NAME --unsafe,
-# or lxc-start by hand); fails if it runs from neither
+# home NAME -> LXC's folder NAME runs from: sanitized, the desktops' own (d0 start NAME --unsafe),
+# or LXC's own (lxc-start by hand); fails if it runs from none
 home() {
 	if running_in "$RUNLXC" "$1"; then echo "$RUNLXC"
 	elif running_in "$DESKTOPS_PATH" "$1"; then echo "$DESKTOPS_PATH"
+	elif running_in "$LXCPATH" "$1"; then echo "$LXCPATH"
 	else return 1
 	fi
 }
@@ -81,8 +82,7 @@ attach)
 	set -- lxc-attach --clear-env --keep-var TERM -P "$f" -n "$name" ${1:+--} "$@"
 	exec "$@" ;;
 show)
-	if running_in "$DESKTOPS_PATH" "$name"; then cat "$DESKTOPS_PATH/$name/config"
-	elif running_in "$RUNLXC" "$name"; then cat "$RUNLXC/$name/config"
+	if f=$(home "$name"); then cat "$f/$name/config"
 	else
 		n=$(slot_of "$name") || die "$name is in no enabled slot of /etc/config/d0-service"
 		exists "$name" || die "$DESKTOPS_PATH/$name has no config and rootfs folder"
