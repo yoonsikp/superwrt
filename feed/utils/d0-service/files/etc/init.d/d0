@@ -8,16 +8,16 @@ STOP=10                               # stop early on shutdown
 # fstab mounts such as /srv, and the network are up):
 #   1. /run/d0/1..6 (the slots) and the Ctrl+Alt+0 login
 #      bridge (/etc/init.d/d0-login)
-#   2. d0, the trusted compositor (/etc/config/d0-service: compositor '0')
+#   2. d0, the trusted compositor (/etc/config/d0: compositor '0')
 #   3. each slot's desktop (slot N: container_name, a folder of 'option desktops'), once
 #      d0's sockets are up: d0 start NAME. LXC never reads a desktop's own config: it gets
 #      what /usr/libexec/d0-sanitize makes of it (d0 start NAME --unsafe, by hand: the config itself)
 # There is no console on the screen (kernel built without VTs, kernel-config).
-#   /etc/init.d/d0-service start|stop|restart|enable|disable
+#   /etc/init.d/d0 start|stop|restart|enable|disable
 # Enabled by the image build (the ImageBuilder enables every init script);
 # a 'disable' lasts until the next sysupgrade.
 
-config_load d0-service
+config_load d0
 config_get D0_PATH 0 path /rom/usr/share/lxc-system/d0
 D0_DIR=${D0_PATH%/*} D0_NAME=${D0_PATH##*/}
 . /lib/functions/d0.sh   # running_in, slot_of, exists, is_mount, mounted, entry_point_up, entry_point_down
@@ -32,7 +32,7 @@ D0_ID=$(sed -n 's/^lxc.idmap = u 0 \([0-9][0-9]*\) .*/\1/p' "$D0_PATH/config")  
 
 d0_up() {
 	local n
-	[ -n "$D0_ID" ] || { logger -t d0-service "d0: no uid line in its config"; return 1; }
+	[ -n "$D0_ID" ] || { logger -t d0 "d0: no uid line in its config"; return 1; }
 	mkdir -p "$D0"
 	chmod 711 /run/d0-lxc
 	chmod 700 "$D0"
@@ -54,7 +54,7 @@ d0_up() {
 		mkdir -p "$D0/pulse-share"
 		is_mount "$D0/pulse-share" || mount --bind /run/pulse-share "$D0/pulse-share"
 	fi
-	/usr/libexec/d0-devices 2>&1 | logger -t d0-service
+	/usr/libexec/d0-devices 2>&1 | logger -t d0
 }
 d0_down() {
 	local n
@@ -73,8 +73,8 @@ d0_down() {
 
 start() {
 	# uci reads a file it can't parse as empty: stop rather than run on defaults
-	if [ -e /etc/config/d0-service ] && ! err=$(uci show d0-service 2>&1 >/dev/null); then
-		logger -t d0-service "not started, /etc/config/d0-service: $err"
+	if [ -e /etc/config/d0 ] && ! err=$(uci show d0 2>&1 >/dev/null); then
+		logger -t d0 "not started, /etc/config/d0: $err"
 		return 1
 	fi
 
@@ -124,7 +124,7 @@ start() {
 	if ! running_in "$D0_DIR" "$D0_NAME" &&
 	   ! lxc-start -P "$D0_DIR" -n "$D0_NAME" -s "lxc.environment=D0_PULSE_FULL=${full#,}" \
 		-s "lxc.environment=D0_SHOW_SYSTEM=$show"; then
-		logger -t d0-service "d0 (compositor) failed to start"
+		logger -t d0 "d0 (compositor) failed to start"
 		return 1
 	fi
 
@@ -132,13 +132,13 @@ start() {
 	while [ -n "$first" ] && [ ! -S "/run/d0/$first/wayland/wayland-0" ] && [ $i -lt 30 ]; do
 		sleep 1; i=$((i + 1))
 	done
-	[ $i -lt 30 ] || logger -t d0-service "d0 sockets not up after 30s, starting desktops anyway"
+	[ $i -lt 30 ] || logger -t d0 "d0 sockets not up after 30s, starting desktops anyway"
 
 	for n in $SLOTS; do
 		config_get_bool off "$n" disabled 0
 		config_get ctr "$n" container_name
 		[ "$off" = 0 ] && [ -n "$ctr" ] && exists "$ctr" || continue
-		d0 start "$ctr" 2>&1 | logger -t d0-service   # a running one it leaves alone
+		d0 start "$ctr" 2>&1 | logger -t d0   # a running one it leaves alone
 	done
 }
 

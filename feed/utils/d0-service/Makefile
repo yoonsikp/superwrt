@@ -14,7 +14,7 @@ define Package/d0-service
 endef
 
 define Package/d0-service/conffiles
-/etc/config/d0-service
+/etc/config/d0
 /etc/d0/sway_config
 endef
 

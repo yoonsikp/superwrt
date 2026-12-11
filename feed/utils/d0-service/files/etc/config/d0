@@ -1,4 +1,4 @@
-# d0-service: Configuration for Desktop Containers 
+# d0: Configuration for Desktop Containers 
 #   compositor '0': path, desktops, all_inputs, show_system (login terminal)
 #   	desktops: the directory with LXC containers
 #   	all_inputs: 0  built-in only (PS/2, I2C, SPI, ACPI/platform...)

@@ -10,7 +10,7 @@ import os
 import re
 import sys
 
-DESKTOPS_PATH = os.environ.get("DESKTOPS_PATH", "/srv/desktops")   # option desktops, /etc/config/d0-service
+DESKTOPS_PATH = os.environ.get("DESKTOPS_PATH", "/srv/desktops")   # option desktops, /etc/config/d0
 COMMON = "/usr/share/lxc/config/common.conf"
 USERNS = "/usr/share/lxc/config/userns.conf"
 RUN = "/run/d0-lxc"
@@ -98,7 +98,7 @@ def sanitize(text, slot, name):
 
 
 def is_name(name):
-    """A container's folder name, as /etc/init.d/d0-service takes it; and one line, as it is written out."""
+    """A container's folder name, as /etc/init.d/d0 takes it; and one line, as it is written out."""
     return name not in ("", ".", "..") and "/" not in name and name.isprintable()
 
 

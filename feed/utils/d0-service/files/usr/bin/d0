@@ -1,7 +1,7 @@
 #!/bin/sh
-# d0: the desktops of /etc/config/d0-service, one at a time (/etc/init.d/d0-service: all of them, and d0).
+# d0: the desktops of /etc/config/d0, one at a time (/etc/init.d/d0: all of them, and d0).
 . /lib/functions.sh
-config_load d0-service
+config_load d0
 . /lib/functions/d0.sh
 # LXC's folder for the desktops started here. NAME/config (sanitized) is in it only during the start.
 RUNLXC=/run/d0-lxc/lxc
@@ -55,7 +55,7 @@ ls)
 	exit ;;
 start|stop|attach)
 	case $name in
-	'')          die "$cmd: which desktop? (a name, as in /etc/config/d0-service)" ;;
+	'')          die "$cmd: which desktop? (a name, as in /etc/config/d0)" ;;
 	-*|*/*|.|..) die "$cmd: '$name' isn't a desktop's name" ;;
 	esac ;;
 *)
@@ -65,9 +65,9 @@ esac
 case $cmd in
 start)  # d0 start NAME [--unsafe]: $2 NAME, $3 --unsafe
 	[ -z "$3" ] || [ "$3" = --unsafe ] || die "start: after the name, only --unsafe"
-	slot=$(slot_of "$name") || die "$name is in no enabled slot of /etc/config/d0-service"
+	slot=$(slot_of "$name") || die "$name is in no enabled slot of /etc/config/d0"
 	exists "$name" || die "$name not started: $DESKTOPS_PATH/$name has no config and rootfs folder"
-	mounted "$slot" slot || die "slot $slot isn't set up: /etc/init.d/d0-service start"
+	mounted "$slot" slot || die "slot $slot isn't set up: /etc/init.d/d0 start"
 	exec 9> /run/d0-lxc/lock; flock 9   # one start at a time (9>&- below: LXC's monitor mustn't keep the lock)
 	for folder in "$RUNLXC" "$DESKTOPS_PATH" "$LXCPATH"; do   # two on one rootfs would ruin it
 		running_in "$folder" "$name" && die "$name is already running (LXC's folder: $folder)"

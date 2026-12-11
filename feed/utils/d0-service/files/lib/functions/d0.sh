@@ -1,4 +1,4 @@
-# For /etc/init.d/d0-service and /usr/bin/d0, which load the config first (config_load d0-service).
+# For /etc/init.d/d0 and /usr/bin/d0, which load the config first (config_load d0).
 
 SLOTS="1 2 3 4 5 6"
 config_get DESKTOPS_PATH 0 desktops /srv/desktops   # the desktops' folder: NAME/config, NAME/rootfs

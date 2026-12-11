@@ -2,14 +2,14 @@
 # LXC's post-stop hook for a desktop: a reboot becomes a stop, then a fresh d0 start
 # (LXC's own restart loses the rootfs options). The line for it: /usr/libexec/d0-sanitize.
 [ "$LXC_TARGET" = reboot ] || exit 0
-. /lib/functions.sh; config_load d0-service; . /lib/functions/d0.sh   # for running_in
-logger -t d0-service -- "$LXC_NAME: restarting after a reboot"
+. /lib/functions.sh; config_load d0; . /lib/functions/d0.sh   # for running_in
+logger -t d0 -- "$LXC_NAME: restarting after a reboot"
 (
 	# until LXC's monitor has exited, for 2 minutes at most
 	for try in $(seq 120); do
 		running_in /run/d0-lxc/lxc "$LXC_NAME" || break
 		sleep 1
 	done
-	d0 start "$LXC_NAME" 2>&1 | logger -t d0-service
+	d0 start "$LXC_NAME" 2>&1 | logger -t d0
 ) > /dev/null 2>&1 &
 exit 1   # LXC: don't restart it yourself
