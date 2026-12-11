@@ -69,7 +69,8 @@ slot must be free in `/etc/config/d0` and the `d0` service started:
    # Unique UID and GID
    lxc.idmap = u 0 1000000 65536
    lxc.idmap = g 0 1000000 65536
-   # Make the rootfs appear with expected permissions; nodev: device files in it can't be opened
+   # Make the rootfs appear with expected permissions; nodev: device files in it aren't opened
+   # (a default: the container's root can remount without it, so keep device files out of a rootfs)
    lxc.rootfs.options = idmap=container,nodev
    # Our Wayland/PulseAudio mount, and devices mount
    lxc.mount.entry = /run/d0-lxc/1/slot mnt/slot none bind,create=dir 0 0

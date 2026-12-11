@@ -2,7 +2,7 @@
 """d0-sanitize SLOT NAME < config: desktop NAME's config as d0-start gives it to LXC.
 
 stdin   the owner's file (/srv/desktops/NAME/config): text to this program, never read by LXC
-stdout  common.conf, the slot's ID range, the rootfs (ID-mapped, no device files), the reboot hook and the slot's folders
+stdout  common.conf, the slot's ID range, the rootfs (ID-mapped, nodev), the reboot hook and the slot's folders
         (always, whatever the file says), then the file's approved lines in their order, then userns.conf
 stderr  each line left out, as  NAME: left out: LINE
 """
@@ -69,7 +69,8 @@ def sanitize(text, slot, name):
         f"lxc.idmap = g 0 {slot * 1000000} 65536",
         f"lxc.rootfs.path = {rootfs}",               # without a rootfs it would run on the host's
         # idmap=container: its files, the host root's on disk, are its own root's inside;
-        # nodev: a device file that came with the rootfs must not open the host's device
+        # nodev: a default, not a guarantee. The desktop's root can remount without it (tested),
+        # and then open a device file that came with the rootfs: a rootfs must not contain any.
         "lxc.rootfs.options = idmap=container,nodev",
         "lxc.hook.post-stop = /usr/libexec/d0-reboot",   # LXC's own reboot loses the rootfs options
         f"lxc.mount.entry = {RUN}/{slot}/slot mnt/slot none bind,create=dir 0 0",
