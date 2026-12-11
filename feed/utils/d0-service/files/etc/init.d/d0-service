@@ -17,7 +17,6 @@ STOP=10                               # stop early on shutdown
 # Enabled by the image build (the ImageBuilder enables every init script);
 # a 'disable' lasts until the next sysupgrade.
 
-SLOTS="1 2 3 4 5 6"
 config_load d0-service
 config_get D0_PATH 0 path /rom/usr/share/lxc-system/d0
 D0_DIR=${D0_PATH%/*} D0_NAME=${D0_PATH##*/}

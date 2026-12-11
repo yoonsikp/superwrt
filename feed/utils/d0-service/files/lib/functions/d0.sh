@@ -1,5 +1,6 @@
-# For /etc/init.d/d0-service and /usr/bin/d0, which set SLOTS and load the config (config_load d0-service).
+# For /etc/init.d/d0-service and /usr/bin/d0, which load the config first (config_load d0-service).
 
+SLOTS="1 2 3 4 5 6"
 config_get DESKTOPS_PATH 0 desktops /srv/desktops   # the desktops' folder: NAME/config, NAME/rootfs
 LXCPATH=$(sed -n 's/^[[:space:]]*lxc\.lxcpath[[:space:]]*=[[:space:]]*//p' \
 	/etc/lxc/lxc.conf 2>/dev/null)
