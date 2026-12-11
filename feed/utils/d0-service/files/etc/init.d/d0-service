@@ -158,7 +158,6 @@ stop() {
 			[ -n "$ctr" ] && printf '%s\n' "$ctr"
 		done
 		lxc-ls -P /run/d0-lxc/lxc --active -1
-		lxc-ls -P "$DESKTOPS_PATH" --active -1   # --unsafe ones; LXC reads only running desktops' configs
 	} | sort -u | {
 		while read -r ctr; do
 			d0 stop "$ctr" -t 22 2>/dev/null &
