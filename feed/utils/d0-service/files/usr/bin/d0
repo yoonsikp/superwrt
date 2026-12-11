@@ -63,7 +63,8 @@ start|stop|attach)
 esac
 
 case $cmd in
-start)
+start)  # d0 start NAME [--unsafe]: $2 NAME, $3 --unsafe
+	[ -z "$3" ] || [ "$3" = --unsafe ] || die "start: after the name, only --unsafe"
 	slot=$(slot_of "$name") || die "$name is in no enabled slot of /etc/config/d0-service"
 	exists "$name" || die "$name not started: $DESKTOPS_PATH/$name has no config and rootfs folder"
 	mounted "$slot" slot || die "slot $slot isn't set up: /etc/init.d/d0-service start"
