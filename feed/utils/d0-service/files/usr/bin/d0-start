@@ -24,16 +24,21 @@ for folder in "$RUNLXC" "$DESKTOPS_PATH" "$LXCPATH"; do   # two on one rootfs wo
 	running_in "$folder" "$name" && die "$name is already running (LXC's folder: $folder)"
 done
 
+# LXC's own errors go to a file, shown if the start fails
+log=$(mktemp) || die "no temporary file"
+started=no
 if [ "$2" = --unsafe ]; then
-	lxc-start -P "$DESKTOPS_PATH" -n "$name" 9>&- || die "$name (unsafe) failed to start"
+	lxc-start -P "$DESKTOPS_PATH" -n "$name" -o "$log" -l ERROR 9>&- 2>/dev/null && started=yes
 else
 	mkdir -p "$RUNLXC/$name"   # passable for the desktop's root: LXC wants that of its folder
-	started=no
 	if sanitized "$slot" "$name" > "$RUNLXC/$name/config"; then
-		lxc-start -P "$RUNLXC" -n "$name" 9>&- && started=yes
+		lxc-start -P "$RUNLXC" -n "$name" -o "$log" -l ERROR 9>&- 2>/dev/null && started=yes
 	fi
 	# Started or not, the file goes: LXC keeps a running desktop's config in memory
 	rm -f "$RUNLXC/$name/config"
 	rmdir "$RUNLXC/$name"
-	[ "$started" = yes ] || die "$name not started"
 fi
+# (without lxc-start's own lines, which only say that it failed and to use a log file)
+[ "$started" = yes ] || grep -v 'tools/lxc_start\.c' "$log" >&2
+rm -f "$log"
+[ "$started" = yes ] || die "$name not started"

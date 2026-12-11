@@ -58,10 +58,12 @@ mounted() { is_mount "/run/d0-lxc/$1/$2"; }   # mounted N slot|dev
 # which can't get through the root-only /run/d0. Beside it, .../dev: device files
 # the host gives this desktop (its own tmpfs: /run is nodev). d0-sanitize writes
 # the mount lines for both. Non-root host users get through neither folder.
+# .../share is empty for now: d0-sanitize mounts it at /mnt/share, and LXC logs
+# an error for a mount whose source is missing, even an optional one.
 # /run/d0-lxc/guard (empty) is for a container with its own config (lxc/misc/README.md,
 # "By hand"): mounted with idmap=container, it can't start without an ID map.
 entry_point_up() {  # entry_point_up N: /run/d0-lxc/N, with the slot /run/d0/N at slot, and dev
-	mkdir -p "/run/d0-lxc/$1/slot" "/run/d0-lxc/$1/dev"
+	mkdir -p "/run/d0-lxc/$1/slot" "/run/d0-lxc/$1/dev" "/run/d0-lxc/$1/share"
 	chmod 711 /run/d0-lxc
 	chmod 700 "/run/d0-lxc/$1"
 	chown "$(($1 * 1000000)):$(($1 * 1000000))" "/run/d0-lxc/$1"
@@ -72,6 +74,6 @@ entry_point_down() {
 	[ -d "/run/d0-lxc/$1" ] || return 0
 	mounted "$1" slot && umount "/run/d0-lxc/$1/slot"
 	mounted "$1" dev && umount "/run/d0-lxc/$1/dev"
-	rmdir "/run/d0-lxc/$1/slot" "/run/d0-lxc/$1/dev" "/run/d0-lxc/$1" 2>/dev/null
+	rmdir "/run/d0-lxc/$1/slot" "/run/d0-lxc/$1/dev" "/run/d0-lxc/$1/share" "/run/d0-lxc/$1" 2>/dev/null
 	return 0
 }

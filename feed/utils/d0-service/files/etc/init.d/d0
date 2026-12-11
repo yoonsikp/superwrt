@@ -121,12 +121,17 @@ start() {
 
 	config_get_bool show 0 show_system 0
 	[ -n "$any" ] || show=1      # no desktop to start: open the login
+	log=$(mktemp)   # LXC's own errors, logged if d0 fails to start
 	if ! running_in "$D0_DIR" "$D0_NAME" &&
-	   ! lxc-start -P "$D0_DIR" -n "$D0_NAME" -s "lxc.environment=D0_PULSE_FULL=${full#,}" \
-		-s "lxc.environment=D0_SHOW_SYSTEM=$show"; then
+	   ! lxc-start -P "$D0_DIR" -n "$D0_NAME" -o "$log" -l ERROR \
+		-s "lxc.environment=D0_PULSE_FULL=${full#,}" \
+		-s "lxc.environment=D0_SHOW_SYSTEM=$show" 2>/dev/null; then
+		grep -v 'tools/lxc_start\.c' "$log" | logger -t d0   # not lxc-start's own "it failed" lines
+		rm -f "$log"
 		logger -t d0 "d0 (compositor) failed to start"
 		return 1
 	fi
+	rm -f "$log"
 
 	i=0
 	while [ -n "$first" ] && [ ! -S "/run/d0/$first/wayland/wayland-0" ] && [ $i -lt 30 ]; do
