@@ -147,3 +147,6 @@ lxc/          - secure compositor, desktop patches, and container builder
 - More than six slots
 - FUSE and tun in desktops
 - Remove lxc-ls dependency
+- d0-import for untrusted images
+- Report LXC bugs upstream
+- Send wlroots cursor fix upstream
