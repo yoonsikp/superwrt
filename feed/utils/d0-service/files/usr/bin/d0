@@ -17,8 +17,6 @@ EOF
 	exit 1
 }
 die() { echo "d0: $*" >&2; exit 1; }
-log() { echo "d0: $*" >&2; logger -t d0-service -- "$*"; }   # also what the service's own starts say
-fail() { log "$*"; exit 1; }
 # sanitized N NAME: NAME's config for LXC on stdout, the lines left out on stderr
 sanitized() { DESKTOPS_PATH=$DESKTOPS_PATH /usr/libexec/d0-sanitize "$1" "$2" < "$DESKTOPS_PATH/$2/config"; }
 
@@ -54,19 +52,19 @@ esac
 case $cmd in
 start)
 	n=$(slot_of "$name") || die "$name is in no enabled slot of /etc/config/d0-service"
-	exists "$name" || fail "$name not started: $DESKTOPS_PATH/$name has no config and rootfs folder"
+	exists "$name" || die "$name not started: $DESKTOPS_PATH/$name has no config and rootfs folder"
 	mounted "$n" slot || die "slot $n isn't set up: /etc/init.d/d0-service start"
 	exec 9> /run/d0-lxc/lock; flock 9   # one start at a time (9>&- below: LXC's monitor mustn't keep the lock)
 	for f in "$RUNLXC" "$DESKTOPS_PATH" "$LXCPATH"; do   # two on one rootfs would ruin it
 		running_in "$f" "$name" && die "$name is already running (LXC's folder: $f)"
 	done
 	if [ "$3" = --unsafe ]; then
-		lxc-start -P "$DESKTOPS_PATH" -n "$name" 9>&- || fail "$name (unsafe) failed to start"
+		lxc-start -P "$DESKTOPS_PATH" -n "$name" 9>&- || die "$name (unsafe) failed to start"
 	else
 		mkdir -p "$RUNLXC/$name"   # passable for the desktop's root: LXC wants that of its folder
-		left_out=$(sanitized "$n" "$name" 2>&1 > "$RUNLXC/$name/config") || fail "$name not started: $left_out"
-		[ -z "$left_out" ] || log "$name: $left_out"
-		lxc-start -P "$RUNLXC" -n "$name" 9>&- || fail "$name failed to start"
+		left_out=$(sanitized "$n" "$name" 2>&1 > "$RUNLXC/$name/config") || die "$name not started: $left_out"
+		[ -z "$left_out" ] || echo "d0: $name: $left_out" >&2
+		lxc-start -P "$RUNLXC" -n "$name" 9>&- || die "$name failed to start"
 	fi ;;
 stop)  # d0 stop NAME [-t SECONDS]: $2 NAME, $3 -t, $4 SECONDS
 	[ -z "$3" ] || [ "$3" = -t ] || die "stop: after the name, only -t SECONDS"

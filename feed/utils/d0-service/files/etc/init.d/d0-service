@@ -137,9 +137,8 @@ start() {
 	for n in $SLOTS; do
 		config_get_bool off "$n" disabled 0
 		config_get ctr "$n" container_name
-		case $ctr in */*|.|..) logger -t d0-service "slot $n not started: container_name '$ctr' isn't a name"; continue ;; esac
 		[ "$off" = 0 ] && [ -n "$ctr" ] && exists "$ctr" || continue
-		d0 start "$ctr" 2>/dev/null   # it logs what it says; a running one it leaves alone
+		d0 start "$ctr" 2>&1 | logger -t d0-service   # a running one it leaves alone
 	done
 }
 
