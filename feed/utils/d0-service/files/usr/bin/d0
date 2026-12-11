@@ -70,7 +70,11 @@ start)
 	fi ;;
 stop)  # d0 stop NAME [-t SECONDS]: $2 NAME, $3 -t, $4 SECONDS
 	[ -z "$3" ] || [ "$3" = -t ] || die "stop: after the name, only -t SECONDS"
-	f=$(home "$name") && lxc-stop -P "$f" -n "$name" ${4:+-t "$4"}
+	if f=$(home "$name"); then
+		if [ -n "$4" ]; then lxc-stop -P "$f" -n "$name" -t "$4"
+		else lxc-stop -P "$f" -n "$name"
+		fi
+	fi
 	rm -rf "$RUNLXC/$name" ;;
 attach)
 	f=$(home "$name") || die "$name isn't running"
