@@ -33,30 +33,14 @@ root; then anything using the GPU there has to run as root.)
 
 Don't pass `/dev/uinput` (`c 10:223`): it creates virtual input devices.
 
-## Plan: a desktop's host IDs from its slot
+## A desktop's host IDs come from its slot
 
-A desktop's rootfs stores the IDs it sees inside (root 0, user 1000) and is
-idmapped (`README.md`, "Create"; works on ZFS), so its map can be any range.
-The map is still typed into its config by hand. Instead `/etc/init.d/d0`
-could write it from the slot number at every start, in the config file
-itself (so LuCI and `lxc-attach` see what runs). Not built.
-
-```sh
-id=$((n * 1000000))
-sed -i '/^[[:space:]]*lxc\.idmap[[:space:]]*=/d' "$LXCPATH/$c/config"
-printf 'lxc.idmap = u 0 %s 65536\nlxc.idmap = g 0 %s 65536\n' "$id" "$id" >> "$LXCPATH/$c/config"
-```
-
-- Only for a config with `idmap=container`; privileged desktops (no map)
-  are left alone.
-- The minimum-ID check goes away (no other map can run); `entry_point_up`
-  chowns to `$id`.
-- Extra `lxc.idmap` lines (pass-throughs such as `g 44 44 1`) are dropped
-  at every start: the script owns the map.
-
-**Gains:** a desktop moves slots by renaming its folder and changing N in
-its slot mount; no collisions; a rootfs copied to another box works with
-that box's ranges.
+Built: `d0-sanitize` writes the ID range from the slot number (N * 1000000)
+into the config LXC gets, at every start, and mounts the rootfs
+`idmap=container`. The desktop's own file needs no map and is never
+rewritten. So a desktop moves slots by changing its slot in
+`/etc/config/d0`, and a rootfs copied to another box works with that box's
+ranges.
 
 An older desktop whose files are stored shifted (1000000+): a chown loop
 clears setuid bits and leaves v3 file capabilities pointing at 1000000.
@@ -135,9 +119,8 @@ to 20 packets; unplugged, the key forgets every channel.
 
 ## To do
 
-- [ ] A desktop's map from its slot (plan above): the rewrite in
-      `/etc/init.d/d0`.
-- [ ] Shared disks: the script that makes the binds when a disk is
-      mounted (`list share` in `/etc/config/d0`).
+- [ ] Shares, later: read-only (the host has to make that mount, a flag in
+      the line LXC gets can be remounted away), and a disk with real owners
+      (an ID-mapped bind per desktop, made by the host).
 - [ ] Security keys: one desktop first (the `fido` branch, ported to the
       slot's `dev` folder and `list allow 'fido'`); then the daemon.
