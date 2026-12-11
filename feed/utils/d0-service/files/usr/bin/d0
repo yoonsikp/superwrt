@@ -70,10 +70,13 @@ stop)  # d0 stop NAME [-t SECONDS]: $2 NAME, $3 -t, $4 SECONDS
 	[ -z "$3" ] || [ "$3" = -t ] || die "stop: after the name, only -t SECONDS"
 	# only if it is running: home finds the folder it runs from
 	if f=$(home "$name"); then
-		if [ "$3" = -t ]; then lxc-stop -P "$f" -n "$name" -t "$4" 
-		else lxc-stop -P "$f" -n "$name"
+		if [ "$3" = -t ]; then
+			lxc-stop -P "$f" -n "$name" -t "$4" || die "$name not stopped"
+		else
+			lxc-stop -P "$f" -n "$name" || die "$name not stopped"
 		fi
 	fi
+	# not reached if lxc-stop failed: a running desktop keeps its sanitized config
 	rm -rf "$RUNLXC/$name" ;;
 attach)
 	f=$(home "$name") || die "$name isn't running"
