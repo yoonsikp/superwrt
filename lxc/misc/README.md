@@ -43,6 +43,9 @@ N * 1000000).
    rootfs (always `idmap=container,nodev`), the slot's folders, and of the
    file itself the network (`veth` on `br-lan`), MAC, host name and a render
    node's mount. The log names every other line (`logread -e d0`).
+   Devices are allowed by rule, not by what files exist: the basics
+   (`/dev/null`, terminals, ...) for every desktop, and a render node if the
+   file has its rule (`lxc.cgroup2.devices.allow = c 226:128 rwm`).
    A rootfs whose files are already owned by the slot's IDs on disk doesn't
    fit that: start it with `d0-start NAME --unsafe` and its own config.
 

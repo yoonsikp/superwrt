@@ -16,7 +16,9 @@ HEAD = [
     "lxc.mount.entry = /run/d0-lxc/3/dev mnt/dev none bind,ro,create=dir 0 0",
     "lxc.mount.entry = /run/d0-lxc/3/share mnt/share none rbind,rslave,optional,create=dir 0 0",
 ]
-TAIL = ["lxc.include = /usr/share/lxc/config/userns.conf"]
+TAIL = ["lxc.include = /usr/share/lxc/config/userns.conf", "lxc.cgroup2.devices.deny = a"] + [
+    "lxc.cgroup2.devices.allow = " + rule for rule in (
+        "c 1:3 rwm", "c 1:5 rwm", "c 1:7 rwm", "c 1:8 rwm", "c 1:9 rwm", "c 5:0 rwm", "c 5:1 rwm", "c 5:2 rwm", "c 136:* rwm")]
 failed = 0
 
 
@@ -25,11 +27,11 @@ def run(config, slot="3", name="desktop3"):
     return r.returncode, r.stdout.decode().splitlines(), r.stderr.decode().splitlines()
 
 
-def check(what, config, passed, left_out, **kw):
-    """The output is HEAD + passed + TAIL, and exactly left_out lines are reported."""
+def check(what, config, passed, left_out, devices=(), **kw):
+    """The output is HEAD + passed + TAIL + the file's device rules, and exactly left_out lines are reported."""
     global failed
     rc, out, err = run(config, **kw)
-    ok = rc == 0 and out == HEAD + passed + TAIL and len(err) == left_out
+    ok = rc == 0 and out == HEAD + passed + TAIL + list(devices) and len(err) == left_out
     failed += not ok
     print("ok  " if ok else "FAIL", what)
     if not ok:
@@ -64,9 +66,22 @@ lxc.include = /usr/share/lxc/config/userns.conf
     "lxc.net.0.flags = up",
     "lxc.net.0.hwaddr = 10:66:6a:7c:6b:da",
     "lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0",
-], 1)
+], 1, devices=["lxc.cgroup2.devices.allow = c 226:128 rwm"])
 
 check("empty file: still unprivileged, on its own rootfs", "", [], 0)
+
+A = "lxc.cgroup2.devices.allow = "
+check("device rules: a render node's is passed, after userns.conf", A + "c 226:128 rwm\n" + A + "c 226:129 rwm\n", [], 0,
+      devices=[A + "c 226:128 rwm", A + "c 226:129 rwm"])
+check("device rules: the fixed ones in the file are dropped quietly",
+      "lxc.cgroup2.devices.deny = a\n" + A + "c 1:3 rwm\n" + A + "c 136:* rwm\n", [], 0)
+M = "lxc.mount.entry = /dev/dri/renderD{0} dev/dri/renderD{0} none bind,optional,create=file 0 0"
+check("render nodes are 128 to 999: 100 and 127 are left out, as mount and as rule",
+      "".join(M.format(n) + "\n" + A + f"c 226:{n} rwm\n" for n in (100, 127, 128, 999)),
+      [M.format(128), M.format(999)], 4, devices=[A + "c 226:128 rwm", A + "c 226:999 rwm"])
+check("device rules: any other is left out",
+      A + "a\n" + A + "c 226:0 rwm\n" + A + "c 226:128 rw\n" + A + "b 8:0 rwm\n" + A + "c *:* m\n" + A + "c 10:229 rwm\n"
+      + A + "\n" + "lxc.cgroup2.devices.deny =\n" + "lxc.cgroup2.devices.deny = c 1:3 rwm\n", [], 9)
 
 check("the slot's folders in the file, for this slot, another one or the guard: fixed, so dropped quietly", """
 lxc.mount.entry = /run/d0-lxc/3/dev mnt/dev none bind,ro,create=dir 0 0
@@ -140,9 +155,9 @@ lxc.arch
 = value without a key
 """
 # '= value without a key' has an empty key: skipped like a blank line; a rootfs path and /run/d0-lxc
-# lines are fixed, so the file's are dropped quietly, as is a devices.allow line
+# lines are fixed, so the file's are dropped quietly
 check("hostile: nothing passes", hostile, [],
-      sum("= /run/d0-lxc/" not in line and not line.startswith(("lxc.rootfs.path", "lxc.cgroup2.devices.allow"))
+      sum("= /run/d0-lxc/" not in line and not line.startswith("lxc.rootfs.path")
           for line in hostile.strip().splitlines()) - 1)
 
 check("an idmap of its own is replaced, not passed", """
@@ -186,7 +201,7 @@ ok = out[1:7] == ["lxc.idmap = u 0 1000000 65536", "lxc.idmap = g 0 1000000 6553
                   "lxc.rootfs.path = dir:/srv/desktops/work-1/rootfs",
                   "lxc.rootfs.options = idmap=container,nodev",
                   "lxc.hook.post-stop = /usr/libexec/d0-reboot",
-                  "lxc.mount.entry = /run/d0-lxc/1/slot mnt/slot none bind,create=dir 0 0"] and len(out) == 10 and not err
+                  "lxc.mount.entry = /run/d0-lxc/1/slot mnt/slot none bind,create=dir 0 0"] and len(out) == 20 and not err
 failed += not ok
 print("ok  " if ok else "FAIL", "slot 1: its own range, rootfs and folders, whatever slot the file names")
 
@@ -207,7 +222,7 @@ failed += not ok
 print("ok  " if ok else "FAIL", "the reboot hook is ours alone: the file can't add one or clear it")
 
 rc, out, err = run("", name="my desk_1.old")
-ok = rc == 0 and out[3] == "lxc.rootfs.path = dir:/srv/desktops/my desk_1.old/rootfs" and len(out) == 10
+ok = rc == 0 and out[3] == "lxc.rootfs.path = dir:/srv/desktops/my desk_1.old/rootfs" and len(out) == 20
 failed += not ok
 print("ok  " if ok else "FAIL", "a name with a space, an underscore and a dot")
 
