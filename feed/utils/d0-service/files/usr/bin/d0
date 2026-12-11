@@ -79,7 +79,8 @@ start)
 		if sanitized "$slot" "$name" > "$RUNLXC/$name/config"; then
 			lxc-start -P "$RUNLXC" -n "$name" 9>&- && started=yes
 		fi
-		rm -rf "$RUNLXC/$name"   # LXC has read it: a running desktop needs no file
+		# Started or not, the file goes: LXC keeps a running desktop's config in memory
+		rm -rf "$RUNLXC/$name"
 		[ "$started" = yes ] || die "$name not started"
 	fi ;;
 stop)  # d0 stop NAME [-t SECONDS]: $2 NAME, $3 -t, $4 SECONDS
