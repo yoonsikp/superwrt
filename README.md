@@ -142,3 +142,6 @@ lxc/          - secure compositor, desktop patches, and container builder
 - ZFS Root - already works on a branch
 - FIDO2 Key support - already works on a branch
 - tpm2-pkcs11 (SSH key for openwrt in TPM)
+- Desktop reboot (LXC bug)
+- More than six slots
+- FUSE and tun in desktops
