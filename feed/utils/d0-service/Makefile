@@ -22,6 +22,10 @@ Build/Compile:=
 
 define Package/d0-service/install
 	$(CP) ./files/* $(1)/
+	# the desktops' folder (/srv/private/lxc): only root may enter /srv/private, since a
+	# desktop's setuid programs are root's on the host too
+	$(INSTALL_DIR) $(1)/srv/private
+	chmod 700 $(1)/srv/private
 endef
 
 $(eval $(call BuildPackage,d0-service))

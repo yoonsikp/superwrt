@@ -5,11 +5,28 @@
 . /lib/functions.sh
 config_load d0
 . /lib/functions/d0.sh
-# LXC's folder for the desktops started here. NAME/config (sanitized) is in it only during the start.
+# LXC's folder for the desktops started here. NAME/config (sanitized) and NAME/grants are in it only
+# during the start.
 RUNLXC=/run/d0-lxc/lxc
 die() { echo "d0-start: $*" >&2; exit 1; }
-# sanitized SLOT NAME: NAME's config for LXC on stdout, the lines left out on stderr
-sanitized() { DESKTOPS_PATH=$DESKTOPS_PATH /usr/libexec/d0-sanitize "$1" "$2" < "$DESKTOPS_PATH/$2/config"; }
+# grant VALUE KIND: the line "KIND VALUE" in $grants (the order config_list_foreach calls with)
+grant() { echo "$2 $1" >> "$grants"; }
+# grant_idmap VALUE: the line "share_idmap VALUE", if its path is a disk mounted nosuid,nodev.
+# There the desktop's root owns root's files: a setuid or device file it makes must work nowhere.
+grant_idmap() {
+	local path flags="" device folder type options rest
+	case $1 in /*) path=$1 ;; *) path=${1#*:} ;; esac
+	# /proc/mounts writes a space in a folder's name as \040: printf %b turns it back
+	while read -r device folder type options rest; do
+		[ "$(printf %b "$folder")" = "$path" ] && flags=",$options,"
+	done < /proc/mounts
+	has() { case $flags in *",$1,"*) return 0 ;; esac; return 1; }
+	if has nosuid && has nodev; then
+		grant "$1" share_idmap
+	else
+		echo "$name: share_idmap '$1' not used: $path has to be a disk mounted with nosuid,nodev" >&2
+	fi
+}
 
 name=$1
 [ -n "$name" ] || die "usage: d0-start NAME [--unsafe]"
@@ -31,11 +48,19 @@ if [ "$2" = --unsafe ]; then
 	lxc-start -P "$DESKTOPS_PATH" -n "$name" -o "$log" -l ERROR 9>&- 2>/dev/null && started=yes
 else
 	mkdir -p "$RUNLXC/$name"   # passable for the desktop's root: LXC wants that of its folder
-	if sanitized "$slot" "$name" > "$RUNLXC/$name/config"; then
+	# What root gives the slot, for d0-sanitize: from this script's one reading of /etc/config/d0
+	grants=$RUNLXC/$name/grants
+	echo "desktops $DESKTOPS_PATH" > "$grants"
+	config_list_foreach "$slot" allow grant allow
+	config_list_foreach "$slot" share grant share
+	config_list_foreach "$slot" share_idmap grant_idmap
+	# LXC gets what d0-sanitize makes of NAME's config; the lines left out are reported
+	if /usr/libexec/d0-sanitize "$slot" "$name" "$RUNLXC/$name" \
+		< "$DESKTOPS_PATH/$name/config" > "$RUNLXC/$name/config"; then
 		lxc-start -P "$RUNLXC" -n "$name" -o "$log" -l ERROR 9>&- 2>/dev/null && started=yes
 	fi
-	# Started or not, the file goes: LXC keeps a running desktop's config in memory
-	rm -f "$RUNLXC/$name/config"
+	# Started or not, the files go: LXC keeps a running desktop's config in memory
+	rm -f "$RUNLXC/$name/config" "$grants"
 	rmdir "$RUNLXC/$name"
 fi
 # (without lxc-start's own lines, which only say that it failed and to use a log file)

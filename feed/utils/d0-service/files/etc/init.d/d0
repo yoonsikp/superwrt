@@ -71,12 +71,26 @@ d0_down() {
 	return 0
 }
 
+# root_only DIR: DIR, or a folder above it, is root's and only root may enter it (no x for
+# group and others). A desktop's files are stored with the IDs it sees, so its setuid
+# programs are root's on the host too: no host service may reach them.
+root_only() {
+	local dir=$1
+	while [ -n "$dir" ]; do
+		[ -n "$(find "$dir" -maxdepth 0 -user 0 ! -perm -010 ! -perm -001 2>/dev/null)" ] && return 0
+		dir=${dir%/*}
+	done
+	return 1
+}
+
 start() {
 	# uci reads a file it can't parse as empty: stop rather than run on defaults
 	if [ -e /etc/config/d0 ] && ! err=$(uci show d0 2>&1 >/dev/null); then
 		logger -t d0 "not started, /etc/config/d0: $err"
 		return 1
 	fi
+	root_only "$DESKTOPS_PATH" ||
+		logger -t d0 "$DESKTOPS_PATH: no folder on the way only root may enter (/srv/private): host services can run the desktops' setuid programs"
 
 	# umask 022 (new files rw-r--r--, folders rwxr-xr-x), the Linux default.
 	# Why: LuCI's Start/Restart buttons run this through rpcd, which uses

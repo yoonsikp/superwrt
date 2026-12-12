@@ -3,6 +3,7 @@
 import os
 import subprocess
 import sys
+import tempfile
 
 TOOL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../files/usr/libexec/d0-sanitize")
 HEAD = [
@@ -14,22 +15,28 @@ HEAD = [
     "lxc.hook.post-stop = /usr/libexec/d0-reboot",
     "lxc.mount.entry = /run/d0-lxc/3/slot mnt/slot none bind,create=dir 0 0",
     "lxc.mount.entry = /run/d0-lxc/3/dev mnt/dev none bind,ro,create=dir 0 0",
-    "lxc.mount.entry = /run/d0-lxc/3/share mnt/share none rbind,rslave,optional,create=dir 0 0",
 ]
-TAIL = ["lxc.include = /usr/share/lxc/config/userns.conf"]
+TAIL = ["lxc.tty.dir =", "lxc.mount.auto = sys:rw",
+        "lxc.cgroup2.devices.deny =", "lxc.cgroup2.devices.allow =", "lxc.cgroup2.devices.deny = a"] + [
+    "lxc.cgroup2.devices.allow = " + rule for rule in (
+        "c 1:3 rwm", "c 1:5 rwm", "c 1:7 rwm", "c 1:8 rwm", "c 1:9 rwm", "c 5:0 rwm", "c 5:1 rwm", "c 5:2 rwm", "c 136:* rwm")]
 failed = 0
 
 
-def run(config, slot="3", name="desktop3"):
-    r = subprocess.run([sys.executable, "-B", TOOL, slot, name], input=config.encode(), capture_output=True)
+def run(config, slot="3", name="desktop3", grants="desktops /srv/desktops\nallow gpu\n"):
+    """grants: what d0-start writes for the slot (the file FOLDER/grants)."""
+    with tempfile.TemporaryDirectory() as folder:
+        with open(os.path.join(folder, "grants"), "w") as f:
+            f.write(grants)
+        r = subprocess.run([sys.executable, "-B", TOOL, slot, name, folder], input=config.encode(), capture_output=True)
     return r.returncode, r.stdout.decode().splitlines(), r.stderr.decode().splitlines()
 
 
-def check(what, config, passed, left_out, **kw):
-    """The output is HEAD + passed + TAIL, and exactly left_out lines are reported."""
+def check(what, config, passed, left_out, devices=(), **kw):
+    """The output is HEAD + passed + TAIL + the file's device rules, and exactly left_out lines are reported."""
     global failed
     rc, out, err = run(config, **kw)
-    ok = rc == 0 and out == HEAD + passed + TAIL and len(err) == left_out
+    ok = rc == 0 and out == HEAD + passed + TAIL + list(devices) and len(err) == left_out
     failed += not ok
     print("ok  " if ok else "FAIL", what)
     if not ok:
@@ -64,9 +71,27 @@ lxc.include = /usr/share/lxc/config/userns.conf
     "lxc.net.0.flags = up",
     "lxc.net.0.hwaddr = 10:66:6a:7c:6b:da",
     "lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0",
-], 1)
+], 1, devices=["lxc.cgroup2.devices.allow = c 226:128 rwm"])
 
 check("empty file: still unprivileged, on its own rootfs", "", [], 0)
+
+A = "lxc.cgroup2.devices.allow = "
+check("device rules: a render node's is passed, after the fixed ones", A + "c 226:128 rwm\n" + A + "c 226:129 rwm\n", [], 0,
+      devices=[A + "c 226:128 rwm", A + "c 226:129 rwm"])
+check("device rules: the fixed ones in the file are dropped quietly",
+      "lxc.cgroup2.devices.deny = a\n" + A + "c 1:3 rwm\n" + A + "c 136:* rwm\n", [], 0)
+M = "lxc.mount.entry = /dev/dri/renderD{0} dev/dri/renderD{0} none bind,optional,create=file 0 0"
+check("render nodes are 128 to 999: 100 and 127 are left out, as mount and as rule",
+      "".join(M.format(n) + "\n" + A + f"c 226:{n} rwm\n" for n in (100, 127, 128, 999)),
+      [M.format(128), M.format(999)], 4, devices=[A + "c 226:128 rwm", A + "c 226:999 rwm"])
+rc, out, err = run("lxc.include = /usr/share/lxc/config/userns.conf\nlxc.cap.drop =\nlxc.cap.keep =\n")
+ok = rc == 0 and not any("userns" in line or line.startswith("lxc.cap.") for line in out) and len(err) == 2
+failed += not ok
+print("ok  " if ok else "FAIL", "no userns.conf: its include is dropped quietly, and the capabilities common.conf removes stay removed")
+
+check("device rules: any other is left out",
+      A + "a\n" + A + "c 226:0 rwm\n" + A + "c 226:128 rw\n" + A + "b 8:0 rwm\n" + A + "c *:* m\n" + A + "c 10:229 rwm\n"
+      + A + "\n" + "lxc.cgroup2.devices.deny =\n" + "lxc.cgroup2.devices.deny = c 1:3 rwm\n", [], 9)
 
 check("the slot's folders in the file, for this slot, another one or the guard: fixed, so dropped quietly", """
 lxc.mount.entry = /run/d0-lxc/3/dev mnt/dev none bind,ro,create=dir 0 0
@@ -140,9 +165,9 @@ lxc.arch
 = value without a key
 """
 # '= value without a key' has an empty key: skipped like a blank line; a rootfs path and /run/d0-lxc
-# lines are fixed, so the file's are dropped quietly, as is a devices.allow line
+# lines are fixed, so the file's are dropped quietly
 check("hostile: nothing passes", hostile, [],
-      sum("= /run/d0-lxc/" not in line and not line.startswith(("lxc.rootfs.path", "lxc.cgroup2.devices.allow"))
+      sum("= /run/d0-lxc/" not in line and not line.startswith("lxc.rootfs.path")
           for line in hostile.strip().splitlines()) - 1)
 
 check("an idmap of its own is replaced, not passed", """
@@ -175,9 +200,9 @@ check("carriage returns, no final newline, a NUL",
 
 for args in (["0", "x"], ["07", "x"], ["4295", "x"], ["12345", "x"], ["1 ", "x"], ["-1", "x"], ["\u0661", "x"],
              ["", "x"], ["3", "../x"], ["3", "a/b"], ["3", ""], ["3", "."],
-             ["3", ".."], ["3", "x\nlxc.cap.keep = sys_admin"], ["3", "x\ry"], ["3", "x\u2028y"], ["3"], []):
-    r = subprocess.run([sys.executable, "-B", TOOL, *args], input=b"", capture_output=True)
-    ok = r.returncode != 0 and not r.stdout
+             ["3", ".."], ["3", "x\nlxc.cap.keep = sys_admin"], ["3", "x\ry"], ["3", "x\u2028y"]):
+    rc, out, err = run("", slot=args[0], name=args[1])
+    ok = rc != 0 and not out
     failed += not ok
     print("ok  " if ok else "FAIL", "refuses arguments", args)
 
@@ -186,7 +211,7 @@ ok = out[1:7] == ["lxc.idmap = u 0 1000000 65536", "lxc.idmap = g 0 1000000 6553
                   "lxc.rootfs.path = dir:/srv/desktops/work-1/rootfs",
                   "lxc.rootfs.options = idmap=container,nodev",
                   "lxc.hook.post-stop = /usr/libexec/d0-reboot",
-                  "lxc.mount.entry = /run/d0-lxc/1/slot mnt/slot none bind,create=dir 0 0"] and len(out) == 10 and not err
+                  "lxc.mount.entry = /run/d0-lxc/1/slot mnt/slot none bind,create=dir 0 0"] and len(out) == 22 and not err
 failed += not ok
 print("ok  " if ok else "FAIL", "slot 1: its own range, rootfs and folders, whatever slot the file names")
 
@@ -207,14 +232,92 @@ failed += not ok
 print("ok  " if ok else "FAIL", "the reboot hook is ours alone: the file can't add one or clear it")
 
 rc, out, err = run("", name="my desk_1.old")
-ok = rc == 0 and out[3] == "lxc.rootfs.path = dir:/srv/desktops/my desk_1.old/rootfs" and len(out) == 10
+ok = rc == 0 and out[3] == "lxc.rootfs.path = dir:/srv/desktops/my desk_1.old/rootfs" and len(out) == 22
 failed += not ok
 print("ok  " if ok else "FAIL", "a name with a space, an underscore and a dot")
 
-r = subprocess.run([sys.executable, "-B", TOOL, "3", "desktop3"], input=b"", capture_output=True,
-                   env={**os.environ, "DESKTOPS_PATH": "/mnt/big/desks"})
-ok = "lxc.rootfs.path = dir:/mnt/big/desks/desktop3/rootfs" in r.stdout.decode().splitlines()
+rc, out, err = run("", grants="desktops /mnt/big/my desks\n")
+ok = rc == 0 and "lxc.rootfs.path = dir:/mnt/big/my desks/desktop3/rootfs" in out
 failed += not ok
-print("ok  " if ok else "FAIL", "another folder for the desktops (DESKTOPS_PATH)")
+print("ok  " if ok else "FAIL", "another folder for the desktops (grants: desktops)")
+
+for args in (["3", "x"], ["3"], []):
+    r = subprocess.run([sys.executable, "-B", TOOL, *args], input=b"", capture_output=True)
+    ok = r.returncode != 0 and not r.stdout
+    failed += not ok
+    print("ok  " if ok else "FAIL", "refuses arguments", args)
+
+for grants in ("", "allow gpu\n", "desktops /srv/desktops\nmount x\n", "desktops /srv/desktops\nallow\n\n"):
+    rc, out, err = run("", grants=grants)
+    ok = rc != 0 and not out
+    failed += not ok
+    print("ok  " if ok else "FAIL", "refuses a grants file without a desktops line, or with a line it doesn't know", repr(grants))
+
+# shares: root's lines in /etc/config/d0, each a mount line or a report
+S = "lxc.mount.entry = {} none rbind,rslave,optional,create=dir 0 0"
+SHARES = (
+    ("movies:/mnt/media", S.format("/mnt/media mnt/d0/movies"), "a name and a path"),
+    ("/mnt/media/", S.format("/mnt/media/ mnt/d0/media"), "a path alone: its last part is the name"),
+    ("a:/mnt/b:c", S.format("/mnt/b:c mnt/d0/a"), "colons in the path"),
+    ("my films:/mnt/my disk", S.format("/mnt/my\\040disk mnt/d0/my\\040films"), "spaces"),
+    ("back:/mnt/a\\b", S.format("/mnt/a\\134b mnt/d0/back"), "a backslash"),
+    ("movies:mnt/media", None, "a path that isn't absolute"),
+    ("movies", None, "a name alone"),
+    ("/", None, "a path without a last part"),
+    ("..:/mnt/media", None, "a name that isn't a folder's"),
+    ("a/b:/mnt/media", None, "a name with a slash"),
+    ("movies:/mnt/a\tb", None, "a tab in the path"),
+)
+for value, line, what in SHARES:
+    rc, out, err = run("", grants=f"desktops /srv/desktops\nshare {value}\n")
+    if line:
+        ok = rc == 0 and out == HEAD + [line] + TAIL and not err
+    else:
+        ok = rc == 0 and out == HEAD + TAIL and len(err) == 1 and err[0].startswith(f"desktop3: share {value!r} not used: ")
+    failed += not ok
+    print("ok  " if ok else "FAIL", "share:", what)
+
+rc, out, err = run("", grants="desktops /srv/desktops\nshare a:/mnt/x\nshare /mnt/y/a\nshare b:/mnt/x\n")
+ok = (rc == 0 and out == HEAD + [S.format("/mnt/x mnt/d0/a"), S.format("/mnt/x mnt/d0/b")] + TAIL
+      and err == ["desktop3: share '/mnt/y/a' not used: another share is already 'a'"])
+failed += not ok
+print("ok  " if ok else "FAIL", "share: a name twice: the first one is used")
+
+# share_idmap: one disk, with the desktop's own owners
+I = "lxc.mount.entry = {} none bind,idmap=container,optional,create=dir 0 0"
+rc, out, err = run("", grants="desktops /srv/desktops\nshare a:/mnt/x\nshare_idmap my disk:/mnt/d 1\n"
+                              "share_idmap /mnt/data\nshare_idmap a:/mnt/y\nshare_idmap data\n")
+ok = (rc == 0 and out == HEAD + [S.format("/mnt/x mnt/d0/a"), I.format("/mnt/d\\0401 mnt/d0/my\\040disk"),
+                                 I.format("/mnt/data mnt/d0/data")] + TAIL
+      and err == ["desktop3: share_idmap 'a:/mnt/y' not used: another share is already 'a'",
+                  "desktop3: share_idmap 'data' not used: the path has to start with /"])
+failed += not ok
+print("ok  " if ok else "FAIL", "share_idmap: its own mount options; names are shared with share")
+
+# what root allows a slot by name, and what the desktop's file asks for: both are needed
+ASKS = {
+    "gpu": [A + "c 226:128 rwm", M.format(128)],
+    "fuse": [A + "c 10:229 rwm", "lxc.mount.entry = /dev/fuse dev/fuse none bind,optional,create=file 0 0"],
+    "tun": [A + "c 10:200 rwm", "lxc.mount.entry = /dev/net/tun dev/net/tun none bind,optional,create=file 0 0"],
+    "kvm": [A + "c 10:232 rwm", "lxc.mount.entry = /dev/kvm dev/kvm none bind,optional,create=file 0 0"],
+}
+EVERYTHING = "".join(rule + "\n" + mount + "\n" for rule, mount in ASKS.values())
+D = "desktops /srv/desktops\n"
+for name, (rule, mount) in ASKS.items():
+    check(f"allow {name}: its rule and mount pass, the other three names' are left out", EVERYTHING, [mount], 6,
+          devices=[rule], grants=D + f"allow {name}\n")
+check("allow: all four", EVERYTHING, [mount for rule, mount in ASKS.values()], 0, devices=[rule for rule, mount in ASKS.values()],
+      grants=D + "".join(f"allow {name}\n" for name in ASKS))
+check("allow: nothing in the list, nothing passes", EVERYTHING, [], 8, grants=D)
+check("allow none: before all others in the list", EVERYTHING, [], 8, grants=D + "allow gpu\nallow none\nallow fuse\n")
+check("allow: allowed but not asked for adds nothing", "", [], 0, grants=D + "allow gpu\nallow fuse\nallow tun\nallow kvm\n")
+check("allow: a mount without 'optional' passes too, as written", "lxc.mount.entry = /dev/net/tun dev/net/tun none bind,create=file\n",
+      ["lxc.mount.entry = /dev/net/tun dev/net/tun none bind,create=file 0 0"], 0, grants=D + "allow tun\n")
+
+rc, out, err = run(A + "c 10:200 rwm\n", grants=D + "allow gpu\nallow gpuu\n")
+ok = rc == 0 and err == ["desktop3: slot 3 allows 'gpuu', which isn't one of: gpu, fuse, tun, kvm, none",
+                         "desktop3: left out: 'lxc.cgroup2.devices.allow = c 10:200 rwm' (slot 3 isn't allowed: tun)"]
+failed += not ok
+print("ok  " if ok else "FAIL", "allow: a name that isn't one is reported; a line left out says which name it needs")
 
 sys.exit(1 if failed else 0)

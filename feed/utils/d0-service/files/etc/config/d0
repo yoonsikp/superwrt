@@ -4,28 +4,42 @@
 #   	all_inputs: 0  built-in only (PS/2, I2C, SPI, ACPI/platform...)
 #   	all_inputs: 1  +USB, Bluetooth and virtual devices (uinput/uhid)
 #   slot '1'..'6': container_name, wayland, audio_out, audio_full, disabled
+#   	allow: a device the slot's desktop may have, if its own config asks for it:
+#   	       gpu, fuse, tun, kvm. 'none' blocks them all, whatever else is listed.
+#   	share: a folder of the host for the slot's desktop, writable, with all that is
+#   	       or gets mounted in it: 'movies:/mnt/media' is /mnt/d0/movies there,
+#   	       '/mnt/media' alone is /mnt/d0/media.
+#   	share_idmap: the same for one disk with owners (ext4, ZFS...), which are then the
+#   	       desktop's own: its user 1000 is the disk's 1000. The disk has to be mounted
+#   	       with nosuid,nodev, before the desktop starts.
 
 config compositor '0'
 	option path '/rom/usr/share/lxc-system/d0'
-	option desktops '/srv/desktops'
+	option desktops '/srv/private/lxc'
 	option all_inputs '1'
 	option show_system '0'
 
 config slot '1'
 	option container_name 'desktop1'
 	option audio_full '1'
+	list allow 'gpu'
 
 config slot '2'
 	option container_name 'desktop2'
+	list allow 'gpu'
 
 config slot '3'
 	option container_name 'desktop3'
+	list allow 'gpu'
 
 config slot '4'
 	option container_name 'desktop4'
+	list allow 'gpu'
 
 config slot '5'
 	option container_name 'desktop5'
+	list allow 'gpu'
 
 config slot '6'
 	option container_name 'desktop6'
+	list allow 'gpu'

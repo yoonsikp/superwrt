@@ -1,16 +1,22 @@
 #!/usr/bin/env python3
-"""d0-sanitize SLOT NAME < config: desktop NAME's config as d0-start gives it to LXC.
+"""d0-sanitize SLOT NAME FOLDER < config: desktop NAME's config as d0-start gives it to LXC.
 
-stdin   the owner's file (/srv/desktops/NAME/config): text to this program, never read by LXC
-stdout  common.conf, the slot's ID range, the rootfs (ID-mapped, no device files), the reboot hook and the slot's folders
-        (always, whatever the file says), then the file's approved lines in their order, then userns.conf
+stdin   the owner's file (/srv/private/lxc/NAME/config): text to this program, never read by LXC
+FOLDER/grants   what root gives the slot (d0-start writes it from /etc/config/d0), a line each:
+        desktops PATH   where the desktops are
+        allow NAME      a device this slot may have: gpu, fuse, tun, kvm; none: no such device
+        share NAME:PATH the host's folder PATH, in the desktop at /mnt/d0/NAME
+                        (or just PATH: NAME is then its last part)
+        share_idmap NAME:PATH   the same for one disk, its owners being the desktop's own
+stdout  common.conf, the slot's ID range, the rootfs (ID-mapped, nodev), the reboot hook and the slot's folders
+        (always, whatever the file says), then the file's approved lines in their order, then what
+        makes common.conf fit an unprivileged container, and the device rules
 stderr  each line left out, as  NAME: left out: LINE
 """
 import os
 import re
 import sys
 
-DESKTOPS_PATH = os.environ.get("DESKTOPS_PATH", "/srv/desktops")   # option desktops, /etc/config/d0
 COMMON = "/usr/share/lxc/config/common.conf"
 USERNS = "/usr/share/lxc/config/userns.conf"
 RUN = "/run/d0-lxc"
@@ -28,7 +34,29 @@ MATCH = {
     "lxc.uts.name": re.compile(rf"(?!.{{65}}){LABEL}(\.{LABEL})*\.?", re.A | re.I),   # at most 64, the kernel's limit
     "lxc.net.0.hwaddr": re.compile(r"[0-9a-f]{2}(:[0-9a-f]{2}){5}", re.A | re.I),
 }
-RENDER = re.compile(r"/dev/dri/(renderD[1-9][0-9]{2}) dev/dri/\1 none bind,optional,create=file 0 0")   # 128 and up
+# Device rules (cgroup2): what a desktop may open, whatever device files it finds and however they are
+# mounted. Every desktop gets DEVICES (LXC's own list, common.conf).
+DEVICES = (
+    "c 1:3 rwm",     # /dev/null
+    "c 1:5 rwm",     # /dev/zero
+    "c 1:7 rwm",     # /dev/full
+    "c 1:8 rwm",     # /dev/random
+    "c 1:9 rwm",     # /dev/urandom
+    "c 5:0 rwm",     # /dev/tty
+    "c 5:1 rwm",     # /dev/console
+    "c 5:2 rwm",     # /dev/ptmx
+    "c 136:* rwm",   # /dev/pts/*
+)
+# What root may allow a slot by name (list allow, /etc/config/d0): the device rule and the mount line
+# that a desktop's file may then have. Both entries are needed: the file asks, root allows.
+NODE = r"(12[89]|1[3-9][0-9]|[2-9][0-9]{2})"   # a render node's number: 128 to 999 (0 and up are the cards)
+FILE = r"none bind(,optional)?,create=file 0 0"
+ALLOW = {
+    "gpu": (rf"c 226:{NODE} rwm", rf"/dev/dri/(renderD{NODE}) dev/dri/\1 {FILE}"),
+    "fuse": (r"c 10:229 rwm", rf"/dev/fuse dev/fuse {FILE}"),
+    "tun": (r"c 10:200 rwm", rf"/dev/net/tun dev/net/tun {FILE}"),
+    "kvm": (r"c 10:232 rwm", rf"/dev/kvm dev/kvm {FILE}"),
+}
 
 
 def parse(text):
@@ -41,27 +69,75 @@ def parse(text):
             yield key, " ".join(value.split()) if equals else None
 
 
-def mount(value):
-    """The mount line if it is a render node."""
-    if len(value.split()) == 4:
+# share: with what is, and gets, mounted inside the folder. share_idmap: the one disk, its owners
+# seen through the desktop's ID range (a mount inside it would come with the host's owners)
+MOUNT_OPTIONS = {"share": "rbind,rslave", "share_idmap": "bind,idmap=container"}
+
+
+def share(value):
+    """NAME:/PATH, or /PATH (NAME is then its last part) -> (NAME, PATH, why it can't be used)."""
+    if value.startswith("/"):
+        path, name = value, os.path.basename(value.rstrip("/"))
+    else:
+        name, _, path = value.partition(":")   # the first ':', the path may have more
+    why_not = None
+    if not path.startswith("/"):
+        why_not = "the path has to start with /"
+    elif not path.isprintable():
+        why_not = "the path has to be printable characters"
+    elif not is_name(name):
+        why_not = f"{name!r} can't be a folder's name in /mnt/d0"
+    return name, path, why_not
+
+
+def escaped(text):
+    """As one field of a mount line, where a space ends a field."""
+    return text.replace("\\", "\\134").replace(" ", "\\040")
+
+
+def grants(folder):
+    """FOLDER/grants -> (the desktops' folder, the names allowed, names that aren't any,
+    the shares, each as (share or share_idmap, its value))."""
+    desktops, names, shares = None, [], []
+    with open(os.path.join(folder, "grants")) as f:
+        for line in f.read().splitlines():
+            kind, _, value = line.partition(" ")
+            if kind == "desktops":
+                desktops = value
+            elif kind == "allow":
+                names.append(value)
+            elif kind in MOUNT_OPTIONS:
+                shares.append((kind, value))
+            else:
+                sys.exit(f"d0-sanitize: {folder}/grants: {line!r}?")
+    if not desktops:
+        sys.exit(f"d0-sanitize: {folder}/grants has no desktops line")
+    unknown = [name for name in names if name not in ALLOW and name != "none"]
+    allowed = set() if "none" in names else {name for name in names if name in ALLOW}   # none: before all others
+    return desktops, allowed, unknown, shares
+
+
+def device(key, value):
+    """-> (the name in ALLOW a device rule or mount line belongs to, the line as passed on), or (None, None)."""
+    if key == "lxc.mount.entry" and len(value.split()) == 4:
         value += " 0 0"
-    return value if RENDER.fullmatch(value) else None
+    which = {"lxc.cgroup2.devices.allow": 0, "lxc.mount.entry": 1}.get(key)
+    for name, patterns in ALLOW.items():
+        if which is not None and re.fullmatch(patterns[which], value):
+            return name, f"{key} = {value}"
+    return None, None
 
 
 def approved(key, value):
     """The value to pass on, or None."""
-    if value is None:
-        return None
-    if key == "lxc.mount.entry":
-        return mount(value)
     if VERBATIM.get(key) == value or (key in MATCH and MATCH[key].fullmatch(value)):
         return value
     return None
 
 
-def sanitize(text, slot, name):
-    """-> (lines for LXC, lines left out)."""
-    rootfs = f"dir:{DESKTOPS_PATH}/{name}/rootfs"
+def sanitize(text, slot, name, desktops, allowed, shares=()):
+    """shares: their mount lines. -> (lines for LXC, lines left out, each as it is reported)."""
+    rootfs = f"dir:{desktops}/{name}/rootfs"
     pairs = list(parse(text))
     fixed = [
         f"lxc.include = {COMMON}",
@@ -69,32 +145,49 @@ def sanitize(text, slot, name):
         f"lxc.idmap = g 0 {slot * 1000000} 65536",
         f"lxc.rootfs.path = {rootfs}",               # without a rootfs it would run on the host's
         # idmap=container: its files, the host root's on disk, are its own root's inside;
-        # nodev: a device file that came with the rootfs must not open the host's device
+        # nodev: a default only. The desktop's root can remount without it (tested); what keeps
+        # a device file that came with the rootfs from being opened is the device rules below.
         "lxc.rootfs.options = idmap=container,nodev",
         "lxc.hook.post-stop = /usr/libexec/d0-reboot",   # LXC's own reboot loses the rootfs options
         f"lxc.mount.entry = {RUN}/{slot}/slot mnt/slot none bind,create=dir 0 0",
         f"lxc.mount.entry = {RUN}/{slot}/dev mnt/dev none bind,ro,create=dir 0 0",
-        f"lxc.mount.entry = {RUN}/{slot}/share mnt/share none rbind,rslave,optional,create=dir 0 0",
-    ]
+    ] + list(shares)
     # in the file, these only repeat what is fixed
     redundant = {
         "lxc.include": (COMMON, USERNS),
         "lxc.rootfs.options": ("nodev", "idmap=container", "idmap=container,nodev", "nodev,idmap=container"),
+        "lxc.cgroup2.devices.deny": ("a",),
+        "lxc.cgroup2.devices.allow": DEVICES,
     }
+    # What LXC's userns.conf would do, written out; not its return of every capability to the
+    # desktop's root (common.conf's removals stay), nor its userns.conf.d folder.
+    unprivileged = [
+        "lxc.tty.dir =",             # common.conf's /dev/lxc/: not possible in an unprivileged container
+        "lxc.mount.auto = sys:rw",   # in place of common.conf's sys:mixed, for the same reason
+    ]
+    # common.conf's device rules are cleared: deny all, then DEVICES and the file's
+    devices = ["lxc.cgroup2.devices.deny =", "lxc.cgroup2.devices.allow =", "lxc.cgroup2.devices.deny = a"]
+    devices += [f"lxc.cgroup2.devices.allow = {rule}" for rule in DEVICES]
     passed, left_out = [], []
     for key, value in pairs:
         if key in ("lxc.idmap", "lxc.rootfs.path") or value in redundant.get(key, ()):
             continue
         if key == "lxc.mount.entry" and value and value.startswith(RUN + "/"):
             continue   # the slot's folders are fixed too, whichever slot the file names
-        if key == "lxc.cgroup2.devices.allow":
-            continue   # an unprivileged desktop (userns.conf) clears the device filter
-        value_out = approved(key, value)
-        if value_out is None:
-            left_out.append(key if value is None else f"{key} = {value}")
+        if value is None:
+            left_out.append(repr(key))
+            continue
+        line = f"{key} = {value}"
+        needs, line_out = device(key, value)
+        if needs in allowed:
+            (devices if key == "lxc.cgroup2.devices.allow" else passed).append(line_out)   # rules: after the fixed ones
+        elif needs:
+            left_out.append(f"{line!r} (slot {slot} isn't allowed: {needs})")
+        elif approved(key, value) is None:
+            left_out.append(repr(line))
         else:
-            passed.append(f"{key} = {value_out}")
-    return fixed + passed + [f"lxc.include = {USERNS}"], left_out
+            passed.append(line)
+    return fixed + passed + unprivileged + devices, left_out
 
 
 def is_name(name):
@@ -108,13 +201,27 @@ def is_slot(slot):
 
 
 def main():
-    if len(sys.argv) != 3 or not is_slot(sys.argv[1]) or not is_name(sys.argv[2]):
-        sys.exit("usage: d0-sanitize SLOT NAME < config   (SLOT 1-4294)")
+    if len(sys.argv) != 4 or not is_slot(sys.argv[1]) or not is_name(sys.argv[2]):
+        sys.exit("usage: d0-sanitize SLOT NAME FOLDER < config   (SLOT 1-4294; FOLDER has the file grants)")
+    slot, name, folder = int(sys.argv[1]), sys.argv[2], sys.argv[3]
+    desktops, allowed, unknown, shares = grants(folder)
+    mounts = {}
+    for kind, value in shares:
+        share_name, path, why_not = share(value)
+        if not why_not and share_name in mounts:
+            why_not = f"another share is already {share_name!r}"
+        if why_not:
+            print(f"{name}: {kind} {value!r} not used: {why_not}", file=sys.stderr)
+            continue
+        mounts[share_name] = (f"lxc.mount.entry = {escaped(path)} mnt/d0/{escaped(share_name)}"
+                              f" none {MOUNT_OPTIONS[kind]},optional,create=dir 0 0")
     text = sys.stdin.buffer.read().decode("utf-8", "replace")
-    lines, left_out = sanitize(text, int(sys.argv[1]), sys.argv[2])
+    lines, left_out = sanitize(text, slot, name, desktops, allowed, list(mounts.values()))
     print("\n".join(lines))
+    for word in unknown:
+        print(f"{name}: slot {slot} allows {word!r}, which isn't one of: {', '.join(ALLOW)}, none", file=sys.stderr)
     for line in left_out:
-        print(f"{sys.argv[2]}: left out: {line!r}", file=sys.stderr)
+        print(f"{name}: left out: {line}", file=sys.stderr)
 
 
 if __name__ == "__main__":

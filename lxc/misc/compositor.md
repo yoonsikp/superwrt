@@ -69,7 +69,7 @@ starts d0 from its own LXC directory in the image (`lxc-start -P
 verified, independent of `lxc.conf`; by hand too, e.g. `lxc-attach -P
 /rom/usr/share/lxc-system -n d0`), waits for its
 sockets, then starts each slot's desktop from the desktops' folder (`option
-desktops`, default `/srv/desktops`; a separate disk on `/srv` is fine), giving
+desktops`, default `/srv/private/lxc`, a separate disk mounted there), giving
 LXC what `/usr/libexec/d0-sanitize` makes of its config. `stop`
 does the reverse.
 
@@ -193,7 +193,7 @@ a login, and systemd provides `XDG_RUNTIME_DIR` and a session bus, so
 PipeWire/PulseAudio work too. The unit is in the top
 [`README.md`](../../README.md) ("Autostart a graphical session"); save it
 in the desktop as `desktop-session.service` (e.g. from the host to
-`/srv/desktops/desktopN/rootfs/root/`), then inside, as root (`USER` = the
+`/srv/private/lxc/desktopN/rootfs/root/`), then inside, as root (`USER` = the
 desktop's user):
 
 ```sh
@@ -310,8 +310,11 @@ Snags:
   0755, the socket 0777, so its uid 2001000 should get through, as uid 1000
   did in the chroot test in `lxc/d0/audio.md`).
 
-- The container's rootfs path must be passable (`x`) for its root (host
-  uid 2000000): fine under `/srv/desktops` (0755), not under a 0700 directory.
+- A desktop `d0-start` starts has an ID-mapped rootfs, which LXC mounts as
+  host root: its folder can be under a 0700 one (`/srv/private`, tested). A
+  container without `idmap=container`, its files stored with host IDs, needs
+  every folder on its rootfs path passable (`x`) for its root (e.g. host uid
+  2000000).
 - Logs as root: `journalctl` doesn't take `-M browser@` (`No machine
   'browser@' known`; `systemctl --user -M browser@` works). Instead:
   `su - browser -c 'XDG_RUNTIME_DIR=/run/user/1000 journalctl --user -u desktop-session'`.
