@@ -2,7 +2,7 @@
 # (config_load d0).
 
 SLOTS="1 2 3 4 5 6"
-config_get DESKTOPS_PATH 0 desktops /srv/desktops   # the desktops' folder: NAME/config, NAME/rootfs
+config_get DESKTOPS_PATH 0 desktops /srv/private/lxc   # the desktops' folder: NAME/config, NAME/rootfs
 LXCPATH=$(sed -n 's/^[[:space:]]*lxc\.lxcpath[[:space:]]*=[[:space:]]*//p' \
 	/etc/lxc/lxc.conf 2>/dev/null)
 LXCPATH=${LXCPATH:-/srv/lxc}   # LXC's own folder: not ours, but a desktop's name may run from there

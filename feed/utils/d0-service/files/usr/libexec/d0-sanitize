@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """d0-sanitize SLOT NAME FOLDER < config: desktop NAME's config as d0-start gives it to LXC.
 
-stdin   the owner's file (/srv/desktops/NAME/config): text to this program, never read by LXC
+stdin   the owner's file (/srv/private/lxc/NAME/config): text to this program, never read by LXC
 FOLDER/grants   what root gives the slot (d0-start writes it from /etc/config/d0), a line each:
         desktops PATH   where the desktops are
         allow NAME      a device this slot may have: gpu, fuse, tun, kvm; none: no such device

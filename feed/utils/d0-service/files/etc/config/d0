@@ -15,7 +15,7 @@
 
 config compositor '0'
 	option path '/rom/usr/share/lxc-system/d0'
-	option desktops '/srv/desktops'
+	option desktops '/srv/private/lxc'
 	option all_inputs '1'
 	option show_system '0'
 

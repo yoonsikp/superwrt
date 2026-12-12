@@ -33,7 +33,7 @@ N * 1000000).
    every config there). No `-f`: the files are unpacked with their plain owners.
 
    ```sh
-   lxc-create -P /srv/desktops -n desktop1 -t local -- --metadata NAME.meta.tar.xz --fstree NAME.rootfs.tar.xz
+   lxc-create -P /srv/private/lxc -n desktop1 -t local -- --metadata NAME.meta.tar.xz --fstree NAME.rootfs.tar.xz
    ```
 
 3. **Its slot:** `option container_name 'desktop1'` in slot '1' of
@@ -65,7 +65,7 @@ N * 1000000).
 
 ## By hand
 
-The `d0` service writes the lines below itself for a desktop in `/srv/desktops`. To
+The `d0` service writes the lines below itself for a desktop in `/srv/private/lxc`. To
 see how it works, or for a container you trust and run with LXC's own tools
 (in `/srv/lxc`, `lxc-start -n NAME`), the same in its config, for slot 1; its
 slot must be free in `/etc/config/d0` and the `d0` service started:
@@ -94,10 +94,14 @@ slot must be free in `/etc/config/d0` and the `d0` service started:
 
 ## Notes
 
-- The filesystem under `/srv/desktops` must support idmapped mounts: ext4,
-  btrfs, xfs, OpenZFS 2.2+. 
+- The filesystem under `/srv/private/lxc` must support idmapped mounts: ext4,
+  btrfs, xfs, OpenZFS 2.2+. Mount the desktops' disk there (the image makes
+  `/srv/private`, mode 700). Only root may enter `/srv/private`: a desktop's
+  files keep the IDs it sees, so its setuid programs (`sudo`) are root's on the
+  host too, and no host service may reach them. `/etc/init.d/d0` logs a warning
+  if no folder on the way to `option desktops` is root-only.
 - Moving data from an older desktop whose files are shifted (e.g. owned by
-  3001000): `rsync -a --chown=1000:1000 OLD/rootfs/home/USER/ /srv/desktops/desktopN/rootfs/home/USER/`.
+  3001000): `rsync -a --chown=1000:1000 OLD/rootfs/home/USER/ /srv/private/lxc/desktopN/rootfs/home/USER/`.
 
 ## Disks for desktops
 
