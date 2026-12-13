@@ -9,8 +9,15 @@ config_load d0
 # during the start.
 RUNLXC=/run/d0-lxc/lxc
 die() { echo "d0-start: $*" >&2; exit 1; }
-# grant VALUE KIND: the line "KIND VALUE" in $grants (the order config_list_foreach calls with)
-grant() { echo "$2 $1" >> "$grants"; }
+# grant VALUE KIND: the line "KIND VALUE" in $grants (the order config_list_foreach calls with).
+# One line each: a line break in a value would make a grant of its own.
+grant() {
+	if [ "$(printf %s "$1" | wc -l)" != 0 ]; then
+		echo "$name: $2 '$1' not used: it has a line break" >&2
+		return
+	fi
+	echo "$2 $1" >> "$grants"
+}
 # share_path VALUE: the path of a share, NAME:/PATH or /PATH
 share_path() { case $1 in /*) echo "$1" ;; *) echo "${1#*:}" ;; esac; }
 # mount_options PATH: the options of the mount at exactly PATH, as ",rw,nosuid,...,"; empty if none
@@ -28,7 +35,10 @@ mount_options() {
 grant_share() {
 	local path real
 	path=$(share_path "$1")
-	case $path in /*) ;; *) grant "$1" share; return ;; esac   # d0-sanitize says what's wrong
+	case $path in
+		/*) ;;
+		*) echo "$name: share '$1' not used: the path has to start with /" >&2; return ;;
+	esac
 	real=$(readlink -f "$path")
 	if [ ! -e "$path" ]; then
 		echo "$name: share '$1' not used: $path doesn't exist" >&2
