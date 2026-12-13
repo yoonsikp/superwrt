@@ -1,0 +1,57 @@
+sway 1.11: hide the clipboard, primary selection, drag and idle-notify from sandboxed clients
+
+d0's desktops connect through a security context. sway already hides the
+obvious privileged globals from them, but left reachable:
+- wl_data_device_manager: one shared seat clipboard and drag-and-drop. A
+  desktop read what another slot or the SYSTEM login had copied, and set
+  the clipboard the next focused slot would read; a drag icon draws in a
+  global top layer over other slots.
+- the primary selection, the same story.
+- ext_idle_notifier_v1: a 1 ms notification timed every key press and
+  release in any slot and in the SYSTEM login (password length and timing).
+is_privileged now also covers these three, so a sandboxed client never
+binds them. A nested desktop keeps its own internal clipboard; only the
+host-level one is withheld. The primary-selection manager handle is kept on
+the server so it can be compared here. Base: sway 1.11.
+diff --git a/include/sway/server.h b/include/sway/server.h
+index 1cb72e7..a2dd961 100644
+--- a/include/sway/server.h
++++ b/include/sway/server.h
+@@ -41,6 +41,7 @@ struct sway_server {
+ 	struct wlr_linux_dmabuf_v1 *linux_dmabuf_v1;
+ 
+ 	struct wlr_data_device_manager *data_device_manager;
++	struct wlr_primary_selection_v1_device_manager *primary_selection_v1_device_manager;
+ 
+ 	struct sway_input_manager *input;
+ 
+diff --git a/sway/server.c b/sway/server.c
+index 391997c..fee7d49 100644
+--- a/sway/server.c
++++ b/sway/server.c
+@@ -103,6 +103,15 @@ static bool is_privileged(const struct wl_global *global) {
+ #endif
+ 
+ 	return
++		// Sandboxed clients (every desktop) are kept off the shared seat
++		// clipboard and primary selection (one slot would read what another
++		// slot or the SYSTEM login copied, and inject into them), off
++		// drag-and-drop (its icon draws in a global top layer), and off the
++		// idle notifier (it times keystrokes typed in any slot or SYSTEM).
++		global == server.data_device_manager->global ||
++		(server.primary_selection_v1_device_manager &&
++			global == server.primary_selection_v1_device_manager->global) ||
++		global == server.idle_notifier_v1->global ||
+ 		global == server.output_manager_v1->global ||
+ 		global == server.output_power_manager_v1->global ||
+ 		global == server.input_method->global ||
+@@ -532,7 +541,8 @@ bool server_start(struct sway_server *server) {
+ #endif
+ 
+ 	if (config->primary_selection) {
+-		wlr_primary_selection_v1_device_manager_create(server->wl_display);
++		server->primary_selection_v1_device_manager =
++			wlr_primary_selection_v1_device_manager_create(server->wl_display);
+ 	}
+ 
+ 	sway_log(SWAY_INFO, "Starting backend on wayland display '%s'",
