@@ -24,9 +24,9 @@ failed = 0
 
 
 def run(config, slot="3", name="desktop3", grants="desktops /srv/desktops\nallow gpu\n"):
-    """grants: what d0-start writes for the slot (the file FOLDER/grants)."""
+    """grants: what d0-start writes for the slot (the file FOLDER/grants), as text or bytes."""
     with tempfile.TemporaryDirectory() as folder:
-        with open(os.path.join(folder, "grants"), "w") as f:
+        with open(os.path.join(folder, "grants"), "wb" if isinstance(grants, bytes) else "w") as f:
             f.write(grants)
         r = subprocess.run([sys.executable, "-B", TOOL, slot, name, folder], input=config.encode(), capture_output=True)
     return r.returncode, r.stdout.decode().splitlines(), r.stderr.decode().splitlines()
@@ -258,6 +258,11 @@ for desktops in ("/srv/d\rlxc.cap.keep = sys_admin", "/srv/d\tx", "srv/desktops"
     ok = rc != 0 and not out and "desktops" in "".join(err)
     failed += not ok
     print("ok  " if ok else "FAIL", "refuses a desktops path with a \\r (LXC ends a line there), a tab, or no leading /", repr(desktops))
+
+rc, out, err = run("", grants=b"desktops /srv/desktops\nshare /srv/a\x85b\n")
+ok = rc != 0 and not out and len(err) == 1 and err[0].endswith("/grants isn't UTF-8 text")
+failed += not ok
+print("ok  " if ok else "FAIL", "refuses a grants file that isn't UTF-8, without a traceback")
 
 # shares: root's lines in /etc/config/d0, each a mount line or a report
 S = "lxc.mount.entry = {} none rbind,rslave,optional,create=dir 0 0"

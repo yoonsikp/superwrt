@@ -120,8 +120,11 @@ def grants(folder):
     desktops, names, shares = None, [], []
     # newline="" keeps \r etc. in a value instead of translating them to \n; split on \n alone
     # (not splitlines(), which also breaks on \r): otherwise a \r in a value injects a grant line
-    with open(os.path.join(folder, "grants"), newline="") as f:
-        lines = f.read().split("\n")
+    try:
+        with open(os.path.join(folder, "grants"), encoding="utf-8", newline="") as f:
+            lines = f.read().split("\n")
+    except UnicodeDecodeError:   # not replaced: a path would then differ from the one d0-start checked
+        sys.exit(f"d0-sanitize: {folder}/grants isn't UTF-8 text")
     if lines and lines[-1] == "":
         lines.pop()   # the file's final newline, not an empty line
     for line in lines:
