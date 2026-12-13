@@ -39,10 +39,10 @@ The [`d0-service`](feed/utils/d0-service) will first start [`d0-base`](lxc/d0/),
 Create a container with the following command on the host:
 
 ```
-lxc-create -P /srv/desktops -n desktop1 -B best -t download -- -d debian -r trixie -a amd64
+lxc-create -P /srv/private/lxc -n desktop1 -B best -t download -- -d debian -r trixie -a amd64
 ```
 
-Edit the LXC config, for example: `/srv/lxc/desktop1/config`:
+Edit the LXC config, for example: `/srv/private/lxc/desktop1/config`:
 ```
 # Add this mount, replacing /1/ with the desired workspace (e.g. 1 to 6)
 lxc.mount.entry = /run/d0-lxc/1/slot mnt/slot none bind,create=dir 0 0
@@ -55,7 +55,7 @@ lxc.cgroup2.devices.allow = c 226:128 rwm
 lxc.mount.entry = /dev/dri/renderD128 dev/dri/renderD128 none bind,optional,create=file 0 0
 ```
 
-Run `d0-start desktop1 --unsafe` to start it with this config (or `lxc-start -P /srv/desktops desktop1`). Attach to the container with `d0-attach desktop1`, and run:
+Run `d0-start desktop1 --unsafe` to start it with this config (or `lxc-start -P /srv/private/lxc desktop1`). Attach to the container with `d0-attach desktop1`, and run:
 ```
 # Wayland (mouse, keyboard, display)
 export WAYLAND_DISPLAY=/mnt/slot/wayland/wayland-0
@@ -107,7 +107,7 @@ The configuration is read from `/etc/config/d0`; after changing it: `/etc/init.d
 ```
 config compositor '0'
 	option path '/rom/usr/share/lxc-system/d0'
-	option desktops '/srv/desktops'   # directory for containers
+	option desktops '/srv/private/lxc'   # directory for containers
 	option all_inputs '0'      # 1: allow USB, Bluetooth and virtual input devices
 	option show_system '0'     # 1: show the system login shell after boot
 
@@ -117,6 +117,13 @@ config slot '2'
 	option audio_out '1'
 	option audio_full '0'      # 1: recording (mic, monitors) too
 	option disabled '0'        # 1: not started and no slot made
+	list allow gpu '0'
+	list allow fuse '0'
+	list allow tun '0'
+	list allow kvm '0'
+	list allow none '0'		   # disable all devices / has priority
+	list share ''			   # appears as /mnt/d0/... in the desktop
+	list share_idmap ''		   # idmapped version of above
 ```
 
 The sway configuration can be changed at `/etc/d0/sway_config`.
