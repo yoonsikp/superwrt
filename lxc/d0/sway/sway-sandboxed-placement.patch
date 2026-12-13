@@ -1,4 +1,4 @@
-sway 1.11: sandboxed clients can't place their windows
+sway 1.11: sandboxed clients can't place their windows or open popups
 
 Clients that connect through a security context (security-context-v1;
 here: every desktop, tagged by desktop0's sec_ctx_wl) could:
@@ -6,13 +6,15 @@ here: every desktop, tagged by desktop0's sec_ctx_wl) could:
   window to that output's active workspace, e.g. a trusted one (SYSTEM);
 - request the same before mapping: the window opened on that workspace,
   skipping the assign rules;
-- place popups anywhere on the output.
+- open an xdg_popup, which lives in the global popup layer: it drew over
+  whatever was on screen (another desktop, or the SYSTEM login) even from a
+  hidden workspace, and its grab could hold the keyboard there.
 Assign and for_window rules only run on map and title/app_id/mark changes,
 so nothing put the window back. For sandboxed clients sway now ignores the
-output named in fullscreen requests: they can turn fullscreen on and off,
-but only on the workspace the window is on (or, at map, the one the
-assign rules pick). Their popups stay inside their own window.
-Unsandboxed clients are unchanged.
+output named in fullscreen requests (they turn fullscreen on and off only
+where the window already is, or at map the workspace the assign rules pick),
+and refuses their popups (a nested desktop draws its own menus inside its
+surface, so it needs none). Unsandboxed clients are unchanged.
 
 Built by build-rootfs.sh. Base: sway 1.11 (upstream master unchanged in
 these places, 2026-11).
@@ -34,28 +36,27 @@ index 9f084ee..3d066c5 100644
  
  const char *view_get_sandbox_instance_id(struct sway_view *view);
 diff --git a/sway/desktop/xdg_shell.c b/sway/desktop/xdg_shell.c
-index 3aed4ec..170b564 100644
+index 3aed4ec..18ba8c1 100644
 --- a/sway/desktop/xdg_shell.c
 +++ b/sway/desktop/xdg_shell.c
-@@ -61,6 +61,17 @@ static void popup_unconstrain(struct sway_xdg_popup *popup) {
- 		.height = output->height,
- 	};
+@@ -80,6 +80,16 @@ static struct sway_xdg_popup *popup_create(struct wlr_xdg_popup *wlr_popup,
+ 		struct sway_view *view, struct wlr_scene_tree *parent) {
+ 	struct wlr_xdg_surface *xdg_surface = wlr_popup->base;
  
-+	// Popups of sandboxed clients stay inside their own window, so they
-+	// can't draw over anything else on the output (e.g. a bar).
++	// Sandboxed clients (every desktop) get no popups. A popup lives in the
++	// global popup layer, so it could draw over another desktop or the SYSTEM
++	// login, and its grab (xdg_popup.grab) could hold the keyboard there. A
++	// nested desktop never needs one: its own menus are drawn inside its
++	// surface. Dismiss it.
 +	if (view_is_sandboxed(view)) {
-+		output_toplevel_sx_box = (struct wlr_box){
-+			.x = view->geometry.x,
-+			.y = view->geometry.y,
-+			.width = (int)view->container->pending.content_width,
-+			.height = (int)view->container->pending.content_height,
-+		};
++		wlr_xdg_popup_destroy(wlr_popup);
++		return NULL;
 +	}
 +
- 	wlr_xdg_popup_unconstrain_from_box(wlr_popup, &output_toplevel_sx_box);
- }
- 
-@@ -388,7 +399,12 @@ static void handle_request_fullscreen(struct wl_listener *listener, void *data)
+ 	struct sway_xdg_popup *popup = calloc(1, sizeof(struct sway_xdg_popup));
+ 	if (!popup) {
+ 		return NULL;
+@@ -388,7 +398,12 @@ static void handle_request_fullscreen(struct wl_listener *listener, void *data)
  
  	struct sway_container *container = view->container;
  	struct wlr_xdg_toplevel_requested *req = &toplevel->requested;
