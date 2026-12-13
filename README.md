@@ -123,7 +123,7 @@ config slot '2'
 	list allow 'tun'          # 1: tunnel through /dev/tun
 	list allow 'kvm'          # 1: kvm through /dev/kvm
 	list allow 'none'         # disable all devices (priority)
-	list share ''              # appears as /mnt/d0/... in the desktop
+	list share 'my_mount:/mnt/share/'   # appears as /mnt/d0/my_mount in the desktop
 	list share_idmap ''        # idmapped version of above
 ```
 
