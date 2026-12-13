@@ -1,0 +1,32 @@
+sway 1.11: end any input grab when the focused workspace changes
+
+A client can call xdg_popup.grab from a surface that isn't focused (wlroots
+doesn't check the grab serial). The grab redirects the keyboard to that
+client and makes keyboard focus changes a no-op, so a sandboxed desktop
+could keep the keyboard after the user switches to the trusted Ctrl+Alt+0
+login or another workspace, and read the root password. On a real focus
+change (node != last_focus) sway now ends any non-default keyboard and
+pointer grab before sending focus, which closes the popup grab and lets the
+new surface receive input. Base: sway 1.11.
+--- a/sway/input/seat.c
++++ b/sway/input/seat.c
+@@ -1132,6 +1132,19 @@ static void seat_set_workspace_focus(struct sway_seat *seat, struct sway_node *n
+ 		return;
+ 	}
+ 
++	// An xdg_popup.grab redirects the keyboard to the grabbing client and
++	// blocks the focus change below (its keyboard-enter does nothing). A
++	// client could hold such a grab from an unfocused surface and keep the
++	// keyboard when the user switches workspace, e.g. to the trusted
++	// Ctrl+Alt+0 login, so the password would go to it. Focus is really
++	// moving (node != last_focus), so end any leftover input grab first.
++	if (wlr_seat_keyboard_has_grab(seat->wlr_seat)) {
++		wlr_seat_keyboard_end_grab(seat->wlr_seat);
++	}
++	if (wlr_seat_pointer_has_grab(seat->wlr_seat)) {
++		wlr_seat_pointer_end_grab(seat->wlr_seat);
++	}
++
+ 	struct sway_workspace *last_workspace = seat_get_focused_workspace(seat);
+ 
+ 	if (node == NULL) {
