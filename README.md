@@ -103,7 +103,8 @@ systemctl --user daemon-reload && systemctl --user enable --now desktop-session
 ```
 
 ## Desktop Configuration
-The configuration is read from `/etc/config/d0`; after changing it: `/etc/init.d/d0 restart`. The slots are numbered 1-6, the compositor is at 0. These are the default values if missing:
+The configuration is read from `/etc/config/d0`; after changing it: `/etc/init.d/d0 restart`. The slots are numbered 1-6, the compositor is at 0. Any of the `allow`, `share`, `share_idmap` must be explicitly added, otherwise these are the default values.
+
 ```
 config compositor '0'
 	option path '/rom/usr/share/lxc-system/d0'
@@ -117,11 +118,11 @@ config slot '2'
 	option audio_out '1'
 	option audio_full '0'      # 1: recording (mic, monitors) too
 	option disabled '0'        # 1: not started and no slot made
-	list allow gpu '0'         # 1: GPU through /dev/dri/renderD128
-	list allow fuse '0'        # 1: fuse through /dev/fuse
-	list allow tun '0'         # 1: tunnel through /dev/tun
-	list allow kvm '0'         # 1: kvm through /dev/kvm
-	list allow none '0'        # disable all devices (priority)
+	list allow 'gpu'          # 1: GPU through /dev/dri/renderD128
+	list allow 'fuse'         # 1: fuse through /dev/fuse
+	list allow 'tun'          # 1: tunnel through /dev/tun
+	list allow 'kvm'          # 1: kvm through /dev/kvm
+	list allow 'none'         # disable all devices (priority)
 	list share ''              # appears as /mnt/d0/... in the desktop
 	list share_idmap ''        # idmapped version of above
 ```
