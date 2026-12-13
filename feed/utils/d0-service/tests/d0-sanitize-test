@@ -253,6 +253,12 @@ for grants in ("", "allow gpu\n", "desktops /srv/desktops\nmount x\n", "desktops
     failed += not ok
     print("ok  " if ok else "FAIL", "refuses a grants file without a desktops line, or with a line it doesn't know", repr(grants))
 
+for desktops in ("/srv/d\rlxc.cap.keep = sys_admin", "/srv/d\tx", "srv/desktops"):
+    rc, out, err = run("", grants=f"desktops {desktops}\n")
+    ok = rc != 0 and not out and "desktops" in "".join(err)
+    failed += not ok
+    print("ok  " if ok else "FAIL", "refuses a desktops path with a \\r (LXC ends a line there), a tab, or no leading /", repr(desktops))
+
 # shares: root's lines in /etc/config/d0, each a mount line or a report
 S = "lxc.mount.entry = {} none rbind,rslave,optional,create=dir 0 0"
 SHARES = (

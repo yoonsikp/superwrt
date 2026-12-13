@@ -136,6 +136,10 @@ def grants(folder):
             sys.exit(f"d0-sanitize: {folder}/grants: {line!r}?")
     if not desktops:
         sys.exit(f"d0-sanitize: {folder}/grants has no desktops line")
+    # it goes into lxc.rootfs.path as written, and LXC ends a config line at \r too
+    if not desktops.startswith("/") or not desktops.isprintable():
+        sys.exit(f"d0-sanitize: {folder}/grants: desktops {desktops!r}"
+                 " has to be a path of printable characters starting with /")
     unknown = [name for name in names if name not in ALLOW and name != "none"]
     allowed = set() if "none" in names else {name for name in names if name in ALLOW}   # none: before all others
     return desktops, allowed, unknown, shares
