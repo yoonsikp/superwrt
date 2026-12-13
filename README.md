@@ -123,9 +123,9 @@ The sway configuration can be changed at `/etc/d0/sway_config`.
 
 ## Bluetooth Keyboard or Mouse
 The [`bumble-uinput`](feed/utils/bumble-uinput) package (with `rtl8723d-bt-firmware` for a Realtek
-RTL8723D) makes a Bluetooth LE keyboard or mouse a uinput device that d0 takes like a built-in one,
-`all_inputs` left at `0`. The host kernel has no Bluetooth: [Bumble](https://github.com/google/bumble)
-(the host stack, in Python) runs as the user `bumble`, without network, on the adapter's raw USB file
+RTL8723D) makes a Bluetooth LE keyboard or mouse a uinput device; d0 takes it with `all_inputs` set
+to `1`. The host kernel has no Bluetooth: [Bumble](https://github.com/google/bumble) (the host stack,
+in Python) runs as the user `bumble`, without network, on the adapter's raw USB file
 opened with dropped rights (only its Bluetooth interfaces; no driver detached, no reset while the
 chip's Wi-Fi is in use). Pair once: put the keyboard in pairing mode, pick it from the list (its
 number, then Enter) and type the passkey shown on it:

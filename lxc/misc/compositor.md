@@ -128,10 +128,11 @@ clients would carry no security-context tag).
 ### Input devices
 
 By default d0 gets only built-in input devices (PS/2, I2C, SPI,
-ACPI/platform buses) and uinput ones (below): the device file of a USB,
-Bluetooth or uhid one stays the host root's, which nothing in d0 can
-open, and it isn't on sway's device list either. So nothing plugged in can
-type into the compositor. To use all input devices, on the host:
+ACPI/platform buses): the device file of a USB, Bluetooth or virtual
+(uinput/uhid) one stays the host root's, which nothing in d0 can
+open, and it isn't on sway's device list either. So nothing plugged in or
+injected can type into the compositor. To use all input devices, on the
+host:
 
 ```sh
 uci set d0.0.all_inputs=1
@@ -141,14 +142,10 @@ uci commit desktop
 
 The host's `/usr/libexec/d0-devices` reads it (run by
 `/etc/init.d/d0` and by hotplug); `logread -e d0-devices` shows
-the mode and each device. sway reads its devices when it
+the mode and each device. Risk: with all devices, a desktop
+given `/dev/uinput` (e.g. Sunshine for gamepads) can type into d0,
+Ctrl+Alt+0 to the root login included. sway reads its devices when it
 starts; one plugged in later needs a restart either way.
-
-uinput devices go to d0 with `all_inputs '0'` too (e.g. bumble-uinput's
-Bluetooth keyboard or mouse, `feed/utils/bumble-uinput`); uhid ones don't. So
-whatever can open `/dev/uinput` can type into d0, Ctrl+Alt+0 included: the
-host's root, and a desktop only if it's given `/dev/uinput` (e.g. Sunshine
-for gamepads).
 
 ### Changing sway settings
 
