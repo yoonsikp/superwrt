@@ -12,7 +12,7 @@ Perfect for a mini-lab (e.g. Jellyfin) or resurrecting an old laptop as your liv
 
 ## Code Review and LLM Usage
 All code outside of `./lxc/` folder has been thoroughly reviewed, tested, and is to the best of my knowledge secure.
-The`./lxc/` folder is still under constant development, and does not have the same security guarantee, but is still thoroughly tested and will be reviewed as well. Feel free to replace d0 with your own!
+The `./lxc/` folder is still under constant development, and does not have the same security guarantee, but is still thoroughly tested and will be reviewed as well. Feel free to replace d0 with your own!
 
 ## Quick Build
 Use the GitHub Action if you don't want to build it on your own machine (~2 hours).
