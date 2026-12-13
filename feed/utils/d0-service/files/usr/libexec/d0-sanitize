@@ -69,10 +69,6 @@ def parse(text):
             yield key, " ".join(value.split()) if equals else None
 
 
-# share: with what is, and gets, mounted inside the folder. share_idmap: the one disk, its owners
-# seen through the desktop's ID range (a mount inside it would come with the host's owners)
-MOUNT_OPTIONS = {"share": "rbind,rslave", "share_idmap": "bind,idmap=container"}
-
 
 def share(value):
     """NAME:/PATH, or /PATH (NAME is then its last part) -> (NAME, PATH, why it can't be used)."""
@@ -106,7 +102,7 @@ def grants(folder):
                 desktops = value
             elif kind == "allow":
                 names.append(value)
-            elif kind in MOUNT_OPTIONS:
+            elif kind in ("share", "share_idmap"):
                 shares.append((kind, value))
             else:
                 sys.exit(f"d0-sanitize: {folder}/grants: {line!r}?")
@@ -219,7 +215,13 @@ def main():
             continue
         source = escaped(path)
         target = "mnt/d0/" + escaped(share_name)
-        options = MOUNT_OPTIONS[kind] + ",optional,create=dir"
+        if kind == "share":
+            options = "rbind,rslave"   # with what is, and gets, mounted inside the folder
+        else:
+            # the one disk, its owners seen through the desktop's ID range (a mount inside it
+            # would come with the host's owners)
+            options = "bind,idmap=container"
+        options += ",optional,create=dir"
         mounts[share_name] = f"lxc.mount.entry = {source} {target} none {options} 0 0"
     text = sys.stdin.buffer.read().decode("utf-8", "replace")
     lines, left_out = sanitize(text, slot, name, desktops, allowed, list(mounts.values()))
