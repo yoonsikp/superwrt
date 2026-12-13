@@ -216,10 +216,8 @@ def main():
         source = escaped(path)
         target = "mnt/d0/" + escaped(share_name)
         if kind == "share":
-            options = "rbind,rslave"   # with what is, and gets, mounted inside the folder
+            options = "rbind,rslave"
         else:
-            # the one disk, its owners seen through the desktop's ID range (a mount inside it
-            # would come with the host's owners)
             options = "bind,idmap=container"
         options += ",optional,create=dir"
         mounts[share_name] = f"lxc.mount.entry = {source} {target} none {options} 0 0"
