@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Tests for d0-devices' rule for bumble-uinput's virtual keyboard: a /sys tree with it and an
-impostor, run with SYS, DEV, OUT, CONFIG, BUMBLE pointed there and a uci that knows nothing.
-Run as root (d0-devices sets the device files' group)."""
+"""Tests for d0-devices' rule for virtual input devices: uinput ones go to d0, uhid ones don't
+(with all_inputs 0). A /sys tree with both, run with SYS, DEV, OUT, CONFIG pointed there and a uci
+that knows nothing. Run as root (d0-devices sets the device files' group)."""
 import os, subprocess, sys, tempfile
 
 TOOL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../files/usr/libexec/d0-devices")
@@ -21,9 +21,9 @@ def bitmap(bits):
     return " ".join(f"{w:x}" for w in reversed(words))
 
 
-def run(root, bumble_file):
+def run(root):
     env = dict(os.environ, SYS=f"{root}/sys", DEV=f"{root}/dev", OUT=f"{root}/out", CONFIG=f"{root}/config",
-               BUMBLE=bumble_file, PATH=f"{root}/bin:" + os.environ["PATH"])
+               PATH=f"{root}/bin:" + os.environ["PATH"])
     out = subprocess.run([sys.executable, TOOL], env=env, capture_output=True, text=True)
     return out.stdout + out.stderr
 
@@ -37,37 +37,32 @@ with tempfile.TemporaryDirectory() as root:
         f.write("lxc.idmap = g 0 65536 65536\n")
     os.makedirs(f"{root}/dev/input")
     keys = [*range(1, 256), *range(0x110, 0x118)]
-    for event, sysname, name in (("event5", "input12", "bumble-uinput"), ("event6", "input13", "bumble-uinput")):
-        dev = f"{root}/sys/devices/virtual/input/{sysname}"
+    devices = (("event5", "devices/virtual/input/input12", "bumble-uinput"),
+               ("event6", "devices/virtual/input/input13", "another-uinput"),
+               ("event7", "devices/virtual/misc/uhid/0005:046D:B342.0001/input/input14", "a-uhid-keyboard"))
+    for event, path, name in devices:
+        dev = f"{root}/sys/{path}"
         os.makedirs(f"{dev}/{event}")
         os.makedirs(f"{dev}/id")
         os.makedirs(f"{dev}/capabilities")
-        for path, text in (("name", name), ("id/bustype", "0006"), ("properties", "0"),
+        for file, text in (("name", name), ("id/bustype", "0006"), ("properties", "0"),
                            ("capabilities/ev", bitmap([0, 1, 2])), ("capabilities/key", bitmap(keys)),
                            ("capabilities/rel", bitmap([0, 1, 6, 8, 11, 12])), ("capabilities/abs", "0"),
                            (f"{event}/dev", "13:" + event[5:])):
-            with open(f"{dev}/{path}", "w") as f:
+            with open(f"{dev}/{file}", "w") as f:
                 f.write(text + "\n")
         os.symlink(dev, f"{dev}/{event}/device")
         os.makedirs(f"{root}/sys/class/input", exist_ok=True)
         os.symlink(f"{dev}/{event}", f"{root}/sys/class/input/{event}")
         open(f"{root}/dev/input/{event}", "w").close()
-    bumble = f"{root}/bumble-device"
-    with open(bumble, "w") as f:
-        f.write("input12\n")
 
-    out = run(root, bumble)
-    lines = [line for line in out.splitlines() if "bumble-uinput" in line]
-    check("bumble-uinput's device (input12) goes to d0, as keyboard and mouse",
-          any(line.startswith("input  bumble-uinput -> ") and "KEYBOARD" in line and "MOUSE" in line
-              for line in lines), out)
-    check("the other one with the same name (input13) doesn't",
-          sum(line.startswith("skip   bumble-uinput (not built-in)") for line in lines) == 1, out)
-    check("its device file's group became d0's root",
-          os.stat(f"{root}/dev/input/event5").st_gid == 65536 and os.stat(f"{root}/dev/input/event6").st_gid == 0)
-    out = run(root, f"{root}/missing")
-    check("bumble-uinput not running (no file): neither goes to d0",
-          out.count("skip   bumble-uinput (not built-in)") == 2, out)
+    out = run(root)
+    check("uinput devices go to d0, as keyboard and mouse",
+          all(any(line.startswith(f"input  {name} -> ") and "KEYBOARD" in line and "MOUSE" in line
+                  for line in out.splitlines()) for name in ("bumble-uinput", "another-uinput")), out)
+    check("a uhid device doesn't", "skip   a-uhid-keyboard (not built-in)" in out, out)
+    check("device files: d0's root's group for the uinput ones only",
+          [os.stat(f"{root}/dev/input/event{n}").st_gid for n in (5, 6, 7)] == [65536, 65536, 0])
 
 print("ALL OK" if not failed else f"{failed} FAILED")
 sys.exit(1 if failed else 0)
