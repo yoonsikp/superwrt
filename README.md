@@ -127,7 +127,8 @@ RTL8723D) makes a Bluetooth LE keyboard or mouse a uinput device that d0 takes l
 `all_inputs` left at `0`. The host kernel has no Bluetooth: [Bumble](https://github.com/google/bumble)
 (the host stack, in Python) runs as the user `bumble`, without network, on the adapter's raw USB file
 opened with dropped rights (only its Bluetooth interfaces; no driver detached, no reset while the
-chip's Wi-Fi is in use). Pair once, with the keyboard in pairing mode, and type the passkey shown:
+chip's Wi-Fi is in use). Pair once: put the keyboard in pairing mode, pick it from the list (its
+number, then Enter) and type the passkey shown on it:
 ```
 /etc/init.d/bumble-uinput pair
 ```
