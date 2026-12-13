@@ -1,7 +1,8 @@
 // sec_pulse: a PulseAudio native-protocol proxy that blocks recording.
 //   sec_pulse [-a] LISTEN_SOCKET UPSTREAM_SOCKET
-// -a: full access, every command passed on (recording included), for a
-// desktop with audio_full=1 in the host's /etc/config/d0
+// -a: full access, every command passed on (recording included) but loading
+// and unloading modules, for a desktop with audio_full=1 in the host's
+// /etc/config/d0
 // Clients connect to LISTEN_SOCKET (at most MAX_CLIENTS at a time); each
 // connection is relayed to UPSTREAM_SOCKET packet by packet. Client
 // commands are checked against an allowlist, statelessly (by command
@@ -35,11 +36,13 @@
 #define TAG_U32 'L'
 #define CMD_ERROR 0
 #define CMD_REPLY 2
+#define CMD_LOAD_MODULE 51
+#define CMD_UNLOAD_MODULE 52
 #define ERR_ACCESS 1
 #define ERR_NOENTITY 5
 #define MAX_CLIENTS 32                 // connections per socket (one process each)
 
-static int full_access;                 // -a: every command passed on
+static int full_access;                 // -a: every command passed on but modules
 
 // Client commands passed on (PulseAudio 17 native-common.h numbers). Not
 // here, among others: 19 remove sample, 44/45 default sink/source, 67 move
@@ -83,6 +86,15 @@ static int is_allowed(uint32_t cmd)
 		if (allowed[i] == cmd)
 			return 1;
 	return 0;
+}
+
+static int is_refused(uint32_t cmd)
+{
+	// full access: all but loading or unloading a module, which would run in
+	// the host's PulseAudio (as user pulse, outside d0)
+	if (full_access)
+		return cmd == CMD_LOAD_MODULE || cmd == CMD_UNLOAD_MODULE;
+	return !is_allowed(cmd);
 }
 
 static int read_full(int fd, void *buf, size_t n)
@@ -195,7 +207,7 @@ static void relay(int client, const char *upstream_path)
 			if ((len = read_packet(client, &pkt)) < 0)
 				return;
 			channel = get_u32(pkt + 4);
-			if (channel == CONTROL && !full_access) {
+			if (channel == CONTROL) {
 				const unsigned char *t = pkt + DESC_LEN;
 
 				// a command starts with two u32: command, tag
@@ -205,13 +217,13 @@ static void relay(int client, const char *upstream_path)
 				}
 				cmd = get_u32(t + 1);
 				tag = get_u32(t + 6);
-				if (is_emptied(cmd)) {
+				if (!full_access && is_emptied(cmd)) {
 					free(pkt);
 					if (answer(client, tag, cmd % 2 ? ERR_NOENTITY : 0))
 						return;
 					continue;
 				}
-				if (!is_allowed(cmd)) {
+				if (is_refused(cmd)) {
 					fprintf(stderr, "sec_pulse: refused command %u\n", cmd);
 					free(pkt);
 					if (answer(client, tag, ERR_ACCESS))

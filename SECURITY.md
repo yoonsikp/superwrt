@@ -48,7 +48,8 @@ editable command line or failsafe mode.
   - [ ] Discard the overlay outside an allowlist at boot
 - [x] **Unfiltered PulseAudio only for chosen desktops**: the second,
       open socket. A desktop gets everything only with `audio_full=1` in
-      `/etc/config/d0` (its `sec_pulse -a`), through its own slot.
+      `/etc/config/d0` (its `sec_pulse -a`), through its own slot; never
+      loading or unloading modules, which would run in the host's PulseAudio.
 - [ ] **`sec_pulse`**:
   - [ ] one user (`audio`) for all slots: a desktop that takes over its
         `sec_pulse` reaches the others' (harmless, they're filtered) and
