@@ -178,11 +178,11 @@ def sanitize(text, slot, name, desktops, allowed, shares=()):
             left_out.append(repr(key))
             continue
         line = f"{key} = {value}"
-        needs, line_out = device(key, value)
-        if needs in allowed:
+        allow_name, line_out = device(key, value)
+        if allow_name in allowed:
             (devices if key == "lxc.cgroup2.devices.allow" else passed).append(line_out)   # rules: after the fixed ones
-        elif needs:
-            left_out.append(f"{line!r} (slot {slot} isn't allowed: {needs})")
+        elif allow_name:
+            left_out.append(f"{line!r} (slot {slot} isn't allowed: {allow_name})")
         elif approved(key, value) is None:
             left_out.append(repr(line))
         else:
