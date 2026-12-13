@@ -11,15 +11,18 @@ RUNLXC=/run/d0-lxc/lxc
 die() { echo "d0-start: $*" >&2; exit 1; }
 # grant VALUE KIND: the line "KIND VALUE" in $grants (the order config_list_foreach calls with).
 # One line each: a line break in a value would make a grant of its own.
+nl='
+'
 grant() {
-	if [ "$(printf %s "$1" | wc -l)" != 0 ]; then
+	case $1 in
+	*"$nl"*)
 		echo "$name: $2 '$1' not used: it has a line break" >&2
 		return
-	fi
-	echo "$2 $1" >> "$grants"
+	esac
+	printf '%s %s\n' "$2" "$1" >> "$grants"
 }
 # share_path VALUE: the path of a share, NAME:/PATH or /PATH
-share_path() { case $1 in /*) echo "$1" ;; *) echo "${1#*:}" ;; esac; }
+share_path() { case $1 in /*) printf '%s\n' "$1" ;; *) printf '%s\n' "${1#*:}" ;; esac; }
 # mount_options PATH: the options of the mount at exactly PATH, as ",rw,nosuid,...,"; empty if none
 mount_options() {
 	local device folder type options rest found=""
@@ -27,7 +30,7 @@ mount_options() {
 	while read -r device folder type options rest; do
 		[ "$(printf %b "$folder")" = "$1" ] && found=",$options,"
 	done < /proc/mounts
-	echo "$found"
+	printf '%s\n' "$found"
 }
 # grant_share VALUE: the line "share VALUE", if its folder is there, reached without a link, and
 # only root may write in it (or a disk is mounted on it). Else a desktop could put a link where
