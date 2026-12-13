@@ -17,7 +17,7 @@ The`./lxc/` folder is still under constant development, and does not have the sa
 ## Quick Build
 Use the GitHub Action if you don't want to build it on your own machine (~2 hours).
 ```
-sudo apt install build-essential clang flex bison g++ gawk gcc-multilib g++-multilib gettext \
+sudo apt install curl build-essential clang flex bison g++ gawk gcc-multilib g++-multilib gettext \
 git libncurses-dev libssl-dev python3-setuptools rsync swig unzip zlib1g-dev file wget zstd \
 gdisk dosfstools mtools f2fs-tools cryptsetup-bin systemd-ukify systemd-boot-efi uidmap grub-efi-amd64-bin
 
