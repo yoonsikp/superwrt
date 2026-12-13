@@ -118,17 +118,22 @@ def grants(folder):
     """FOLDER/grants -> (the desktops' folder, the names allowed, names that aren't any,
     the shares, each as (share or share_idmap, its value))."""
     desktops, names, shares = None, [], []
-    with open(os.path.join(folder, "grants")) as f:
-        for line in f.read().splitlines():
-            kind, _, value = line.partition(" ")
-            if kind == "desktops":
-                desktops = value
-            elif kind == "allow":
-                names.append(value)
-            elif kind in ("share", "share_idmap"):
-                shares.append((kind, value))
-            else:
-                sys.exit(f"d0-sanitize: {folder}/grants: {line!r}?")
+    # newline="" keeps \r etc. in a value instead of translating them to \n; split on \n alone
+    # (not splitlines(), which also breaks on \r): otherwise a \r in a value injects a grant line
+    with open(os.path.join(folder, "grants"), newline="") as f:
+        lines = f.read().split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()   # the file's final newline, not an empty line
+    for line in lines:
+        kind, _, value = line.partition(" ")
+        if kind == "desktops":
+            desktops = value
+        elif kind == "allow":
+            names.append(value)
+        elif kind in ("share", "share_idmap"):
+            shares.append((kind, value))
+        else:
+            sys.exit(f"d0-sanitize: {folder}/grants: {line!r}?")
     if not desktops:
         sys.exit(f"d0-sanitize: {folder}/grants has no desktops line")
     unknown = [name for name in names if name not in ALLOW and name != "none"]
