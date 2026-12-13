@@ -208,16 +208,19 @@ def main():
         sys.exit("usage: d0-sanitize SLOT NAME FOLDER < config   (SLOT 1-4294; FOLDER has the file grants)")
     slot, name, folder = int(sys.argv[1]), sys.argv[2], sys.argv[3]
     desktops, allowed, unknown, shares = grants(folder)
-    mounts = {}
+    mounts = {}   # a share's name in /mnt/d0 -> its mount line
     for kind, value in shares:
         share_name, path, why_not = share(value)
-        if not why_not and share_name in mounts:
-            why_not = f"another share is already {share_name!r}"
         if why_not:
             print(f"{name}: {kind} {value!r} not used: {why_not}", file=sys.stderr)
             continue
-        mounts[share_name] = (f"lxc.mount.entry = {escaped(path)} mnt/d0/{escaped(share_name)}"
-                              f" none {MOUNT_OPTIONS[kind]},optional,create=dir 0 0")
+        if share_name in mounts:
+            print(f"{name}: {kind} {value!r} not used: another share is already {share_name!r}", file=sys.stderr)
+            continue
+        source = escaped(path)
+        target = "mnt/d0/" + escaped(share_name)
+        options = MOUNT_OPTIONS[kind] + ",optional,create=dir"
+        mounts[share_name] = f"lxc.mount.entry = {source} {target} none {options} 0 0"
     text = sys.stdin.buffer.read().decode("utf-8", "replace")
     lines, left_out = sanitize(text, slot, name, desktops, allowed, list(mounts.values()))
     print("\n".join(lines))
