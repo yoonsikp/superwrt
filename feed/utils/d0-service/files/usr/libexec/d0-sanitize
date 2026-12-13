@@ -118,7 +118,7 @@ def grants(folder):
 
 
 def device(key, value):
-    """-> (the name in ALLOW a device rule or mount line belongs to, the line as passed on), or (None, None)."""
+    """-> (the name in ALLOW a device rule or mount line belongs to, the line as kept), or (None, None)."""
     if key == "lxc.mount.entry" and len(value.split()) == 4:
         value += " 0 0"
     which = {"lxc.cgroup2.devices.allow": 0, "lxc.mount.entry": 1}.get(key)
@@ -168,7 +168,7 @@ def sanitize(text, slot, name, desktops, allowed, shares=()):
     # common.conf's device rules are cleared: deny all, then DEVICES and the file's
     devices = ["lxc.cgroup2.devices.deny =", "lxc.cgroup2.devices.allow =", "lxc.cgroup2.devices.deny = a"]
     devices += [f"lxc.cgroup2.devices.allow = {rule}" for rule in DEVICES]
-    passed, left_out = [], []
+    kept, left_out = [], []
     for key, value in pairs:
         if key in ("lxc.idmap", "lxc.rootfs.path") or value in redundant.get(key, ()):
             continue
@@ -180,14 +180,14 @@ def sanitize(text, slot, name, desktops, allowed, shares=()):
         line = f"{key} = {value}"
         allow_name, line_out = device(key, value)
         if allow_name in allowed:
-            (devices if key == "lxc.cgroup2.devices.allow" else passed).append(line_out)   # rules: after the fixed ones
+            (devices if key == "lxc.cgroup2.devices.allow" else kept).append(line_out)   # rules: after the fixed ones
         elif allow_name:
             left_out.append(f"{line!r} (slot {slot} isn't allowed: {allow_name})")
         elif approved(key, value) is None:
             left_out.append(repr(line))
         else:
-            passed.append(line)
-    return fixed + passed + unprivileged + devices, left_out
+            kept.append(line)
+    return fixed + kept + unprivileged + devices, left_out
 
 
 def is_name(name):
