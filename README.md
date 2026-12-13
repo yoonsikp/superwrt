@@ -122,18 +122,9 @@ config slot '2'
 The sway configuration can be changed at `/etc/d0/sway_config`.
 
 ## Bluetooth Keyboard or Mouse
-The [`bumble-uinput`](feed/utils/bumble-uinput) package (with `rtl8723d-bt-firmware` for a Realtek
-RTL8723D) makes a Bluetooth LE keyboard or mouse a uinput device; d0 takes it with `all_inputs` set
-to `1`. The host kernel has no Bluetooth: [Bumble](https://github.com/google/bumble) (the host stack,
-in Python) runs as the user `bumble`, without network, on the adapter's raw USB file
-opened with dropped rights (only its Bluetooth interfaces; no driver detached, no reset while the
-chip's Wi-Fi is in use). Pair once: put the keyboard in pairing mode, pick it from the list (its
-number, then Enter) and type the passkey shown on it:
-```
-/etc/init.d/bumble-uinput pair
-```
-It works everywhere d0 does, the root login (`Ctrl+Alt+0`) included. One device at a time; it's
-picked up when d0 starts (restart d0 after installing). `logread -e bumble-uinput` shows what it does.
+[bumble-uinput](https://github.com/yoonsikp/bumble-uinput) (a separate package feed) makes a
+Bluetooth LE keyboard or mouse a uinput device, on this kernel without Bluetooth; d0 takes it with
+`all_inputs` set to `1`.
 
 
 ## Files
@@ -145,7 +136,7 @@ diffconfig    - build selection, based on the official x86/64 release
 kernel-config - extra kernel build flags (e.g. no VTs, lockdown mode)
 packages.txt  - packages for image.sh (on top of the target defaults)
 
-feed/         - local package feed (d0-service, d0-base, bumble-uinput, python3-bumble, rtl8723d-bt-firmware, openzfs, drm-xe, hid-multitouch-custom)
+feed/         - local package feed (d0-service, d0-base, openzfs, drm-xe, hid-multitouch-custom)
 boot-files/   - files added to every image (inittab, verified boot, sysupgrade)
 scripts/      - sample first-boot (uci-defaults) scripts
 patches/      - kernel patches (backport disable `kmod-fb`, kernel module signing, DRM: no EBUSY for a hidden cursor plane, PARTUUID in partition events)
