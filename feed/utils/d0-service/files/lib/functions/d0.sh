@@ -46,7 +46,7 @@ slot_of() {  # slot_of NAME -> its slot's number; fails if no enabled slot names
 }
 
 # a desktop: a real folder with a config and a rootfs, no link on the way out of $DESKTOPS_PATH
-exists() { [ -f "$DESKTOPS_PATH/$1/config" ] && [ -d "$DESKTOPS_PATH/$1/rootfs" ] && [ ! -L "$DESKTOPS_PATH/$1" ] && [ ! -L "$DESKTOPS_PATH/$1/rootfs" ]; }
+exists() { [ -f "$DESKTOPS_PATH/$1/config" ] && [ -d "$DESKTOPS_PATH/$1/rootfs" ] && [ ! -L "$DESKTOPS_PATH/$1" ] && [ ! -L "$DESKTOPS_PATH/$1/rootfs" ] && [ ! -L "$DESKTOPS_PATH/$1/config" ]; }
 
 # /proc/mounts has a folder's real path, and /run is a link (to /tmp/run)
 is_mount() { grep -q " $(readlink -f "$1") " /proc/mounts; }
@@ -65,6 +65,7 @@ entry_point_up() {  # entry_point_up N: /run/d0-lxc/N, with the slot /run/d0/N a
 	chmod 711 /run/d0-lxc
 	chmod 700 "/run/d0-lxc/$1"
 	chown "$(($1 * 1000000)):$(($1 * 1000000))" "/run/d0-lxc/$1"
+	[ -L "/run/d0-lxc/$1/slot" ] || [ -L "/run/d0-lxc/$1/dev" ] && return 1   # never mount onto a link
 	mounted "$1" slot || mount --bind "/run/d0/$1" "/run/d0-lxc/$1/slot"
 	mounted "$1" dev || mount -t tmpfs -o nosuid,noexec,mode=755,size=64k tmpfs "/run/d0-lxc/$1/dev"
 }

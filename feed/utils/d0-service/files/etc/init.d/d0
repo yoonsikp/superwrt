@@ -111,11 +111,12 @@ start() {
 	# A slot (root's) holds one folder per service, each owned by the user
 	# in d0 that makes its socket: wayland/ for sec_ctx_wl (display, 65000),
 	# pulse/ for sec_pulse (audio, 65001). d0 gets each mounted on its
-	# own, a desktop its whole slot (at /mnt/slot).
+	# own, a desktop its whole slot (at /mnt/slot). Removed only file by file, one level: d0's
+	# users own wayland/ and pulse/, and rm -rf follows a folder swapped for a link midway.
 	full= first= any=
 	for n in $SLOTS; do
 		config_get_bool off "$n" disabled 0
-		[ "$off" = 1 ] && { rm -rf "/run/d0/$n"; continue; }
+		[ "$off" = 1 ] && { rm -f "/run/d0/$n"/*/*; rmdir "/run/d0/$n"/* "/run/d0/$n"; continue; } 2>/dev/null
 		config_get ctr "$n" container_name; [ -n "$ctr" ] && exists "$ctr" && any=1
 		mkdir -p "/run/d0/$n/wayland" "/run/d0/$n/pulse"
 		chown root:root "/run/d0/$n"
@@ -125,8 +126,8 @@ start() {
 		config_get_bool wayland "$n" wayland 1
 		config_get_bool audio_out "$n" audio_out 1
 		config_get_bool audio_full "$n" audio_full 0
-		[ "$wayland" = 1 ] && first=${first:-$n} || rm -rf "/run/d0/$n/wayland"
-		[ "$audio_out" = 1 ] || [ "$audio_full" = 1 ] || rm -rf "/run/d0/$n/pulse"
+		[ "$wayland" = 1 ] && first=${first:-$n} || { rm -f "/run/d0/$n/wayland"/*; rmdir "/run/d0/$n/wayland"; }
+		[ "$audio_out" = 1 ] || [ "$audio_full" = 1 ] || { rm -f "/run/d0/$n/pulse"/*; rmdir "/run/d0/$n/pulse"; }
 		[ "$audio_full" = 1 ] && full="$full,$n"
 		entry_point_up "$n"   # also for a slot without a desktop here: one run by LXC itself can use it
 	done

@@ -34,7 +34,7 @@ start_service() {
 	chown "pulse:$((${D0_ID:-0} + 65001))" /run/pulse-share
 	mkdir -p /etc/pulse-state
 	chmod 0700 /etc/pulse-state
-	chown -R pulse:pulse /etc/pulse-state   # also files restored by sysupgrade
+	chown -R -h pulse:pulse /etc/pulse-state   # also files restored by sysupgrade; -h: a link, not what it points to
 
 	chown root:pulse /dev/snd/* /dev/mixer /dev/dsp 2>/dev/null
 	chmod 660 /dev/snd/* /dev/mixer /dev/dsp 2>/dev/null
