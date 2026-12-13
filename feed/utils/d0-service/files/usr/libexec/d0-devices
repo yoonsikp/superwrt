@@ -9,13 +9,17 @@ when a device comes or goes. For each device it sets two things:
 2. A description in /run/d0-udev, which d0 sees read-only as /run/udev. There is no
    udevd; libinput and wlroots only use a device that has one (what udev's input_id would write).
 
-Input: built-in devices only, or all of them with all_inputs=1 in /etc/config/d0.
+Input: built-in devices only, or all of them with all_inputs=1 in /etc/config/d0. Also the
+uinput device of bumble-uinput (a Bluetooth keyboard): the one input device named in its root-only
+/var/run/bumble-uinput/device, if also called bumble-uinput (any process with /dev/uinput could take
+the name, not the kernel's name of that device).
 A device plugged in later is used once sway restarts (no udev events in d0).
 """
 import fcntl, glob, os, re, struct, subprocess
 
 SYS, DEV = os.environ.get("SYS", "/sys"), os.environ.get("DEV", "/dev")   # other paths: tests
 OUT = os.environ.get("OUT", "/run/d0-udev")
+BUMBLE = os.environ.get("BUMBLE", "/var/run/bumble-uinput/device")
 
 # Buses that can't be hot-plugged (linux/input.h BUS_*):
 # ISA, I8042 (PS/2), I2C, HOST (ACPI/platform), SPI, RMI, INTEL_ISHTP, AMD_SFH (sensor hubs)
@@ -145,6 +149,7 @@ for d in ("data", "tags/seat", "tags/master-of-seat", "tags/uaccess"):
     os.makedirs(f"{OUT}/{d}", exist_ok=True)
 fcntl.flock(os.open(OUT, os.O_RDONLY), fcntl.LOCK_EX)   # one run at a time (hotplug)
 print("input: all devices" if all_input else "input: built-in devices only")
+bumble = read(BUMBLE)   # e.g. input12
 
 for ev in sorted(glob.glob(SYS + "/class/input/event*")):
     dev, node = ev + "/device", f"{DEV}/input/{os.path.basename(ev)}"
@@ -152,7 +157,8 @@ for ev in sorted(glob.glob(SYS + "/class/input/event*")):
     name, k = read(dev + "/name"), kinds(dev, bus)
     # uinput and uhid devices can claim any bus: they show by their /sys path
     builtin = bus in BUILTIN and "/devices/virtual/" not in os.path.realpath(ev)
-    if not builtin and not all_input:
+    trusted = bumble and os.path.basename(os.path.realpath(dev)) == bumble and name == "bumble-uinput"
+    if not builtin and not trusted and not all_input:
         skip = "not built-in"
     elif not k:
         skip = "nothing sway uses"

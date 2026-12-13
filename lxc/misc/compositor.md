@@ -147,6 +147,12 @@ given `/dev/uinput` (e.g. Sunshine for gamepads) can type into d0,
 Ctrl+Alt+0 to the root login included. sway reads its devices when it
 starts; one plugged in later needs a restart either way.
 
+One virtual device goes to d0 with `all_inputs '0'` too: bumble-uinput's
+(a Bluetooth keyboard or mouse, `feed/utils/bumble-uinput`). d0-devices takes it
+only if its kernel name (`inputN`) is the one bumble-uinput wrote to the
+root-only `/var/run/bumble-uinput/device` and it's called `bumble-uinput`; the name
+alone could be taken by anything with `/dev/uinput`.
+
 ### Changing sway settings
 
 Edit `/etc/d0/sway_config` on the host (kept across sysupgrade), then

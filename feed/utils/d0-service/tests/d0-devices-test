@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""Tests for d0-devices' rule for bumble-uinput's virtual keyboard: a /sys tree with it and an
+impostor, run with SYS, DEV, OUT, CONFIG, BUMBLE pointed there and a uci that knows nothing.
+Run as root (d0-devices sets the device files' group)."""
+import os, subprocess, sys, tempfile
+
+TOOL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../files/usr/libexec/d0-devices")
+failed = 0
+
+
+def check(what, ok, detail=""):
+    global failed
+    failed += not ok
+    print("ok  " if ok else "FAIL", what, "" if ok else detail)
+
+
+def bitmap(bits):
+    """As /sys writes a bitmap: hex longs, highest first."""
+    n = sum(1 << b for b in bits)
+    words = [(n >> 64 * i) & (2 ** 64 - 1) for i in range(max(1, (n.bit_length() + 63) // 64))]
+    return " ".join(f"{w:x}" for w in reversed(words))
+
+
+def run(root, bumble_file):
+    env = dict(os.environ, SYS=f"{root}/sys", DEV=f"{root}/dev", OUT=f"{root}/out", CONFIG=f"{root}/config",
+               BUMBLE=bumble_file, PATH=f"{root}/bin:" + os.environ["PATH"])
+    out = subprocess.run([sys.executable, TOOL], env=env, capture_output=True, text=True)
+    return out.stdout + out.stderr
+
+
+with tempfile.TemporaryDirectory() as root:
+    os.makedirs(f"{root}/bin")
+    with open(f"{root}/bin/uci", "w") as f:
+        f.write("#!/bin/sh\nexit 1\n")
+    os.chmod(f"{root}/bin/uci", 0o755)
+    with open(f"{root}/config", "w") as f:
+        f.write("lxc.idmap = g 0 65536 65536\n")
+    os.makedirs(f"{root}/dev/input")
+    keys = [*range(1, 256), *range(0x110, 0x118)]
+    for event, sysname, name in (("event5", "input12", "bumble-uinput"), ("event6", "input13", "bumble-uinput")):
+        dev = f"{root}/sys/devices/virtual/input/{sysname}"
+        os.makedirs(f"{dev}/{event}")
+        os.makedirs(f"{dev}/id")
+        os.makedirs(f"{dev}/capabilities")
+        for path, text in (("name", name), ("id/bustype", "0006"), ("properties", "0"),
+                           ("capabilities/ev", bitmap([0, 1, 2])), ("capabilities/key", bitmap(keys)),
+                           ("capabilities/rel", bitmap([0, 1, 6, 8, 11, 12])), ("capabilities/abs", "0"),
+                           (f"{event}/dev", "13:" + event[5:])):
+            with open(f"{dev}/{path}", "w") as f:
+                f.write(text + "\n")
+        os.symlink(dev, f"{dev}/{event}/device")
+        os.makedirs(f"{root}/sys/class/input", exist_ok=True)
+        os.symlink(f"{dev}/{event}", f"{root}/sys/class/input/{event}")
+        open(f"{root}/dev/input/{event}", "w").close()
+    bumble = f"{root}/bumble-device"
+    with open(bumble, "w") as f:
+        f.write("input12\n")
+
+    out = run(root, bumble)
+    lines = [line for line in out.splitlines() if "bumble-uinput" in line]
+    check("bumble-uinput's device (input12) goes to d0, as keyboard and mouse",
+          any(line.startswith("input  bumble-uinput -> ") and "KEYBOARD" in line and "MOUSE" in line
+              for line in lines), out)
+    check("the other one with the same name (input13) doesn't",
+          sum(line.startswith("skip   bumble-uinput (not built-in)") for line in lines) == 1, out)
+    check("its device file's group became d0's root",
+          os.stat(f"{root}/dev/input/event5").st_gid == 65536 and os.stat(f"{root}/dev/input/event6").st_gid == 0)
+    out = run(root, f"{root}/missing")
+    check("bumble-uinput not running (no file): neither goes to d0",
+          out.count("skip   bumble-uinput (not built-in)") == 2, out)
+
+print("ALL OK" if not failed else f"{failed} FAILED")
+sys.exit(1 if failed else 0)
