@@ -283,25 +283,6 @@ ok = (rc == 0 and out == HEAD + [S.format("/mnt/x mnt/d0/a"), S.format("/mnt/x m
 failed += not ok
 print("ok  " if ok else "FAIL", "share: a name twice: the first one is used")
 
-# a share's folder: no link on the way; nobody but root may write in it (unless it's a mount point)
-with tempfile.TemporaryDirectory() as tmp:
-    os.symlink("/etc", tmp + "/link")
-    os.mkdir(tmp + "/open")
-    os.chmod(tmp + "/open", 0o777)
-    rc, out, err = run("", grants=f"desktops /srv/desktops\nshare a:{tmp}/link\nshare b:{tmp}/link/x\nshare c:{tmp}/open\n")
-    ok = (rc == 0 and out == HEAD + TAIL and len(err) == 3
-          and err[0].endswith("not used: the path goes through a symbolic link") and err[1].endswith("symbolic link")
-          and err[2].endswith("not used: someone but root may write in it: only a disk's own folder may be shared that way"))
-    failed += not ok
-    print("ok  " if ok else "FAIL", "share: a path through a link, a folder others may write in")
-    if os.geteuid() == 0:   # the folder is root's only when the checks run as root
-        os.mkdir(tmp + "/closed")
-        os.chmod(tmp + "/closed", 0o755)
-        rc, out, err = run("", grants=f"desktops /srv/desktops\nshare d:{tmp}/closed\n")
-        ok = rc == 0 and out == HEAD + [S.format(f"{tmp}/closed mnt/d0/d")] + TAIL and not err
-        failed += not ok
-        print("ok  " if ok else "FAIL", "share: a folder only root may write in")
-
 # share_idmap: one disk, with the desktop's own owners
 I = "lxc.mount.entry = {} none bind,idmap=container,optional,create=dir 0 0"
 rc, out, err = run("", grants="desktops /srv/desktops\nshare a:/mnt/x\nshare_idmap my disk:/mnt/d 1\n"

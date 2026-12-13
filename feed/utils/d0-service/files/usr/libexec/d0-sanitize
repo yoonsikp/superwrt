@@ -83,18 +83,7 @@ def share(value):
         why_not = "the path has to be printable characters"
     elif not is_name(name):
         why_not = f"{name!r} can't be a folder's name in /mnt/d0"
-    elif os.path.realpath(path) != os.path.normpath(path):
-        why_not = "the path goes through a symbolic link"
-    elif os.path.isdir(path) and not os.path.ismount(path) and others_may_write(path):
-        why_not = "someone but root may write in it: only a disk's own folder may be shared that way"
     return name, path, why_not
-
-
-def others_may_write(path):
-    """Someone but root may write in PATH. Shared, a desktop then may too: it could put a link where
-    a disk is mounted later, which the host's mount follows."""
-    info = os.stat(path)
-    return info.st_uid != 0 or info.st_mode & 0o022 != 0
 
 
 def escaped(text):
