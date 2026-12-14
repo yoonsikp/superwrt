@@ -88,7 +88,7 @@ n=$(grep -c ^processor /proc/cpuinfo); cpus=
 log=$(mktemp) || die "no temporary file"
 started=no
 if [ "$2" = --unsafe ]; then
-	lxc-start -P "$DESKTOPS_PATH" -n "$name" ${cpus:+-s "$cpus"} -o "$log" -l ERROR 9>&- 2>/dev/null && started=yes
+	lxc-start -P "$DESKTOPS_PATH" -n "$name" -o "$log" -l ERROR 9>&- 2>/dev/null && started=yes
 else
 	mkdir -p "$RUNLXC/$name"   # passable for the desktop's root: LXC wants that of its folder
 	# What root gives the slot, for d0-sanitize: from this script's one reading of /etc/config/d0
