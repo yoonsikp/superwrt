@@ -98,7 +98,7 @@ jobs:
         timeout-minutes: 320   # under the job's 360, so the ccache still gets saved
         env:
           CCACHE_COMPILERCHECK: content   # the toolchain is rebuilt every run: compare compilers by content, not mtime
-          CCACHE_MAXSIZE: 4G
+          CCACHE_MAXSIZE: 12G   # OpenWrt stores objects uncompressed; 4G was evicted mid-build
         run: |
           # the dl cache creates builder/openwrt/ before the clone; build.sh needs a git tree there
           if [ -d "$TREE" ] && [ ! -d "$TREE/.git" ]; then mv "$TREE/dl" "$RUNNER_TEMP/dl"; rm -rf "$TREE"; fi
@@ -113,7 +113,7 @@ jobs:
         if: always()
         run: |
           c=$(ls "$TREE"/staging_dir/host/bin/ccache 2>/dev/null) || exit 0
-          CCACHE_DIR=$GITHUB_WORKSPACE/.ccache "$c" -s
+          CCACHE_DIR=$GITHUB_WORKSPACE/.ccache CCACHE_MAXSIZE=12G "$c" -s
 
       - name: Save ccache
         if: always()
