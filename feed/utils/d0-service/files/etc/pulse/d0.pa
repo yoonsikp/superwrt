@@ -18,38 +18,38 @@ load-module module-card-restore
 # are skipped (.nofail); cards plugged in later are added with pactl
 # (/etc/hotplug.d/sound/50-d0-pulse).
 .nofail
-load-module module-alsa-card device_id=0 tsched=0
-load-module module-alsa-card device_id=1 tsched=0
-load-module module-alsa-card device_id=2 tsched=0
-load-module module-alsa-card device_id=3 tsched=0
-load-module module-alsa-card device_id=4 tsched=0
-load-module module-alsa-card device_id=5 tsched=0
-load-module module-alsa-card device_id=6 tsched=0
-load-module module-alsa-card device_id=7 tsched=0
-load-module module-alsa-card device_id=8 tsched=0
-load-module module-alsa-card device_id=9 tsched=0
-load-module module-alsa-card device_id=10 tsched=0
-load-module module-alsa-card device_id=11 tsched=0
-load-module module-alsa-card device_id=12 tsched=0
-load-module module-alsa-card device_id=13 tsched=0
-load-module module-alsa-card device_id=14 tsched=0
-load-module module-alsa-card device_id=15 tsched=0
-load-module module-alsa-card device_id=16 tsched=0
-load-module module-alsa-card device_id=17 tsched=0
-load-module module-alsa-card device_id=18 tsched=0
-load-module module-alsa-card device_id=19 tsched=0
-load-module module-alsa-card device_id=20 tsched=0
-load-module module-alsa-card device_id=21 tsched=0
-load-module module-alsa-card device_id=22 tsched=0
-load-module module-alsa-card device_id=23 tsched=0
-load-module module-alsa-card device_id=24 tsched=0
-load-module module-alsa-card device_id=25 tsched=0
-load-module module-alsa-card device_id=26 tsched=0
-load-module module-alsa-card device_id=27 tsched=0
-load-module module-alsa-card device_id=28 tsched=0
-load-module module-alsa-card device_id=29 tsched=0
-load-module module-alsa-card device_id=30 tsched=0
-load-module module-alsa-card device_id=31 tsched=0
+load-module module-alsa-card device_id=0
+load-module module-alsa-card device_id=1
+load-module module-alsa-card device_id=2
+load-module module-alsa-card device_id=3
+load-module module-alsa-card device_id=4
+load-module module-alsa-card device_id=5
+load-module module-alsa-card device_id=6
+load-module module-alsa-card device_id=7
+load-module module-alsa-card device_id=8
+load-module module-alsa-card device_id=9
+load-module module-alsa-card device_id=10
+load-module module-alsa-card device_id=11
+load-module module-alsa-card device_id=12
+load-module module-alsa-card device_id=13
+load-module module-alsa-card device_id=14
+load-module module-alsa-card device_id=15
+load-module module-alsa-card device_id=16
+load-module module-alsa-card device_id=17
+load-module module-alsa-card device_id=18
+load-module module-alsa-card device_id=19
+load-module module-alsa-card device_id=20
+load-module module-alsa-card device_id=21
+load-module module-alsa-card device_id=22
+load-module module-alsa-card device_id=23
+load-module module-alsa-card device_id=24
+load-module module-alsa-card device_id=25
+load-module module-alsa-card device_id=26
+load-module module-alsa-card device_id=27
+load-module module-alsa-card device_id=28
+load-module module-alsa-card device_id=29
+load-module module-alsa-card device_id=30
+load-module module-alsa-card device_id=31
 .fail
 
 # The socket, any client; its folder is created by /etc/init.d/d0-pulse
