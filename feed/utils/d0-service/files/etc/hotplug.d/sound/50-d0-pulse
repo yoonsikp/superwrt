@@ -20,7 +20,7 @@ card=${DEVNAME#snd/controlC}
 		sleep 1
 		chown root:pulse /dev/snd/*C${card}D* /dev/snd/controlC${card} 2>/dev/null
 		chmod 660 /dev/snd/*C${card}D* /dev/snd/controlC${card} 2>/dev/null
-		if $PA load-module module-alsa-card device_id=$card >/dev/null; then
+		if $PA load-module module-alsa-card device_id=$card tsched=0 >/dev/null; then
 			logger -t pulseaudio "sound card $card added"
 		else
 			logger -t pulseaudio "sound card $card: adding failed"
