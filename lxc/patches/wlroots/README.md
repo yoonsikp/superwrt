@@ -31,30 +31,42 @@ On the box: desktop1 (Debian sid, sway with `libwlroots-0.20`), d0
 at `scale 1.5`: the nested sway is sharp with the patched package,
 blurry without.
 
-## The cursor's size (a fix on top of the MR)
+## The cursor (a fix on top of the MR)
 
-With the MR alone, the cursor in a nested sway was sometimes too big (by
-d0's scale, 1.5), until it next changed. The MR commits the cursor's
-surface and only then sets its size (the viewport's destination), which the
-parent applies at the next commit: every cursor image was shown with the
-previous one's size, and after the cursor had been hidden, with none.
+With the MR, a nested sway's cursor was sometimes shown too big (by d0's
+scale, 1.5) for a frame: e.g. each time it reappeared after being hidden,
+as a browser hides it over a video. The MR gave the cursor surface a scale
+of its own, the one the parent reports for that surface. That is only a
+hint for future images, and it changes on its own: d0 reports 1.0 for a
+surface with nothing on it (the cursor hidden), and 1.5 again a moment
+after it is shown. But wlroots draws cursor images for the output's scale,
+so each time the two disagreed, the image went out with the wrong size.
+The hotspot went separately (`wl_pointer.set_cursor`, which applies at
+once), so each new image was shown for a frame at the previous one's
+hotspot.
 
-[`mr5395-cursor-size.patch`](mr5395-cursor-size.patch) applies after the
-MR's: the size is set before the commit, a changed scale is committed, and
-the cursor starts at the output's scale. Written for wlroots 0.20.2 with
-the MR.
+[`mr5395-cursor.patch`](mr5395-cursor.patch) applies after the MR's:
+- the cursor's size and hotspot come from the output's scale alone (the
+  scale its image is drawn for); the cursor's own scale tracking is gone;
+- the image, its size and its hotspot go to the parent in one commit: the
+  hotspot moves with the attach offset (an attach at (x, y) moves a cursor
+  surface's hotspot by (-x, -y)), from the one the parent has;
+- `set_cursor` still follows, with the same hotspot, so that a wrong one
+  couldn't outlast a frame.
 
-Tested (Debian sid chroot, headless, a parent sway at `scale 1.5`): what
-the nested sway sends its parent for a 9x15 cursor image, with
-`WAYLAND_DEBUG=client`.
+Tested (Debian sid chroot): [`test/cursor-test`](test/cursor-test), a
+headless sway at scale 1.5 as the parent, a nested sway in it, a virtual
+pointer ([`test/vptr.c`](test/vptr.c)) that shows the cursor, lets it hide
+and shows it again, then a cursor size change (Simp1e: image and hotspot
+change). What the nested sway sends its parent (`WAYLAND_DEBUG=client`):
 
-| wlroots 0.20.2 | requests, in order |
-|---|---|
-| + MR | `attach`, `commit`, `set_destination(9, 15)` |
-| + MR + this patch | `attach`, `set_destination(6, 10)`, `commit` |
+| wlroots 0.20.2 + MR | cursor shown again | cursor size 24 -> 32 |
+|---|---|---|
+| + the earlier fix (superwrt2) | `set_destination(32, 32)`, hotspot (3, 3); then `(21, 21)`, (2, 2) | `(32, 32)`, then `(48, 48)`, then `(32, 32)` |
+| + this patch (superwrt3) | `attach(.., 0, 0)`, `set_destination(21, 21)`, one commit | `attach(.., -1, -1)`, `set_destination(32, 32)`, one commit |
 
-On the box: desktop2 (nested sway with the patched `libwlroots-0.20`), d0 at
-`scale 1.5`: the cursor keeps its size.
+With the parent at scale 2: `(24, 24)`, then `(36, 36)`, each with its
+hotspot.
 
 ## Build Debian's package with the patches (Debian sid)
 
@@ -65,20 +77,20 @@ apt-get install -y dpkg-dev devscripts quilt
 mkdir -p ~/wlr && cd ~/wlr && apt-get source wlroots && cd wlroots-0.20.2
 apt-get build-dep -y .
 cp /path/to/mr5395-nested-hidpi.patch debian/patches/superwrt-mr5395-nested-hidpi.patch
-cp /path/to/mr5395-cursor-size.patch debian/patches/superwrt-mr5395-cursor-size.patch
+cp /path/to/mr5395-cursor.patch debian/patches/superwrt-mr5395-cursor.patch
 echo superwrt-mr5395-nested-hidpi.patch >> debian/patches/series
-echo superwrt-mr5395-cursor-size.patch >> debian/patches/series
-dch -v 0.20.2-1+superwrt2 --distribution unstable "Apply wlroots MR !5395 (nested HiDPI) and its cursor size fix."
+echo superwrt-mr5395-cursor.patch >> debian/patches/series
+dch -v 0.20.2-1+superwrt3 --distribution unstable "Apply wlroots MR !5395 (nested HiDPI) and its cursor fix."
 dpkg-buildpackage -b -uc -us
 ```
 
-Result: `../libwlroots-0.20_0.20.2-1+superwrt2_amd64.deb` (the library
+Result: `../libwlroots-0.20_0.20.2-1+superwrt3_amd64.deb` (the library
 only; sway itself is unchanged).
 
 ## Install in a desktop
 
 ```sh
-apt install ./libwlroots-0.20_0.20.2-1+superwrt2_amd64.deb
+apt install ./libwlroots-0.20_0.20.2-1+superwrt3_amd64.deb
 apt-mark hold libwlroots-0.20      # else the next Debian upload replaces it
 ```
 

@@ -1,0 +1,34 @@
+#!/bin/bash
+# cursor-test VARIANT: a headless sway (the parent, like d0; at scale PARENT_SCALE, default 1.5),
+# a nested sway in it using /opt/VARIANT's wlroots (built with --prefix=/opt/VARIANT), its requests
+# to the parent logged (WAYLAND_DEBUG=client). A virtual pointer (vptr, from vptr.c) in the parent:
+# the cursor shows, is hidden when idle (1 s), shows again, and then changes image (size 24 -> 32:
+# another image and hotspot). Uses the Simp1e-Mix-Dark cursors (lxc/d0/rootfs/usr/share/icons).
+# Run as a user with /dev/shm mounted. Prints the log's path.
+v=$1
+export XDG_RUNTIME_DIR=$(mktemp -d /tmp/xdg-$v.XXXXXX)
+cd /tmp
+printf "output HEADLESS-1 resolution 1920x1080 scale ${PARENT_SCALE:-1.5}\n" > $XDG_RUNTIME_DIR/parent.conf
+printf 'seat * hide_cursor 1000\nseat * xcursor_theme Simp1e-Mix-Dark 24\n' > $XDG_RUNTIME_DIR/nested.conf
+WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman \
+	sway -c $XDG_RUNTIME_DIR/parent.conf > $XDG_RUNTIME_DIR/parent.log 2>&1 &
+sleep 4
+psock=$(ls $XDG_RUNTIME_DIR/sway-ipc.*.sock | head -1)
+WAYLAND_DISPLAY=wayland-1 WLR_BACKENDS=wayland WLR_RENDERER=pixman WAYLAND_DEBUG=client \
+	LD_LIBRARY_PATH=/opt/$v/lib/x86_64-linux-gnu \
+	sway -c $XDG_RUNTIME_DIR/nested.conf > $XDG_RUNTIME_DIR/nested.out 2> $XDG_RUNTIME_DIR/nested.log &
+sleep 5
+nsock=$(ls $XDG_RUNTIME_DIR/sway-ipc.*.sock | grep -v "$psock" | head -1)
+log=$XDG_RUNTIME_DIR/nested.log
+{
+	echo "m 900 500"; sleep 3                    # shown, then hidden when idle
+	echo "--- show again" >> $log
+	echo "m 920 520"; sleep 3                    # shown again (the flash case), then hidden
+	echo "--- show, then size 32" >> $log
+	echo "m 940 540"; sleep 0.3
+	swaymsg -s $nsock seat seat0 xcursor_theme Simp1e-Mix-Dark 32 >/dev/null
+	echo "m 950 550"; sleep 2
+} | WAYLAND_DISPLAY=wayland-1 vptr
+swaymsg -s $nsock -t get_outputs | grep -E '"scale"' | head -1
+pkill -u $(id -u) sway; sleep 1
+echo $log

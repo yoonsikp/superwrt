@@ -1,0 +1,218 @@
+backend/wayland: the nested cursor's size and hotspot from the scale its image is drawn for, in one commit
+
+On top of MR !5395 (mr5395-nested-hidpi.patch). There, the cursor surface had a scale of its own:
+the one the parent reports for that surface (wp_fractional_scale_v1). It is only a hint for future
+images, and it changes on its own: a parent reports 1.0 for a surface with no buffer (the cursor
+hidden), then the real scale again once it is shown. The image is drawn for the output's scale
+(wlr_output_cursor), so for a moment the two disagreed: the cursor was shown too big (by the
+output's scale), until the parent's next report. Also, the hotspot went with wl_pointer.set_cursor,
+which applies at once, after the commit that showed the image: each new image was shown for a frame
+at the previous image's hotspot.
+
+- The cursor's size and hotspot come from wlr_output.scale alone (the scale wlroots draws cursor
+  images for); the cursor surface's fractional scale object and its listeners are gone.
+- The image, its size (viewport destination) and its hotspot go in one commit: the hotspot moves
+  by the attach offset (an attach at (x, y) moves a cursor surface's hotspot by (-x, -y)), from the
+  one the parent has (cursor.hotspot_x/y).
+- set_cursor still follows each change, with the same hotspot: if the parent ever had another, it
+  is corrected at once.
+- Without a viewporter: an integer buffer scale (ceil of the output's), as before.
+
+--- a/include/backend/wayland.h
++++ b/include/backend/wayland.h
+@@ -137,11 +137,9 @@
+ 	struct {
+ 		struct wlr_wl_pointer *pointer;
+ 		struct wl_surface *surface;
+-		int32_t hotspot_x, hotspot_y;
+-		float scale;
+-		struct wp_fractional_scale_v1 *fractional_scale;
+ 		struct wp_viewport *viewport;
+-		int32_t buffer_width, buffer_height;
++		// The hotspot the parent has, in the cursor surface's units
++		int32_t hotspot_x, hotspot_y;
+ 	} cursor;
+ };
+ 
+--- a/backend/wayland/output.c
++++ b/backend/wayland/output.c
+@@ -152,52 +152,6 @@
+ 	.preferred_scale = output_handle_fractional_scale_preferred_scale,
+ };
+ 
+-static void cursor_set_scale(struct wlr_wl_output *output, float scale) {
+-	output->cursor.scale = scale;
+-
+-	if (output->cursor.fractional_scale != NULL) {
+-		wl_surface_set_buffer_scale(output->cursor.surface, 1);
+-		if (output->cursor.viewport != NULL && output->cursor.buffer_width > 0) {
+-			int32_t dest_w = (int32_t)roundf(output->cursor.buffer_width / scale);
+-			int32_t dest_h = (int32_t)roundf(output->cursor.buffer_height / scale);
+-			wp_viewport_set_destination(output->cursor.viewport, dest_w, dest_h);
+-		}
+-	} else {
+-		wl_surface_set_buffer_scale(output->cursor.surface, ceil_scale(scale));
+-	}
+-
+-	update_wl_output_cursor(output);
+-}
+-
+-static void cursor_handle_preferred_buffer_scale(void *data,
+-		struct wl_surface *surface, int32_t factor) {
+-	struct wlr_wl_output *output = data;
+-	if (output->cursor.fractional_scale != NULL) {
+-		return;
+-	}
+-	cursor_set_scale(output, (float)factor);
+-}
+-
+-static void cursor_handle_preferred_buffer_transform(void *data,
+-		struct wl_surface *surface, uint32_t transform) {
+-	// TODO
+-}
+-
+-static const struct wl_surface_listener cursor_surface_listener = {
+-	.preferred_buffer_scale = cursor_handle_preferred_buffer_scale,
+-	.preferred_buffer_transform = cursor_handle_preferred_buffer_transform,
+-};
+-
+-static void cursor_handle_fractional_scale_preferred_scale(void *data,
+-		struct wp_fractional_scale_v1 *fractional_scale, uint32_t scale) {
+-	struct wlr_wl_output *output = data;
+-	cursor_set_scale(output, (float)scale / 120.0f);
+-}
+-
+-static const struct wp_fractional_scale_v1_listener cursor_fractional_scale_listener = {
+-	.preferred_scale = cursor_handle_fractional_scale_preferred_scale,
+-};
+-
+ static void surface_frame_callback(void *data, struct wl_callback *cb,
+ 		uint32_t time) {
+ 	struct wlr_wl_output *output = data;
+@@ -1045,61 +999,61 @@
+ 	struct wlr_wl_output *output = get_wl_output_from_output(wlr_output);
+ 	struct wlr_wl_backend *backend = output->backend;
+ 
+-	output->cursor.hotspot_x = hotspot_x;
+-	output->cursor.hotspot_y = hotspot_y;
+-
+ 	if (output->cursor.surface == NULL) {
+ 		output->cursor.surface =
+ 			wl_compositor_create_surface(backend->compositor);
+-		output->cursor.scale = 1.0;
+-		wl_surface_add_listener(output->cursor.surface,
+-			&cursor_surface_listener, output);
+-		if (backend->fractional_scale_manager != NULL && backend->viewporter != NULL) {
+-			output->cursor.fractional_scale = wp_fractional_scale_manager_v1_get_fractional_scale(
+-				backend->fractional_scale_manager, output->cursor.surface);
+-			wp_fractional_scale_v1_add_listener(output->cursor.fractional_scale,
+-				&cursor_fractional_scale_listener, output);
+-			wl_surface_set_buffer_scale(output->cursor.surface, 1);
++		if (backend->viewporter != NULL) {
+ 			output->cursor.viewport = wp_viewporter_get_viewport(
+ 				backend->viewporter, output->cursor.surface);
+-		} else {
+-			wl_surface_set_buffer_scale(output->cursor.surface,
+-				ceil_scale(output->cursor.scale));
+ 		}
+ 	}
+ 	struct wl_surface *surface = output->cursor.surface;
+ 
+-	if (wlr_buffer != NULL) {
+-		struct wlr_wl_buffer *buffer =
+-			get_or_create_wl_buffer(output->backend, wlr_buffer);
+-		if (buffer == NULL) {
+-			return false;
++	if (wlr_buffer == NULL) {
++		wl_surface_attach(surface, NULL, 0, 0);
++		if (output->cursor.viewport != NULL) {
++			wp_viewport_set_destination(output->cursor.viewport, -1, -1);
+ 		}
+-
+-		output->cursor.buffer_width = wlr_buffer->width;
+-		output->cursor.buffer_height = wlr_buffer->height;
+-		wl_surface_attach(surface, buffer->wl_buffer, 0, 0);
+-		wl_surface_damage_buffer(surface, 0, 0, INT32_MAX, INT32_MAX);
+ 		wl_surface_commit(surface);
++		update_wl_output_cursor(output);
++		wl_display_flush(backend->remote_display);
++		return true;
++	}
++
++	struct wlr_wl_buffer *buffer = get_or_create_wl_buffer(backend, wlr_buffer);
++	if (buffer == NULL) {
++		return false;
++	}
++
++	// The image is drawn for this output's scale (see wlr_output_cursor), so
++	// its size and hotspot on the parent come from that scale alone. Without
++	// a viewporter, an integer buffer scale is as close as it gets.
++	float scale = wlr_output->scale;
++	int32_t width = wlr_buffer->width, height = wlr_buffer->height;
++	if (output->cursor.viewport != NULL) {
++		width = (int32_t)fmaxf(1.0f, roundf(width / scale));
++		height = (int32_t)fmaxf(1.0f, roundf(height / scale));
+ 	} else {
+-		output->cursor.buffer_width = 0;
+-		output->cursor.buffer_height = 0;
+-		wl_surface_attach(surface, NULL, 0, 0);
+-		wl_surface_commit(surface);
++		scale = (float)ceil_scale(scale);
++		wl_surface_set_buffer_scale(surface, (int32_t)scale);
+ 	}
++	int32_t hotspot_x_logical = (int32_t)roundf(hotspot_x / scale);
++	int32_t hotspot_y_logical = (int32_t)roundf(hotspot_y / scale);
+ 
++	// The image, its size and its hotspot in one commit: an attach at (x, y)
++	// moves a cursor surface's hotspot by (-x, -y).
++	wl_surface_attach(surface, buffer->wl_buffer,
++		output->cursor.hotspot_x - hotspot_x_logical,
++		output->cursor.hotspot_y - hotspot_y_logical);
++	wl_surface_damage_buffer(surface, 0, 0, INT32_MAX, INT32_MAX);
+ 	if (output->cursor.viewport != NULL) {
+-		if (wlr_buffer != NULL) {
+-			int32_t dest_w = (int32_t)roundf(output->cursor.buffer_width /
+-				output->cursor.scale);
+-			int32_t dest_h = (int32_t)roundf(output->cursor.buffer_height /
+-				output->cursor.scale);
+-			wp_viewport_set_destination(output->cursor.viewport, dest_w, dest_h);
+-		} else {
+-			wp_viewport_set_destination(output->cursor.viewport, -1, -1);
+-		}
++		wp_viewport_set_destination(output->cursor.viewport, width, height);
+ 	}
++	wl_surface_commit(surface);
++	output->cursor.hotspot_x = hotspot_x_logical;
++	output->cursor.hotspot_y = hotspot_y_logical;
+ 
++	// The same hotspot again, absolutely: a mistake can't outlast a frame
+ 	update_wl_output_cursor(output);
+ 	wl_display_flush(backend->remote_display);
+ 	return true;
+@@ -1129,9 +1083,6 @@
+ 	if (output->cursor.viewport) {
+ 		wp_viewport_destroy(output->cursor.viewport);
+ 	}
+-	if (output->cursor.fractional_scale) {
+-		wp_fractional_scale_v1_destroy(output->cursor.fractional_scale);
+-	}
+ 	if (output->cursor.surface) {
+ 		wl_surface_destroy(output->cursor.surface);
+ 	}
+@@ -1185,14 +1136,10 @@
+ 		assert(pointer->output == output);
+ 		assert(output->enter_serial);
+ 
+-		// Hotspot must be in logical coordinates when buffer_scale is set.
+-		float scale = output->cursor.scale;
+-		int32_t hotspot_x = ceil_scale((float)output->cursor.hotspot_x / scale);
+-		int32_t hotspot_y = ceil_scale((float)output->cursor.hotspot_y / scale);
+-
+ 		struct wlr_wl_seat *seat = pointer->seat;
+ 		wl_pointer_set_cursor(seat->wl_pointer, output->enter_serial,
+-			output->cursor.surface, hotspot_x, hotspot_y);
++			output->cursor.surface, output->cursor.hotspot_x,
++			output->cursor.hotspot_y);
+ 	}
+ }
+ 
