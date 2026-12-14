@@ -133,6 +133,14 @@ CONFIG_RANDOMIZE_MEMORY_PHYSICAL_PADDING=0x0
 CONFIG_PREEMPT=y
 CONFIG_PREEMPT_DYNAMIC=y
 
+# Scheduler tick 300 Hz (OpenWrt: 100): a busy core switches tasks every
+# 3.3 ms at most instead of 10, so a desktop's programs (not real-time, unlike
+# d0's sway) still make each frame under network load. 300 divides evenly into
+# 25, 30, 50 and 60 frames per second.
+# CONFIG_HZ_100 is not set
+CONFIG_HZ_300=y
+CONFIG_HZ=300
+
 # Transparent huge pages (off in OpenWrt): 2 MB pages instead of 4 kB for
 # memory that asks for them (madvise), so fewer TLB misses (the N3450 has no
 # L3 cache behind its L2). The mode can be changed at runtime in
