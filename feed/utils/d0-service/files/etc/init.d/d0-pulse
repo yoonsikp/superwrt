@@ -40,7 +40,7 @@ start_service() {
 	chmod 660 /dev/snd/* /dev/mixer /dev/dsp 2>/dev/null
 
 	procd_open_instance
-	procd_set_param command $PROG --system -n -F /etc/pulse/d0.pa --disallow-exit --disable-shm --exit-idle-time=-1 --realtime=false
+	procd_set_param command $PROG --system -n -F /etc/pulse/d0.pa --disallow-exit --disable-shm --exit-idle-time=-1 --realtime=false --high-priority=false
 	procd_set_param env PULSE_STATE_PATH=/etc/pulse-state
 	procd_set_param respawn
 	procd_close_instance
