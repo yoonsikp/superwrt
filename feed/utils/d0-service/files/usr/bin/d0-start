@@ -81,11 +81,14 @@ for folder in "$RUNLXC" "$DESKTOPS_PATH" "$LXCPATH"; do   # two on one rootfs wo
 	running_in "$folder" "$name" && die "$name is already running (LXC's folder: $folder)"
 done
 
+# 3 or more cores: the desktop on cores 1 to n-1; core 0 stays d0's and the GPU interrupts'
+n=$(grep -c ^processor /proc/cpuinfo); cpus=
+[ "$n" -ge 3 ] && grep -qw cpuset /sys/fs/cgroup/cgroup.controllers && cpus=lxc.cgroup2.cpuset.cpus=1-$((n - 1))
 # LXC's own errors go to a file, shown if the start fails
 log=$(mktemp) || die "no temporary file"
 started=no
 if [ "$2" = --unsafe ]; then
-	lxc-start -P "$DESKTOPS_PATH" -n "$name" -o "$log" -l ERROR 9>&- 2>/dev/null && started=yes
+	lxc-start -P "$DESKTOPS_PATH" -n "$name" ${cpus:+-s "$cpus"} -o "$log" -l ERROR 9>&- 2>/dev/null && started=yes
 else
 	mkdir -p "$RUNLXC/$name"   # passable for the desktop's root: LXC wants that of its folder
 	# What root gives the slot, for d0-sanitize: from this script's one reading of /etc/config/d0
@@ -97,7 +100,7 @@ else
 	# LXC gets what d0-sanitize makes of NAME's config; the lines left out are reported
 	if /usr/libexec/d0-sanitize "$slot" "$name" "$RUNLXC/$name" \
 		< "$DESKTOPS_PATH/$name/config" > "$RUNLXC/$name/config"; then
-		lxc-start -P "$RUNLXC" -n "$name" -o "$log" -l ERROR 9>&- 2>/dev/null && started=yes
+		lxc-start -P "$RUNLXC" -n "$name" ${cpus:+-s "$cpus"} -o "$log" -l ERROR 9>&- 2>/dev/null && started=yes
 	fi
 	# Started or not, the files go: LXC keeps a running desktop's config in memory
 	rm -f "$RUNLXC/$name/config" "$grants"
