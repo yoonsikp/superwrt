@@ -12,4 +12,5 @@ lib/preinit/78_overlay_device  extroot mounts p3 of the boot disk (not a clone's
 lib/preinit/79_move_config     restores sysupgrade's settings backup from p1
 lib/upgrade/platform.sh        sysupgrade: writes p1-p3 (same layout) or the whole disk
 lib/upgrade/dm-verity-helper.sh  finds the boot disk under /dev/dm-0, keeps the UEFI boot entry
+lib/netifd/proto/mbim.sh       umbim's (v25.12.6) with LAN IPv6 fixed: the modem's address as /128, no gateway
 ```
