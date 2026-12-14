@@ -13,6 +13,10 @@ seat * xcursor_theme Simp1e-Mix-Dark 24
 #   set $title_font_size 11
 set $title_font_size 12
 
+# Grey text edges: swaybar (and some clients) draw colour subpixel edges unless told
+# "none" (also for "unknown"), wrong once a fractional scale resizes them
+output * subpixel none
+
 include /etc/sway/local.conf
 
 # No X11 here: Xwayland's clients would carry no security-context tag
