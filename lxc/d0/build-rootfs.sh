@@ -14,7 +14,7 @@ ALPINE=${ALPINE:-3.23} MIRROR=${MIRROR:-https://dl-cdn.alpinelinux.org/alpine} A
 EXTRA_CA=${EXTRA_CA:-} MESA_LLVM=${MESA_LLVM:-} SWAY_SOURCE=${SWAY_SOURCE:-}
 # jetbrains font: the login terminal (the cursor theme: rootfs/usr/share/icons, below);
 # droid-nonlatin: CJK, Arabic, Hebrew, Thai, … in title bars (DejaVu has none; 13 MB, font-noto-cjk is 89 MB)
-PACKAGES="sway seatd foot mesa-dri-gallium libinput font-dejavu font-droid-nonlatin font-jetbrains-mono-vf socat tini"
+PACKAGES="sway seatd foot mesa-dri-gallium libinput font-dejavu font-droid-nonlatin font-jetbrains-mono-vf socat tini swayidle"
 BUILD_DEPS="build-base wayland-dev wayland-protocols pkgconf"
 # sway and Mesa: the same sources as Alpine's packages (aports, 3.23)
 SWAY_VERSION=1.11
