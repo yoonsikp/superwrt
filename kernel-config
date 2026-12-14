@@ -140,13 +140,3 @@ CONFIG_PREEMPT_DYNAMIC=y
 # CONFIG_HZ_100 is not set
 CONFIG_HZ_300=y
 CONFIG_HZ=300
-
-# Transparent huge pages (off in OpenWrt): 2 MB pages instead of 4 kB for
-# memory that asks for them (madvise), so fewer TLB misses (the N3450 has no
-# L3 cache behind its L2). The mode can be changed at runtime in
-# /sys/kernel/mm/transparent_hugepage/enabled.
-CONFIG_TRANSPARENT_HUGEPAGE=y
-# CONFIG_TRANSPARENT_HUGEPAGE_ALWAYS is not set
-CONFIG_TRANSPARENT_HUGEPAGE_MADVISE=y
-# CONFIG_TRANSPARENT_HUGEPAGE_NEVER is not set
-# CONFIG_READ_ONLY_THP_FOR_FS is not set
