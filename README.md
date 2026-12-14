@@ -129,6 +129,11 @@ config slot '2'
 
 The sway configuration can be changed at `/etc/d0/sway_config`.
 
+## Bluetooth Keyboard or Mouse
+[bumble-uinput](https://github.com/yoonsikp/bumble-uinput) (a separate package feed) makes a
+Bluetooth LE keyboard or mouse a uinput device, on this kernel without Bluetooth; d0 takes it with
+`all_inputs` set to `1`.
+
 
 ## Files
 ```

@@ -124,3 +124,70 @@ to 20 packets; unplugged, the key forgets every channel.
       (an ID-mapped bind per desktop, made by the host).
 - [ ] Security keys: one desktop first (the `fido` branch, ported to the
       slot's `dev` folder and `list allow 'fido'`); then the daemon.
+
+## Security findings
+
+From two reviews (of d0-base and of d0-service), and what turned up later. Checked: fixed (the
+commit says how). ✔: reproduced or confirmed by hand, not only read in the code.
+
+### Review 1: d0-base (the compositor container)
+
+- [x] ✔ Critical: a desktop can grab the keyboard from a popup so that the root password typed
+      after Ctrl+Alt+0 goes to the desktop. The switch to SYSTEM now ends every grab, and
+      desktops get no popups (`5e95806`, `e6eb93e`).
+- [x] High: desktop popups draw above everything, even from a hidden workspace, so a desktop
+      can fake slot labels or draw over the SYSTEM login. sway now refuses all popups from
+      desktops (`e6eb93e`).
+- [x] ✔ High: in a slot with `audio_full`, `sec_pulse` passes module loading through to the
+      host's PulseAudio. Full mode now refuses loading and unloading modules (`0d33028`).
+- [x] ✔ Medium: every desktop gets the idle notifier, which lets it time each keystroke,
+      including the root password's. It's hidden from desktops (`db41b6f`).
+- [ ] Medium to low: one slot can use up PulseAudio's connection limit and cut off the other
+      slots' audio.
+- [ ] Low to medium: d0 has no memory limit, and both `sec_pulse` and sway can be flooded until
+      d0 or the host runs out of memory.
+- [x] ✔ Low: the root terminal pastes from a desktop with Shift+Insert and Ctrl+Shift+V, and a
+      pasted newline runs at once. Desktops can no longer set the clipboard or the primary
+      selection, so there's nothing of theirs to paste (`db41b6f`).
+- [ ] Low: slots share PulseAudio's sample cache and can see when other slots are playing.
+- [ ] Low: the Alpine base and its packages, wlroots included, are protected only by TLS and
+      apk signatures, not pinned.
+- [ ] Info: one unchecked return value in `sec_ctx_wl.c` is harmless because a later check
+      covers it.
+
+### Review 2: d0-service (the host package)
+
+- [x] ✔ High: the same PulseAudio module loading, found independently; slot 1 has
+      `audio_full` in the shipped config (`0d33028`).
+- [x] ✔ Medium: the line-break check caught only `\n`, so a `\r` in a config value still
+      injected shares or device grants (reproduced with `/etc` and `kvm`). Fixed (`e836b8f`),
+      also for the `desktops` path (`02507c1`).
+- [ ] Medium: `share_idmap` checks `nosuid` only on the given mount, not on other mounts of the
+      same disk.
+- [ ] ✔ Medium: desktops have no process or memory limit, so a fork bomb in one can take down
+      the whole box.
+- [ ] Medium, design: all desktops share `br-lan` unfiltered, so one can spoof ARP, DHCP or
+      router advertisements against the others and the LAN.
+- [ ] Low to medium: `grant_share` exempts mount points from the root-only rule and doesn't
+      check subfolders or parent folders.
+- [ ] Low: host service users like `pulse` can squat LXC's control socket names, so `d0`
+      silently doesn't start or `d0-attach` talks to a fake.
+- [ ] Low: `d0_up` does a `chown` and a mount that would follow a link, though nothing can
+      plant one there today.
+- [ ] Low: LXC's `create=dir` follows absolute links in a rootfs, so it can create empty
+      folders in a few host places.
+- [ ] Low: `d0-devices` crashes on a device name that isn't valid UTF-8, and a newline in a
+      device name forges log lines.
+- [ ] Low: the `/srv/private` check only warns, so desktops still start when the folder isn't
+      root-only.
+- [ ] Info: during a start, the sanitized config is briefly readable by any host user, and
+      `d0-login`'s socket chown could follow a link planted by d0's root.
+
+### Found later
+
+- [x] ✔ The clipboard crossed slots: one desktop could set it and another read it. Hidden
+      from desktops (`db41b6f`).
+- [x] ✔ Under dash, `echo` turned the two characters `\n` in a grant into a real line break.
+      `printf` instead (`71ea815`).
+- [x] ✔ A grants file that isn't UTF-8 crashed the sanitizer with a traceback. It still failed
+      closed; now it gives a clear error (`57134a5`).

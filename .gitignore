@@ -1,3 +1,4 @@
 # created by the scripts
 /builder/openwrt/
 /ib-work/
+__pycache__/
