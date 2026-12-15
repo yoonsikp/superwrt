@@ -10,10 +10,11 @@ range at start.
 | `build-brave-rootfs.sh` | Debian sid, Brave Origin on d0 (patched wlroots: sharp at a fractional scale), as user `brave` |
 | `build-kde-rootfs.sh` | Debian sid, KDE Plasma at boot, as user `user` |
 | `build-sway-rootfs.sh` | Debian 13, sway and Alacritty, behind a login screen (gtkgreet) |
+| `build-uxplay-rootfs.sh` | Alpine, UxPlay (AirPlay mirroring) on d0 at boot, as user `uxplay`; no OpenRC (90 MB) |
 
 Each writes `NAME.rootfs.tar.xz` and `NAME.meta.tar.xz`; it runs as a normal
 user (mmdebstrap, uidmap, a range in `/etc/subuid` and `/etc/subgid`; see its
-header). Copy both files to the box.
+header; `build-uxplay-rootfs.sh`: Alpine's minirootfs instead of mmdebstrap). Copy both files to the box.
 
 ## Create
 
@@ -91,6 +92,17 @@ slot must be free in `/etc/config/d0` and the `d0` service started:
 
    A `reboot` inside such a container stops it (an LXC bug). The `d0` service works around that
    only for the desktops it starts itself.
+
+## The UxPlay image
+
+`build-uxplay-rootfs.sh` makes a desktop with no login and no desktop of its
+own: BusyBox's init starts DHCP and UxPlay, which shows the phone's screen
+fullscreen on the slot's workspace and plays its sound through the slot. It
+decodes with VA-API on Intel (iHD, i965; also `xe`) and AMD (radeonsi), else
+in software; `allow 'gpu'` in the slot. `/etc/init.d/uxplay` picks the mode at
+each start and logs it to the console (`lxc-console`). Settings (name, mode,
+size, delay): `/etc/uxplay.conf`, then `pkill uxplay` (init starts it again).
+There is no apk: rebuild to update.
 
 ## Notes
 
