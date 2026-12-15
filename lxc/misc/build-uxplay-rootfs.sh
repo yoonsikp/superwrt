@@ -289,8 +289,6 @@ user /usr/local/bin/uxplay "\$@" \$ARGS
 sleep 2   # then init starts it again
 EOF
 chmod 755 "$ROOT/etc/init.d/uxplay"
-echo LXC_NAME > "$ROOT/etc/hostname"
-printf '127.0.0.1\tlocalhost\n127.0.1.1\tLXC_NAME\n::1\tlocalhost\n' > "$ROOT/etc/hosts"
 
 # 10. Check: every library found, every element UxPlay checks for or uses there, uxplay runs as uxplay
 log "check"
@@ -311,12 +309,13 @@ run "chroot $IMAGE sh /tmp/check.sh" "the image is missing something (above)"
 rm -rf -- "$ROOT/tmp" "$ROOT/dev"; mkdir -m 1777 -- "$ROOT/tmp"; mkdir -m 755 -- "$ROOT/dev"   # the check's files
 log "$(du -sh -- "$ROOT" | cut -f1) unpacked"
 
-# 11. The rootfs and the metadata: the files lxc-create fills in, what it leaves out (unprivileged: no
-#     device nodes, LXC makes /dev at each start), and the container config (desktop.conf, every desktop's)
+# 11. The rootfs and the metadata: the files lxc-create fills in (none: the name is LXC's lxc.uts.name,
+#     nothing reads /etc/hostname), what it leaves out (unprivileged: no device nodes, LXC makes /dev at
+#     each start), and the container config (desktop.conf, every desktop's)
 tar -C "$ROOT" --numeric-owner -cJf "$OUT/$NAME.rootfs.tar.xz" .
 META=$WORK/meta
 mkdir -- "$META"
-printf 'etc/hostname\netc/hosts\n' > "$META/templates"
+: > "$META/templates"
 echo './dev/*' > "$META/excludes-user"
 cp -- "$HERE/desktop.conf" "$META/config"
 { cat -- "$HERE/desktop.conf"; echo 'lxc.include = LXC_TEMPLATE_CONFIG/userns.conf'; } > "$META/config-user"
