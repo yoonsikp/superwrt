@@ -32,7 +32,9 @@ EOF
 cat > "$FILES/etc/sway/config.d/90-brave.conf" <<'EOF'
 # No title bars or borders: d0's window already frames the session
 default_border none
-exec /usr/bin/brave-browser --ozone-platform=wayland
+# zero-copy and overlay delegation: decoded video frames go to d0 without copies (4K without dropped
+# frames); a 4 MB audio buffer limit (the video one stays at its default); QUIC off
+exec /usr/bin/brave-browser --ozone-platform=wayland --enable-zero-copy --mse-audio-buffer-size-limit-mb=4 --disable-quic --enable-features=WaylandOverlayDelegation
 EOF
 cat > "$HOMECFG/systemd/user/browser-session.service" <<'EOF'
 [Unit]
