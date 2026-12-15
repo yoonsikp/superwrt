@@ -1,0 +1,34 @@
+#!/bin/bash
+# idle-test NESTED_SWAY [LIBDIR]: a headless sway (the parent, like d0), NESTED_SWAY nested in it (with
+# LIBDIR's wlroots, if given), and inhib (inhib.c) in the nested one. Prints what the parent reports for
+# the nested window ("inhibit_idle") as the inhibitor goes on, off and on, as the nested window's
+# workspace is hidden and shown, and after a second nested output appears. Run as a user with /dev/shm.
+nested=$1 libdir=$2
+export XDG_RUNTIME_DIR=$(mktemp -d /tmp/xdg-idle.XXXXXX)
+cd /tmp
+printf 'output HEADLESS-1 resolution 1280x720\n' > $XDG_RUNTIME_DIR/parent.conf
+: > $XDG_RUNTIME_DIR/nested.conf
+WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman \
+	sway -c $XDG_RUNTIME_DIR/parent.conf > $XDG_RUNTIME_DIR/parent.log 2>&1 &
+sleep 3
+psock=$(ls $XDG_RUNTIME_DIR/sway-ipc.*.sock | head -1)
+env WAYLAND_DISPLAY=wayland-1 WLR_BACKENDS=wayland WLR_RENDERER=pixman ${libdir:+LD_LIBRARY_PATH=$libdir} \
+	$nested -c $XDG_RUNTIME_DIR/nested.conf > $XDG_RUNTIME_DIR/nested.log 2>&1 &
+sleep 3
+nsock=$(ls $XDG_RUNTIME_DIR/sway-ipc.*.sock | grep -v "$psock" | head -1)
+WAYLAND_DISPLAY=wayland-2 inhib 2> $XDG_RUNTIME_DIR/inhib.log &
+ipid=$!
+sleep 2
+state() { swaymsg -s $psock -t get_tree | grep -o '"inhibit_idle": [a-z]*' | sort | uniq -c | tr '\n' ' '; }
+echo "1 inhibitor on:            $(state)"
+kill -USR1 $ipid; sleep 2
+echo "2 inhibitor off:           $(state)"
+kill -USR2 $ipid; sleep 2
+echo "3 inhibitor on again:      $(state)"
+swaymsg -s $psock workspace 2 >/dev/null; sleep 1
+echo "4 nested window hidden:    $(state)"
+swaymsg -s $psock workspace 1 >/dev/null; sleep 1
+echo "5 nested window shown:     $(state)"
+swaymsg -s $nsock create_output >/dev/null; sleep 2
+echo "6 second nested output:    $(state)"
+kill $ipid; pkill -u $(id -u) sway; sleep 1

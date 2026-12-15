@@ -1,0 +1,129 @@
+backend/wayland: hold an idle inhibitor on the parent compositor for the nested output
+
+A compositor nested in another (sway in a d0 desktop) knows when its own clients inhibit idle
+(a video playing), but the parent never heard of it: its screen went off mid-video.
+wlr_wl_output_set_idle_inhibit(output, true) now creates an idle inhibitor
+(idle-inhibit-unstable-v1) on the output's toplevel surface in the parent, and false destroys it;
+it does nothing if the parent doesn't offer the protocol. Like the other setters here it flushes,
+so the change reaches the parent even while nothing is drawn. The parent honours it as it would any
+client's: while that toplevel is visible. The compositor decides when to call it
+(sway: ../sway/idle-inhibit-forward.patch).
+
+Applies after mr5395-nested-hidpi.patch and mr5395-cursor.patch (wlroots 0.20.2).
+--- a/backend/wayland/backend.c	2026-12-15 10:31:40.002271280 +0000
++++ b/backend/wayland/backend.c	2026-12-15 10:32:07.973732857 +0000
+@@ -31,6 +31,7 @@
+ #include "relative-pointer-unstable-v1-client-protocol.h"
+ #include "viewporter-client-protocol.h"
+ #include "fractional-scale-v1-client-protocol.h"
++#include "idle-inhibit-unstable-v1-client-protocol.h"
+ 
+ struct wlr_wl_linux_dmabuf_feedback_v1 {
+ 	struct wlr_wl_backend *backend;
+@@ -386,6 +387,9 @@
+ 			&wp_presentation_interface, 1);
+ 		wp_presentation_add_listener(wl->presentation,
+ 			&presentation_listener, wl);
++	} else if (strcmp(iface, zwp_idle_inhibit_manager_v1_interface.name) == 0) {
++		wl->idle_inhibit_manager = wl_registry_bind(registry, name,
++			&zwp_idle_inhibit_manager_v1_interface, 1);
+ 	} else if (strcmp(iface, zwp_tablet_manager_v2_interface.name) == 0) {
+ 		wl->tablet_manager = wl_registry_bind(registry, name,
+ 			&zwp_tablet_manager_v2_interface, 1);
+@@ -560,6 +564,9 @@
+ 	if (wl->fractional_scale_manager) {
+ 		wp_fractional_scale_manager_v1_destroy(wl->fractional_scale_manager);
+ 	}
++	if (wl->idle_inhibit_manager) {
++		zwp_idle_inhibit_manager_v1_destroy(wl->idle_inhibit_manager);
++	}
+ 	free(wl->drm_render_name);
+ 	free(wl->activation_token);
+ 	xdg_wm_base_destroy(wl->xdg_wm_base);
+--- a/backend/wayland/meson.build	2026-12-15 10:31:40.002332493 +0000
++++ b/backend/wayland/meson.build	2026-12-15 10:32:07.970649045 +0000
+@@ -14,6 +14,7 @@
+ client_protos = [
+ 	'drm',
+ 	'fractional-scale-v1',
++	'idle-inhibit-unstable-v1',
+ 	'linux-dmabuf-v1',
+ 	'linux-drm-syncobj-v1',
+ 	'pointer-gestures-unstable-v1',
+--- a/backend/wayland/output.c	2026-12-15 10:31:40.005741634 +0000
++++ b/backend/wayland/output.c	2026-12-15 10:32:07.974734951 +0000
+@@ -29,6 +29,7 @@
+ #include "xdg-decoration-unstable-v1-client-protocol.h"
+ #include "xdg-shell-client-protocol.h"
+ #include "fractional-scale-v1-client-protocol.h"
++#include "idle-inhibit-unstable-v1-client-protocol.h"
+ 
+ static const uint32_t SUPPORTED_OUTPUT_STATE =
+ 	WLR_OUTPUT_STATE_BACKEND_OPTIONAL |
+@@ -1110,6 +1111,9 @@
+ 	if (output->fractional_scale) {
+ 		wp_fractional_scale_v1_destroy(output->fractional_scale);
+ 	}
++	if (output->idle_inhibitor) {
++		zwp_idle_inhibitor_v1_destroy(output->idle_inhibitor);
++	}
+ 	if (output->zxdg_toplevel_decoration_v1) {
+ 		zxdg_toplevel_decoration_v1_destroy(output->zxdg_toplevel_decoration_v1);
+ 	}
+@@ -1422,6 +1426,22 @@
+ 	}
+ }
+ 
++void wlr_wl_output_set_idle_inhibit(struct wlr_output *output, bool inhibit) {
++	struct wlr_wl_output *wl_output = get_wl_output_from_output(output);
++	if (wl_output->backend->idle_inhibit_manager == NULL ||
++			inhibit == (wl_output->idle_inhibitor != NULL)) {
++		return; // the parent can't be asked, or nothing changes
++	}
++	if (inhibit) {
++		wl_output->idle_inhibitor = zwp_idle_inhibit_manager_v1_create_inhibitor(
++			wl_output->backend->idle_inhibit_manager, wl_output->surface);
++	} else {
++		zwp_idle_inhibitor_v1_destroy(wl_output->idle_inhibitor);
++		wl_output->idle_inhibitor = NULL;
++	}
++	wl_display_flush(wl_output->backend->remote_display);
++}
++
+ struct wl_surface *wlr_wl_output_get_surface(struct wlr_output *output) {
+ 	struct wlr_wl_output *wl_output = get_wl_output_from_output(output);
+ 	return wl_output->surface;
+--- a/include/backend/wayland.h	2026-12-15 10:31:40.005382434 +0000
++++ b/include/backend/wayland.h	2026-12-15 10:32:07.971671937 +0000
+@@ -54,6 +54,7 @@
+ 	struct wl_subcompositor *subcompositor;
+ 	struct wp_viewporter *viewporter;
+ 	struct wp_fractional_scale_manager_v1 *fractional_scale_manager;
++	struct zwp_idle_inhibit_manager_v1 *idle_inhibit_manager;
+ 	char *drm_render_name;
+ };
+ 
+@@ -114,6 +115,7 @@
+ 	struct wp_linux_drm_syncobj_surface_v1 *drm_syncobj_surface_v1;
+ 	struct wp_viewport *viewport;
+ 	struct wp_fractional_scale_v1 *fractional_scale;
++	struct zwp_idle_inhibitor_v1 *idle_inhibitor; // while wlr_wl_output_set_idle_inhibit(true)
+ 	struct wl_list presentation_feedbacks;
+ 
+ 	char *title;
+--- a/include/wlr/backend/wayland.h	2026-07-07 21:46:09.000000000 +0000
++++ b/include/wlr/backend/wayland.h	2026-12-15 10:32:07.974831139 +0000
+@@ -69,6 +69,13 @@
+ void wlr_wl_output_set_app_id(struct wlr_output *output, const char *app_id);
+ 
+ /**
++ * Asks the parent compositor not to go idle while this output's toplevel is
++ * shown (idle-inhibit-unstable-v1), or stops asking. Does nothing if the
++ * parent doesn't support it.
++ */
++void wlr_wl_output_set_idle_inhibit(struct wlr_output *output, bool inhibit);
++
++/**
+  * Returns the remote struct wl_surface used by the Wayland output.
+  */
+ struct wl_surface *wlr_wl_output_get_surface(struct wlr_output *output);

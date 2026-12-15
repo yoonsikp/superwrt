@@ -80,28 +80,44 @@ echo 'net.ipv4.ping_group_range = 0 65535' > "$FILES/etc/sysctl.d/60-ping.conf"
 # mount: systemd runs it for tmp.mount (/tmp in RAM); without it /tmp stays on disk
 curl -fsS -o "$META/brave.gpg" $BRAVE/brave-browser-archive-keyring.gpg
 
-# Patched wlroots (../patches/wlroots: nested sway sharp at d0's scale, and its cursor): Debian's source
-# package with the two patches, built in a throwaway chroot of the same release (nothing kept but the .deb)
+# Patched wlroots and sway (../patches/wlroots, ../patches/sway): the nested sway sharp at d0's scale, its
+# cursor, and a playing video keeping d0's screen on (idle inhibition passed on). Debian's source packages
+# with the patches, built in a throwaway chroot of the same release (nothing kept but the two .debs):
+# wlroots first, installed there, then sway against it, depending on that exact version
 WLR=$HERE/../patches/wlroots
-cat > "$META/wlroots-build.sh" <<'EOF'
+cat > "$META/desktop-build.sh" <<'EOF'
 set -e
+export DEBEMAIL=superwrt@localhost DEB_BUILD_OPTIONS=nocheck
 cd /root && apt-get source wlroots && cd wlroots-*/ && apt-get build-dep -y .
-patch -p1 < ../mr5395-nested-hidpi.patch && patch -p1 < ../mr5395-cursor.patch
-DEBEMAIL=superwrt@localhost dch -l +superwrt "wlroots MR !5395 (nested HiDPI) and its cursor fix"
-DEB_BUILD_OPTIONS=nocheck dpkg-buildpackage -b -uc -us
-cp $(ls ../libwlroots-*.deb | grep -E '/libwlroots-[0-9.]+_') /root/libwlroots.deb   # the library only
+for p in mr5395-nested-hidpi mr5395-cursor idle-inhibit-forward; do patch -p1 < ../$p.patch; done
+dch -l +superwrt "MR !5395 (nested HiDPI), its cursor fix, idle inhibition passed on to the parent"
+dpkg-buildpackage -b -uc -us
+cd /root && cp $(ls libwlroots-*.deb | grep -E '^libwlroots-[0-9.]+_') libwlroots.deb   # the library only
+apt-get install -y ./libwlroots.deb ./libwlroots-*-dev_*.deb
+lib=$(dpkg-deb -f libwlroots.deb Package) v=$(dpkg-deb -f libwlroots.deb Version)
+apt-get source sway && cd sway-*/ && apt-get build-dep -y .
+patch -p1 < ../sway-idle-inhibit-forward.patch
+# needs our wlroots (wlr_wl_output_set_idle_inhibit); no -Werror: a newer libinput warns about sway's code
+sed -i "/^Package: sway\$/,/^Depends:/ s/^Depends:\$/Depends:\n $lib (>= $v),/" debian/control
+sed -i 's/dh_auto_configure -- --libexecdir=lib$/& -Dwerror=false/' debian/rules
+grep -q "$lib (>= $v)" debian/control && grep -q werror=false debian/rules
+dch -l +superwrt "idle inhibition passed on to the parent compositor (needs $lib $v)"
+dpkg-buildpackage -b -uc -us
+cd /root && cp sway_*_amd64.deb sway.deb
 EOF
 mmdebstrap --mode=unshare --variant=buildd --arch=amd64 --include=devscripts \
-	--customize-hook="copy-in $WLR/mr5395-nested-hidpi.patch $WLR/mr5395-cursor.patch $META/wlroots-build.sh /root" \
-	--customize-hook='chroot "$1" sh /root/wlroots-build.sh' \
+	--customize-hook="copy-in $WLR/mr5395-nested-hidpi.patch $WLR/mr5395-cursor.patch $WLR/idle-inhibit-forward.patch $META/desktop-build.sh /root" \
+	--customize-hook="upload $HERE/../patches/sway/idle-inhibit-forward.patch /root/sway-idle-inhibit-forward.patch" \
+	--customize-hook='chroot "$1" sh /root/desktop-build.sh' \
 	--customize-hook="download /root/libwlroots.deb $META/libwlroots.deb" \
+	--customize-hook="download /root/sway.deb $META/sway.deb" \
 	"$RELEASE" /dev/null "deb http://deb.debian.org/debian $RELEASE main" "deb-src http://deb.debian.org/debian $RELEASE main"
 
 mmdebstrap --mode=unshare --variant=apt --arch=amd64 --skip=output/dev \
 	--include=init,mount,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,brave-origin,libpulse0,sway,foot,wmenu,pulseaudio-utils,libegl1,librsvg2-common,intel-media-va-driver,mesa-va-drivers,vainfo,fonts-dejavu-core,fonts-noto-color-emoji,fonts-noto-cjk,tzdata \
 	--customize-hook="upload $META/brave.gpg $KEYRING" --customize-hook="sed -i 's#$META/brave.gpg#$KEYRING#' \"\$1/etc/apt/sources.list\"" \
-	--customize-hook="upload $META/libwlroots.deb /tmp/libwlroots.deb" \
-	--customize-hook='chroot "$1" sh -c "apt-get install -y /tmp/libwlroots.deb && apt-mark hold \$(dpkg-deb -f /tmp/libwlroots.deb Package)" && rm "$1/tmp/libwlroots.deb"' \
+	--customize-hook="upload $META/libwlroots.deb /tmp/libwlroots.deb" --customize-hook="upload $META/sway.deb /tmp/sway.deb" \
+	--customize-hook='chroot "$1" sh -c "apt-get install -y /tmp/libwlroots.deb /tmp/sway.deb && apt-mark hold \$(dpkg-deb -f /tmp/libwlroots.deb Package) sway" && rm "$1"/tmp/*.deb' \
 	--customize-hook='chroot "$1" useradd -m -u 1000 -U -s /bin/bash brave' \
 	--customize-hook="tar -C $FILES --owner=0 --group=0 -c . | tar -C \"\$1\" -x --no-overwrite-dir" \
 	--customize-hook='cd "$1" && chown -hR 1000:1000 home/brave && chmod 700 home/brave' \

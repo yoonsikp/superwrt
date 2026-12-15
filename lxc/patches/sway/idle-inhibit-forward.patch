@@ -1,0 +1,57 @@
+idle inhibitor: when nested, pass idle inhibition on to the parent compositor
+
+sway works out whether any client currently inhibits idle (sway_idle_inhibit_v1_check_active)
+and tells only its own idle notifier. Nested in another compositor (a d0 desktop), it now also
+holds an idle inhibitor there through each nested output's toplevel
+(wlr_wl_output_set_idle_inhibit, ../wlroots/idle-inhibit-forward.patch), so the parent's screen
+stays on while a video plays inside. A new nested output takes on an inhibition already active.
+
+Needs wlroots with idle-inhibit-forward.patch (wlr_wl_output_set_idle_inhibit). Base: sway 1.12.
+--- a/sway/desktop/idle_inhibit_v1.c	2026-05-25 14:51:16.000000000 +0000
++++ b/sway/desktop/idle_inhibit_v1.c	2026-12-15 10:34:34.333764236 +0000
+@@ -1,9 +1,11 @@
+ #include <stdlib.h>
++#include <wlr/backend/wayland.h>
+ #include <wlr/types/wlr_idle_notify_v1.h>
+ #include <wlr/types/wlr_session_lock_v1.h>
+ #include "log.h"
+ #include "sway/desktop/idle_inhibit_v1.h"
+ #include "sway/input/seat.h"
++#include "sway/output.h"
+ #include "sway/tree/container.h"
+ #include "sway/tree/view.h"
+ #include "sway/server.h"
+@@ -172,6 +174,14 @@
+ 		}
+ 	}
+ 	wlr_idle_notifier_v1_set_inhibited(server.idle_notifier_v1, inhibited);
++
++	// Nested in another compositor: ask it too, through our toplevel there
++	struct sway_output *output;
++	wl_list_for_each(output, &root->all_outputs, link) {
++		if (wlr_output_is_wl(output->wlr_output)) {
++			wlr_wl_output_set_idle_inhibit(output->wlr_output, inhibited);
++		}
++	}
+ }
+ 
+ bool sway_idle_inhibit_manager_v1_init(void) {
+--- a/sway/desktop/output.c	2026-05-25 14:51:16.000000000 +0000
++++ b/sway/desktop/output.c	2026-12-15 10:34:40.341383632 +0000
+@@ -26,6 +26,7 @@
+ #include "sway/input/seat.h"
+ #include "sway/ipc-server.h"
+ #include "sway/layers.h"
++#include "sway/desktop/idle_inhibit_v1.h"
+ #include "sway/output.h"
+ #include "sway/scene_descriptor.h"
+ #include "sway/server.h"
+@@ -598,6 +599,8 @@
+ 	}
+ 
+ 	request_modeset();
++	// A new nested output takes on an inhibition already active
++	sway_idle_inhibit_v1_check_active();
+ }
+ 
+ static struct output_config *output_config_for_config_head(

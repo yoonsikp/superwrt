@@ -68,6 +68,32 @@ change). What the nested sway sends its parent (`WAYLAND_DEBUG=client`):
 With the parent at scale 2: `(24, 24)`, then `(36, 36)`, each with its
 hotspot.
 
+## Idle inhibition, passed on to the parent (with sway)
+
+A video playing in a desktop didn't keep d0's screen on: the player's idle inhibitor
+(idle-inhibit-unstable-v1) reaches the nested sway, which told only its own idle notifier, and
+d0's `swayidle` switched the screen off after 10 minutes.
+[`idle-inhibit-forward.patch`](idle-inhibit-forward.patch) gives the nested backend
+`wlr_wl_output_set_idle_inhibit()`: an idle inhibitor on the output's toplevel in the parent, or
+none; it flushes, so the change reaches the parent while nothing is drawn.
+[`../sway/idle-inhibit-forward.patch`](../sway/idle-inhibit-forward.patch) calls it whenever sway
+works out whether its clients inhibit, and for a new nested output. d0 needs no change: it
+honours the inhibitor like any client's, while the desktop's window is visible (its
+`swayidle` then waits; 10 minutes after the video stops, the screen goes off).
+
+Tested (Debian sid chroot, headless): [`test/idle-test`](test/idle-test), a headless sway as the
+parent, a nested sway in it, [`test/inhib.c`](test/inhib.c) in the nested one (an inhibitor that
+SIGUSR1/SIGUSR2 drop and take). What the parent reports for the nested window (`inhibit_idle`):
+
+| step | patched wlroots + sway | patched wlroots, Debian's sway | Debian's (both) |
+|---|---|---|---|
+| inhibitor on | true | false | false |
+| inhibitor off | false | false | false |
+| on again | true | false | false |
+| nested window's workspace hidden | false | false | false |
+| shown again | true | false | false |
+| second nested output (`create_output`) | true (both) | false | false |
+
 ## Build Debian's package with the patches (Debian sid)
 
 In a sid system or chroot with `deb-src` in its sources, as root:
