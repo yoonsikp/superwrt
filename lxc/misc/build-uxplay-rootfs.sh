@@ -243,7 +243,7 @@ NAME=
 # MODE: auto (gpu if VA-API decodes H.264 here, else soft), gpu (VA-API: Intel, AMD), soft (FFmpeg)
 MODE=auto
 # Asked of the phone: size (wxh, or wxh@r with r the refresh, else 60) and frames per second
-SIZE=1920x1080@120
+SIZE=1920x1080
 FPS=30
 # Delay of picture and sound (ms), to ride out the phone's bursts over Wi-Fi (Ethernet: 100 or less)
 DELAY=275
@@ -260,7 +260,7 @@ cat > "$ROOT/etc/init.d/uxplay" <<EOF
 #   assumes for YUV), without a copy through the CPU
 # soft: FFmpeg decodes; -srgb stays on (off: washed out)
 # Run by init (/etc/inittab); settings: /etc/uxplay.conf
-NAME= MODE=auto SIZE=1920x1080@120 FPS=30 DELAY=275 LATENESS=25 ARGS=
+NAME= MODE=auto SIZE=1920x1080 FPS=30 DELAY=275 LATENESS=25 ARGS=
 [ ! -r /etc/uxplay.conf ] || . /etc/uxplay.conf
 set -f   # ARGS: split on spaces, never globbed
 export XDG_RUNTIME_DIR=/tmp/uxplay WAYLAND_DISPLAY=$SLOT/wayland/wayland-0 PULSE_SERVER=unix:$SLOT/pulse/native
