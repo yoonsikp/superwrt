@@ -99,7 +99,8 @@ slot must be free in `/etc/config/d0` and the `d0` service started:
 own: BusyBox's init starts DHCP and UxPlay, which shows the phone's screen
 fullscreen on the slot's workspace and plays its sound through the slot. It
 decodes with VA-API on Intel (iHD, i965; also `xe`) and AMD (radeonsi), else
-in software; `allow 'gpu'` in the slot. `/etc/init.d/uxplay` picks the mode at
+in software; `allow 'gpu'` in the slot. Its window keeps d0's screen on while
+mirroring (`../patches/gstreamer`). `/etc/init.d/uxplay` picks the mode at
 each start and logs it to the console (`lxc-console`). Settings (name, mode,
 size, delay): `/etc/uxplay.conf`, then `pkill uxplay` (init starts it again).
 There is no apk: rebuild to update.

@@ -3,8 +3,9 @@
 # BusyBox's init starts DHCP and /etc/init.d/uxplay, which runs UxPlay as user uxplay (1000) on the slot's
 # Wayland socket and PulseAudio. Video: VA-API on Intel (iHD, i965) and AMD (radeonsi), else FFmpeg.
 # Built here, without -march=native (CPUs without AVX): UxPlay, FFmpeg (its four decoders only),
-# gst-libav, Mesa's radeonsi VA driver (no LLVM). Alpine's GStreamer plugins: only those UxPlay uses,
-# copied without their packages (gst-plugins-base would bring Mesa, LLVM and X11).
+# gst-libav, Mesa's radeonsi VA driver (no LLVM), waylandsink with an idle inhibitor on its window
+# (../patches/gstreamer: d0's screen stays on while mirroring). Alpine's GStreamer plugins: only those
+# UxPlay uses, copied without their packages (gst-plugins-base would bring Mesa, LLVM and X11).
 #   build-uxplay-rootfs.sh [NAME]   -> NAME.rootfs.tar.xz, NAME.meta.tar.xz (NAME: uxplay-alpine)
 # As a normal user it runs in a user namespace (uidmap, ranges in /etc/subuid, /etc/subgid). Needs curl,
 # xz, 2 GB in TMPDIR. On the box: README.md (lxc-create, the slot, allow gpu).
@@ -27,13 +28,15 @@ FFMPEG_SHA512=9f1578270ebe924fad8309d254b6adbef9a710d0d5a8a78628b94ef01ae0f8ce92
 GST_VERSION=1.28.9
 GST_LIBAV_URL=https://gstreamer.freedesktop.org/src/gst-libav/gst-libav-$GST_VERSION.tar.xz
 GST_LIBAV_SHA512=8aad53044750b6c658f7eba35f9e41be5f76643ffd418849501ab934be95d90dac72e6b13decf92742efb51002af8cb0e28dabda0680295f82ef0dca98d0da5f
+GST_BAD_URL=https://gstreamer.freedesktop.org/src/gst-plugins-bad/gst-plugins-bad-$GST_VERSION.tar.xz
+GST_BAD_SHA512=12e4be3c29c143b0f2f0dc36a0ea6bc0998ecdb8e801346bd452066e48dc1d9f11d4d1bd4c2cf52538c348d7c5ac1e676165fb7abb706ef319c92aebf78e78a5
 MESA_VERSION=26.3.1
 MESA_URL=https://archive.mesa3d.org/mesa-$MESA_VERSION.tar.xz
 MESA_SHA512=9d56fe98a0b3199f671363c1e3c195eaf5a7465cff6b4fddf6663ca2272537f950b666c466468f5e94318d660f6ef503c4e523feda42c0d1ef89b31392a26272
 # The build root: tools, headers, and the plugins to copy (not Alpine's gst-libav: it brings Alpine's FFmpeg)
-BUILD_PACKAGES="git build-base ccache cmake nasm meson ninja pkgconf python3 py3-mako py3-yaml \
+BUILD_PACKAGES="git patch build-base ccache cmake nasm meson ninja pkgconf python3 py3-mako py3-yaml \
 	py3-packaging bison flex glslang libdrm-dev libva-dev zstd-dev expat-dev elfutils-dev openssl-dev \
-	libplist-dev \
+	libplist-dev wayland-dev wayland-protocols \
 	gstreamer-dev gst-plugins-base-dev gst-plugins-good gst-plugins-bad"
 # The image: these, and the libraries the copied files need (by soname)
 PACKAGES="alpine-baselayout busybox gstreamer gstreamer-tools intel-media-driver libva-intel-driver"
@@ -45,7 +48,7 @@ PLUGINS="app videoparsersbad va libav videoconvertscale waylandsink audioconvert
 BUNDLES="gst-plugins-base gst-plugins-good gst-plugins-bad"   # packages copied from, never installed
 IMAGE=/image   # in the build root
 
-HERE=$(cd "$(dirname "$0")" && pwd)   # desktop.conf
+HERE=$(cd "$(dirname "$0")" && pwd)   # desktop.conf, ../patches
 die() { echo "error: $*" >&2; exit 1; }
 log() { echo "==> $*"; }
 
@@ -153,7 +156,18 @@ run "cd mesa && meson setup build --prefix=/usr --buildtype=release -Db_ndebug=t
 	ninja -C build && meson install -C build --no-rebuild --strip &&
 	[ -e /usr/lib/dri/radeonsi_drv_video.so ] && ! ldd /usr/lib/dri/radeonsi_drv_video.so | grep -q LLVM" "Mesa"
 
-# 7. The image. Copied to /build/out: the plugins, uxplay, the VA driver, and each library they need that
+# 7. waylandsink with an idle inhibitor on its window (../patches/gstreamer): GStreamer's Wayland library
+#    and the plugin, over Alpine's copies
+log "waylandsink $GST_VERSION, patched"
+unpack gst-plugins-bad "$GST_BAD_URL" "$GST_BAD_SHA512"
+cp -- "$HERE/../patches/gstreamer/waylandsink-idle-inhibit.patch" "$BUILD_ROOT/build/"
+run "cd gst-plugins-bad && patch -s -p1 -i ../waylandsink-idle-inhibit.patch &&
+	meson setup build --prefix=/usr --buildtype=release -Db_ndebug=true -Dauto_features=disabled \
+		-Dwayland=enabled && meson compile -C build gstwayland-1.0 gstwaylandsink &&
+	install -s -m 755 build/gst-libs/gst/wayland/libgstwayland-1.0.so.0.*[0-9] /usr/lib/ &&   # not its .p folder
+	install -s -m 755 build/ext/wayland/libgstwaylandsink.so /usr/lib/gstreamer-1.0/" "waylandsink"
+
+# 8. The image. Copied to /build/out: the plugins, uxplay, the VA driver, and each library they need that
 #    is built here or in a bundle; the others become apk's so: names (/build/sonames)
 log "image"
 cat > "$BUILD_ROOT/build/resolve.sh" <<'EOF'
@@ -210,7 +224,7 @@ rm -rf $root/usr/share/hwdata $root/usr/share/aclocal $root/usr/lib/pkgconfig $r
 EOF
 run "sh prune.sh $IMAGE" "pruning"
 
-# 8. The image's files. Boot without OpenRC: BusyBox's init (lxc-stop: SIGPWR) mounts /run and /tmp, brings
+# 9. The image's files. Boot without OpenRC: BusyBox's init (lxc-stop: SIGPWR) mounts /run and /tmp, brings
 #    up lo, starts DHCP on eth0 (IPv6: the kernel's SLAAC) and runs UxPlay, again whenever it ends
 ROOT=$BUILD_ROOT$IMAGE
 run "chroot $IMAGE adduser -D -u 1000 -s /sbin/nologin -g UxPlay uxplay" "adduser"
@@ -278,7 +292,7 @@ chmod 755 "$ROOT/etc/init.d/uxplay"
 echo LXC_NAME > "$ROOT/etc/hostname"
 printf '127.0.0.1\tlocalhost\n127.0.1.1\tLXC_NAME\n::1\tlocalhost\n' > "$ROOT/etc/hosts"
 
-# 9. Check: every library found, every element UxPlay checks for or uses there, uxplay runs as uxplay
+# 10. Check: every library found, every element UxPlay checks for or uses there, uxplay runs as uxplay
 log "check"
 cat > "$ROOT/tmp/check.sh" <<'EOF'
 set -eu
@@ -297,7 +311,7 @@ run "chroot $IMAGE sh /tmp/check.sh" "the image is missing something (above)"
 rm -rf -- "$ROOT/tmp" "$ROOT/dev"; mkdir -m 1777 -- "$ROOT/tmp"; mkdir -m 755 -- "$ROOT/dev"   # the check's files
 log "$(du -sh -- "$ROOT" | cut -f1) unpacked"
 
-# 10. The rootfs and the metadata: the files lxc-create fills in, what it leaves out (unprivileged: no
+# 11. The rootfs and the metadata: the files lxc-create fills in, what it leaves out (unprivileged: no
 #     device nodes, LXC makes /dev at each start), and the container config (desktop.conf, every desktop's)
 tar -C "$ROOT" --numeric-owner -cJf "$OUT/$NAME.rootfs.tar.xz" .
 META=$WORK/meta

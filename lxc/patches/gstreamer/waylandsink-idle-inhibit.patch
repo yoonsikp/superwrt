@@ -1,0 +1,139 @@
+waylandsink: an idle inhibitor on its window, so the compositor doesn't go idle while it is shown
+
+GStreamer's Wayland library binds zwp_idle_inhibit_manager_v1 when the compositor offers it, and a
+toplevel window holds an inhibitor on its surface until the window is destroyed. A compositor honours
+it while the surface is visible (sway: inhibit while the view is shown). Without the manager, the
+window is made as before.
+
+Base: gst-plugins-bad 1.28.9.
+diff --git a/gst-libs/gst/wayland/gstwldisplay.c b/gst-libs/gst/wayland/gstwldisplay.c
+index f677417..4e8cf9b 100644
+--- a/gst-libs/gst/wayland/gstwldisplay.c
++++ b/gst-libs/gst/wayland/gstwldisplay.c
+@@ -28,6 +28,7 @@
+ #include "color-management-v1-client-protocol.h"
+ #include "color-representation-v1-client-protocol.h"
+ #include "fullscreen-shell-unstable-v1-client-protocol.h"
++#include "idle-inhibit-unstable-v1-client-protocol.h"
+ #include "linux-dmabuf-unstable-v1-client-protocol.h"
+ #include "single-pixel-buffer-v1-client-protocol.h"
+ #include "viewporter-client-protocol.h"
+@@ -52,6 +53,7 @@ typedef struct _GstWlDisplayPrivate
+   struct wl_subcompositor *subcompositor;
+   struct xdg_wm_base *xdg_wm_base;
+   struct zwp_fullscreen_shell_v1 *fullscreen_shell;
++  struct zwp_idle_inhibit_manager_v1 *idle_inhibit_manager;
+   struct wp_single_pixel_buffer_manager_v1 *single_pixel_buffer;
+   struct wl_shm *shm;
+   struct wp_viewporter *viewporter;
+@@ -201,6 +203,9 @@ gst_wl_display_finalize (GObject * gobject)
+   if (priv->fullscreen_shell)
+     zwp_fullscreen_shell_v1_release (priv->fullscreen_shell);
+ 
++  if (priv->idle_inhibit_manager)
++    zwp_idle_inhibit_manager_v1_destroy (priv->idle_inhibit_manager);
++
+   if (priv->single_pixel_buffer)
+     wp_single_pixel_buffer_manager_v1_destroy (priv->single_pixel_buffer);
+ 
+@@ -556,6 +561,9 @@ registry_handle_global (void *data, struct wl_registry *registry,
+   } else if (g_strcmp0 (interface, "zwp_fullscreen_shell_v1") == 0) {
+     priv->fullscreen_shell = wl_registry_bind (registry, id,
+         &zwp_fullscreen_shell_v1_interface, 1);
++  } else if (g_strcmp0 (interface, "zwp_idle_inhibit_manager_v1") == 0) {
++    priv->idle_inhibit_manager = wl_registry_bind (registry, id,
++        &zwp_idle_inhibit_manager_v1_interface, 1);
+   } else if (g_strcmp0 (interface, "wl_shm") == 0) {
+     priv->shm = wl_registry_bind (registry, id, &wl_shm_interface, 1);
+     wl_shm_add_listener (priv->shm, &shm_listener, self);
+@@ -946,6 +954,14 @@ gst_wl_display_get_shm_formats (GstWlDisplay * self)
+   return priv->shm_formats;
+ }
+ 
++struct zwp_idle_inhibit_manager_v1 *
++gst_wl_display_get_idle_inhibit_manager_v1 (GstWlDisplay * self)
++{
++  GstWlDisplayPrivate *priv = gst_wl_display_get_instance_private (self);
++
++  return priv->idle_inhibit_manager;
++}
++
+ struct zwp_linux_dmabuf_v1 *
+ gst_wl_display_get_dmabuf_v1 (GstWlDisplay * self)
+ {
+diff --git a/gst-libs/gst/wayland/gstwldisplay.h b/gst-libs/gst/wayland/gstwldisplay.h
+index ca6e6a9..0922dc0 100644
+--- a/gst-libs/gst/wayland/gstwldisplay.h
++++ b/gst-libs/gst/wayland/gstwldisplay.h
+@@ -112,6 +112,9 @@ void gst_wl_display_fill_shm_format_list (GstWlDisplay *self, GValue *format_lis
+ GST_WL_API
+ void gst_wl_display_fill_dmabuf_format_list (GstWlDisplay *self, GValue *format_list);
+ 
++GST_WL_API
++struct zwp_idle_inhibit_manager_v1 *gst_wl_display_get_idle_inhibit_manager_v1 (GstWlDisplay * self);
++
+ GST_WL_API
+ struct zwp_linux_dmabuf_v1 *gst_wl_display_get_dmabuf_v1 (GstWlDisplay * self);
+ 
+diff --git a/gst-libs/gst/wayland/gstwlwindow.c b/gst-libs/gst/wayland/gstwlwindow.c
+index 3c5c3cc..085f79f 100644
+--- a/gst-libs/gst/wayland/gstwlwindow.c
++++ b/gst-libs/gst/wayland/gstwlwindow.c
+@@ -29,6 +29,7 @@
+ #include "color-management-v1-client-protocol.h"
+ #include "color-representation-v1-client-protocol.h"
+ #include "fullscreen-shell-unstable-v1-client-protocol.h"
++#include "idle-inhibit-unstable-v1-client-protocol.h"
+ #include "single-pixel-buffer-v1-client-protocol.h"
+ #include "viewporter-client-protocol.h"
+ #include "xdg-shell-client-protocol.h"
+@@ -53,6 +54,7 @@ typedef struct _GstWlWindowPrivate
+   struct wp_viewport *video_viewport;
+   struct xdg_surface *xdg_surface;
+   struct xdg_toplevel *xdg_toplevel;
++  struct zwp_idle_inhibitor_v1 *idle_inhibitor;
+   struct wp_color_management_surface_v1 *color_management_surface;
+   struct wp_color_representation_surface_v1 *color_representation_surface;
+   gboolean configured;
+@@ -233,6 +235,8 @@ gst_wl_window_finalize (GObject * gobject)
+ 
+   gst_wl_display_callback_destroy (priv->display, &priv->frame_callback);
+   gst_wl_display_callback_destroy (priv->display, &priv->commit_callback);
++  if (priv->idle_inhibitor)
++    zwp_idle_inhibitor_v1_destroy (priv->idle_inhibitor);
+   gst_wl_display_object_destroy (priv->display,
+       (gpointer *) & priv->xdg_toplevel, (GDestroyNotify) xdg_toplevel_destroy);
+   gst_wl_display_object_destroy (priv->display,
+@@ -393,6 +397,7 @@ gst_wl_window_new_toplevel_full (GstWlDisplay * display,
+   GstWlWindowPrivate *priv;
+   struct xdg_wm_base *xdg_wm_base;
+   struct zwp_fullscreen_shell_v1 *fullscreen_shell;
++  struct zwp_idle_inhibit_manager_v1 *idle_inhibit_manager;
+ 
+   self = gst_wl_window_new_internal (display, render_lock);
+   priv = gst_wl_window_get_instance_private (self);
+@@ -427,6 +432,12 @@ gst_wl_window_new_toplevel_full (GstWlDisplay * display,
+       xdg_toplevel_set_app_id (priv->xdg_toplevel, "org.gstreamer.wayland");
+     }
+ 
++    /* While the window is shown, the compositor doesn't go idle */
++    idle_inhibit_manager = gst_wl_display_get_idle_inhibit_manager_v1 (display);
++    if (idle_inhibit_manager)
++      priv->idle_inhibitor = zwp_idle_inhibit_manager_v1_create_inhibitor
++          (idle_inhibit_manager, priv->area_surface);
++
+     gst_wl_window_ensure_fullscreen_for_output (self, fullscreen, output_name);
+ 
+     /* Finally, commit the xdg_surface state as toplevel */
+diff --git a/gst-libs/gst/wayland/meson.build b/gst-libs/gst/wayland/meson.build
+index 7b02eb0..0138c79 100644
+--- a/gst-libs/gst/wayland/meson.build
++++ b/gst-libs/gst/wayland/meson.build
+@@ -43,6 +43,7 @@ if use_wayland
+     ['viewporter', 'stable', ],
+     ['linux-dmabuf', 'unstable', 'v1', ],
+     ['fullscreen-shell', 'unstable', 'v1', ],
++    ['idle-inhibit', 'unstable', 'v1', ],
+     ['xdg-shell', 'stable', ],
+     ['single-pixel-buffer', 'staging', 'v1' ],
+   ]
