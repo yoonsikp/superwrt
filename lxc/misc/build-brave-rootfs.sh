@@ -30,7 +30,7 @@ PULSE_SERVER=unix:/mnt/slot/pulse/native
 LANG=C.UTF-8
 EOF
 cat > "$FILES/etc/sway/config.d/90-brave.conf" <<'EOF'
-exec sh -c '/usr/bin/brave-browser --ozone-platform=wayland; swaymsg exit'
+exec /usr/bin/brave-browser --ozone-platform=wayland
 EOF
 cat > "$HOMECFG/systemd/user/browser-session.service" <<'EOF'
 [Unit]
@@ -58,10 +58,11 @@ echo 'net.ipv4.ping_group_range = 0 65535' > "$FILES/etc/sysctl.d/60-ping.conf"
 # sans and serif preferences name none of the other fonts); librsvg2-common: GTK's SVG icons (file
 # dialogs), only a Recommends, which mmdebstrap skips; emoji; Chinese, Japanese, Korean (Noto CJK); tzdata.
 # libpulse0: Brave plays through PulseAudio (PULSE_SERVER) only if it finds the library, otherwise ALSA,
-# which has no card here
+# which has no card here. foot and wmenu: the terminal ($mod+Return) and launcher ($mod+d) that Debian's
+# sway config names, only Recommends (Brave starts with the session; closed, it is started from there)
 curl -fsS -o "$META/brave.gpg" $BRAVE/brave-browser-archive-keyring.gpg
 mmdebstrap --mode=unshare --variant=apt --arch=amd64 --skip=output/dev \
-	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,brave-browser,libpulse0,sway,pulseaudio-utils,libegl1,librsvg2-common,intel-media-va-driver,mesa-va-drivers,fonts-dejavu-core,fonts-noto-color-emoji,fonts-noto-cjk,tzdata \
+	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,brave-browser,libpulse0,sway,foot,wmenu,pulseaudio-utils,libegl1,librsvg2-common,intel-media-va-driver,mesa-va-drivers,fonts-dejavu-core,fonts-noto-color-emoji,fonts-noto-cjk,tzdata \
 	--customize-hook="upload $META/brave.gpg $KEYRING" --customize-hook="sed -i 's#$META/brave.gpg#$KEYRING#' \"\$1/etc/apt/sources.list\"" \
 	--customize-hook='chroot "$1" useradd -m -u 1000 -U -s /bin/bash brave' \
 	--customize-hook="tar -C $FILES --owner=0 --group=0 -c . | tar -C \"\$1\" -x --no-overwrite-dir" \
