@@ -51,6 +51,8 @@ cat > "$HOMECFG/systemd/user/browser-session.service" <<'EOF'
 Description=Brave on d0 (slot /mnt/slot)
 
 [Service]
+# The slot's display and sound for sway itself: sid's systemd (263) didn't give it environment.d's
+EnvironmentFile=%h/.config/environment.d/50-slot.conf
 ExecStart=/usr/bin/sway
 # Waits for d0 at boot, reconnects when d0 restarts
 Restart=always
