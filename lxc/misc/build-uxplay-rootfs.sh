@@ -134,7 +134,7 @@ run "git init -q uxplay && cd uxplay && git fetch -q --depth 1 $UXPLAY_GIT $UXPL
 log "FFmpeg $FFMPEG_VERSION"
 unpack ffmpeg "$FFMPEG_URL" "$FFMPEG_SHA512"
 run "cd ffmpeg && ./configure --prefix=/usr --enable-shared --disable-static --disable-programs --disable-doc \
-	--disable-everything --disable-autodetect --disable-network --disable-debug --enable-pic \
+	--disable-everything --disable-autodetect --enable-pthreads --disable-network --disable-debug --enable-pic \
 	--disable-avdevice --disable-swscale --disable-swresample \
 	--enable-decoder=h264,hevc,aac,alac --enable-parser=h264,hevc,aac &&
 	make -j\$(nproc) && make install && strip --strip-unneeded /usr/lib/libav*.so.*.*" "FFmpeg"
@@ -262,7 +262,6 @@ cat > "$ROOT/etc/init.d/uxplay" <<EOF
 # Run by init (/etc/inittab); settings: /etc/uxplay.conf
 NAME= MODE=auto SIZE=1920x1080 FPS=30 DELAY=275 LATENESS=25 ARGS=
 [ ! -r /etc/uxplay.conf ] || . /etc/uxplay.conf
-set -f   # ARGS: split on spaces, never globbed
 export XDG_RUNTIME_DIR=/tmp/uxplay WAYLAND_DISPLAY=$SLOT/wayland/wayland-0 PULSE_SERVER=unix:$SLOT/pulse/native
 # As uxplay (HOME etc. its own). --: BusyBox's su would take the program's options (-n, --exists) as its own
 user() { su -s /bin/sh -c 'exec "\$0" "\$@"' -- uxplay "\$@"; }
@@ -285,6 +284,7 @@ if [ "\$MODE" = gpu ]; then
 else
 	set -- "\$@" -avdec
 fi
+set -f   # ARGS: split on spaces, never globbed (not before: the check above globs /dev/dri)
 user /usr/local/bin/uxplay "\$@" \$ARGS
 sleep 2   # then init starts it again
 EOF
