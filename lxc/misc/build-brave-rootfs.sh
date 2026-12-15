@@ -17,7 +17,7 @@ trap 'rm -r "$META"' EXIT
 # Files for the rootfs (copied in owned by root; folders already in the image keep their owner and mode)
 FILES=$META/files
 HOMECFG=$FILES/home/brave/.config   # brave's own: its session's environment and Brave's service
-mkdir -p "$FILES/etc/network" "$FILES/etc/sysctl.d" "$FILES/etc/sway/config.d" "$HOMECFG/environment.d" "$HOMECFG/systemd/user/default.target.wants"
+mkdir -p "$FILES/etc/network" "$FILES/etc/sysctl.d" "$FILES/etc/sway/config.d" "$FILES/usr/local/bin" "$HOMECFG/environment.d" "$HOMECFG/systemd/user/default.target.wants"
 printf 'auto lo\niface lo inet loopback\n\nauto eth0\niface eth0 inet dhcp\niface eth0 inet6 auto\n' \
 	> "$FILES/etc/network/interfaces"
 # brave's session environment (Brave, and anything D-Bus starts for it): the slot's display and sound
@@ -32,10 +32,17 @@ EOF
 cat > "$FILES/etc/sway/config.d/90-brave.conf" <<'EOF'
 # No title bars or borders: d0's window already frames the session
 default_border none
+exec brave-browser
+EOF
+# Brave with its flags however it's started (sway, wmenu, foot): /usr/local/bin comes before /usr/bin in PATH.
 # zero-copy and overlay delegation: decoded video frames go to d0 without copies (4K without dropped
 # frames); a 4 MB audio buffer limit (the video one stays at its default); QUIC off
-exec /usr/bin/brave-browser --ozone-platform=wayland --enable-zero-copy --mse-audio-buffer-size-limit-mb=4 --disable-quic --enable-features=WaylandOverlayDelegation
+cat > "$FILES/usr/local/bin/brave-browser" <<'EOF'
+#!/bin/sh
+exec /usr/bin/brave-browser --ozone-platform=wayland --enable-zero-copy --mse-audio-buffer-size-limit-mb=4 \
+	--disable-quic --enable-features=WaylandOverlayDelegation "$@"
 EOF
+chmod 755 "$FILES/usr/local/bin/brave-browser"
 cat > "$HOMECFG/systemd/user/browser-session.service" <<'EOF'
 [Unit]
 Description=Brave on d0 (slot /mnt/slot)
