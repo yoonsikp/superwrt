@@ -38,13 +38,12 @@ bar bar-0 status_command while b=$(cat /sys/class/power_supply/BAT*/capacity 2>/
 exec brave-origin-stable
 EOF
 # Brave with its flags however it's started (sway, wmenu, foot): /usr/local/bin comes before /usr/bin in PATH.
-# zero-copy and overlay delegation: decoded video frames go to d0 without copies (4K without dropped
-# frames); a 4 MB audio buffer limit (the video one stays at its default); QUIC off; V8's optimizing
+# zero-copy: decoded video frames go to d0 without copies (4K without dropped frames); a 4 MB audio buffer limit (the video one stays at its default); QUIC off; V8's optimizing
 # compilers off (Maglev, TurboFan: where most of V8's exploited bugs are; slower heavy JavaScript)
 cat > "$FILES/usr/local/bin/brave-origin-stable" <<'EOF'
 #!/bin/sh
 exec /usr/bin/brave-origin-stable --ozone-platform=wayland --enable-zero-copy --mse-audio-buffer-size-limit-mb=4 \
-	--disable-quic --enable-features=WaylandOverlayDelegation --js-flags=--no-opt "$@"
+	--disable-quic --js-flags=--no-opt "$@"
 EOF
 chmod 755 "$FILES/usr/local/bin/brave-origin-stable"
 cat > "$HOMECFG/systemd/user/browser-session.service" <<'EOF'
