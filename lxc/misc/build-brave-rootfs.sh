@@ -76,7 +76,8 @@ echo 'net.ipv4.ping_group_range = 0 65535' > "$FILES/etc/sysctl.d/60-ping.conf"
 # dialogs), only a Recommends, which mmdebstrap skips; emoji; Chinese, Japanese, Korean (Noto CJK); tzdata.
 # libpulse0: Brave plays through PulseAudio (PULSE_SERVER) only if it finds the library, otherwise ALSA,
 # which has no card here. foot and wmenu: the terminal ($mod+Return) and launcher ($mod+d) that Debian's
-# sway config names, only Recommends (Brave starts with the session; closed, it is started from there)
+# sway config names, only Recommends (Brave starts with the session; closed, it is started from there).
+# mount: systemd runs it for tmp.mount (/tmp in RAM); without it /tmp stays on disk
 curl -fsS -o "$META/brave.gpg" $BRAVE/brave-browser-archive-keyring.gpg
 
 # Patched wlroots (../patches/wlroots: nested sway sharp at d0's scale, and its cursor): Debian's source
@@ -97,7 +98,7 @@ mmdebstrap --mode=unshare --variant=buildd --arch=amd64 --include=devscripts \
 	"$RELEASE" /dev/null "deb http://deb.debian.org/debian $RELEASE main" "deb-src http://deb.debian.org/debian $RELEASE main"
 
 mmdebstrap --mode=unshare --variant=apt --arch=amd64 --skip=output/dev \
-	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,brave-origin,libpulse0,sway,foot,wmenu,pulseaudio-utils,libegl1,librsvg2-common,intel-media-va-driver,mesa-va-drivers,vainfo,fonts-dejavu-core,fonts-noto-color-emoji,fonts-noto-cjk,tzdata \
+	--include=init,mount,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,brave-origin,libpulse0,sway,foot,wmenu,pulseaudio-utils,libegl1,librsvg2-common,intel-media-va-driver,mesa-va-drivers,vainfo,fonts-dejavu-core,fonts-noto-color-emoji,fonts-noto-cjk,tzdata \
 	--customize-hook="upload $META/brave.gpg $KEYRING" --customize-hook="sed -i 's#$META/brave.gpg#$KEYRING#' \"\$1/etc/apt/sources.list\"" \
 	--customize-hook="upload $META/libwlroots.deb /tmp/libwlroots.deb" \
 	--customize-hook='chroot "$1" sh -c "apt-get install -y /tmp/libwlroots.deb && apt-mark hold \$(dpkg-deb -f /tmp/libwlroots.deb Package)" && rm "$1/tmp/libwlroots.deb"' \
