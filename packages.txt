@@ -131,6 +131,10 @@ kmod-wwan
 kmod-usb-serial-option
 luci-proto-mbim
 luci-proto-qmi
+# ModemManager (protocol 'modemmanager'): follows the modem's state and reconnects after the
+# network drops the connection (the mbim/qmi scripts connect once and don't notice); about 4 MB
+modemmanager
+luci-proto-modemmanager
 picocom
 
 # USB Ethernet: ASIX AX88772 / AX88179, Realtek RTL8152/8153/8156 (most
