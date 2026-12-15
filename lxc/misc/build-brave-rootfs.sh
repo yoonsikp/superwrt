@@ -62,7 +62,7 @@ echo 'net.ipv4.ping_group_range = 0 65535' > "$FILES/etc/sysctl.d/60-ping.conf"
 
 # The rootfs: Brave from its repository; systemd, ifupdown with dhcpcd; user brave (1000), whose
 # session (lingering: no login) runs browser-session.service. Video decoding (VA-API): intel-media-va-driver
-# (Intel, Broadwell on), mesa-va-drivers (AMD). libegl1 (with libegl-mesa0): Brave's ANGLE draws through
+# (Intel, Broadwell on), mesa-va-drivers (AMD); vainfo lists what the driver decodes. libegl1 (with libegl-mesa0): Brave's ANGLE draws through
 # the system's libEGL.so.1; brave-browser only depends on libgbm1, so without it the GPU process finds no
 # GL and falls back to software (brave://gpu: "Software only, hardware acceleration unavailable").
 # DejaVu (without it, fontconfig picks Liberation Mono for everything: the
@@ -73,7 +73,7 @@ echo 'net.ipv4.ping_group_range = 0 65535' > "$FILES/etc/sysctl.d/60-ping.conf"
 # sway config names, only Recommends (Brave starts with the session; closed, it is started from there)
 curl -fsS -o "$META/brave.gpg" $BRAVE/brave-browser-archive-keyring.gpg
 mmdebstrap --mode=unshare --variant=apt --arch=amd64 --skip=output/dev \
-	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,brave-browser,libpulse0,sway,foot,wmenu,pulseaudio-utils,libegl1,librsvg2-common,intel-media-va-driver,mesa-va-drivers,fonts-dejavu-core,fonts-noto-color-emoji,fonts-noto-cjk,tzdata \
+	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,brave-browser,libpulse0,sway,foot,wmenu,pulseaudio-utils,libegl1,librsvg2-common,intel-media-va-driver,mesa-va-drivers,vainfo,fonts-dejavu-core,fonts-noto-color-emoji,fonts-noto-cjk,tzdata \
 	--customize-hook="upload $META/brave.gpg $KEYRING" --customize-hook="sed -i 's#$META/brave.gpg#$KEYRING#' \"\$1/etc/apt/sources.list\"" \
 	--customize-hook='chroot "$1" useradd -m -u 1000 -U -s /bin/bash brave' \
 	--customize-hook="tar -C $FILES --owner=0 --group=0 -c . | tar -C \"\$1\" -x --no-overwrite-dir" \
