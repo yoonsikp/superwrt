@@ -34,7 +34,7 @@ cat > "$FILES/etc/sway/config.d/90-brave.conf" <<'EOF'
 # No title bars or borders: d0's window already frames the session
 default_border none
 # Debian's bar (bar-0): the date and time, and the battery when there is one
-bar bar-0 status_command while b=$(cat /sys/class/power_supply/BAT*/capacity 2>/dev/null | head -n1); date +"${b:+[BAT:$b%]}[%Y-%m-%d %X]"; do sleep 1; done
+bar bar-0 status_command while b=$(cat /sys/class/power_supply/BAT*/capacity 2>/dev/null | head -n1); date +"${b:+[BAT:$b%]}[%Y-%m-%d %-I:%M:%S %p]"; do sleep 1; done
 exec brave-origin-stable
 EOF
 # Brave with its flags however it's started (sway, wmenu, foot): /usr/local/bin comes before /usr/bin in PATH.
