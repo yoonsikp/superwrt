@@ -30,6 +30,8 @@ PULSE_SERVER=unix:/mnt/slot/pulse/native
 LANG=C.UTF-8
 EOF
 cat > "$FILES/etc/sway/config.d/90-brave.conf" <<'EOF'
+# No title bars or borders: d0's window already frames the session
+default_border none
 exec /usr/bin/brave-browser --ozone-platform=wayland
 EOF
 cat > "$HOMECFG/systemd/user/browser-session.service" <<'EOF'
