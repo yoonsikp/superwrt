@@ -7,7 +7,7 @@ range at start.
 
 | Script | Image |
 |---|---|
-| `build-brave-rootfs.sh` | Debian 13, Brave on d0, as user `brave` |
+| `build-brave-rootfs.sh` | Debian sid, Brave Origin on d0 (patched wlroots: sharp at a fractional scale), as user `brave` |
 | `build-kde-rootfs.sh` | Debian sid, KDE Plasma at boot, as user `user` |
 | `build-sway-rootfs.sh` | Debian 13, sway and Alacritty, behind a login screen (gtkgreet) |
 

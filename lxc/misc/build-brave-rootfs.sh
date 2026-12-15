@@ -2,10 +2,11 @@
 # A Brave LXC image: Debian amd64 with systemd and Debian's defaults (ifupdown with DHCP, D-Bus user session),
 # Brave as user brave, nothing unique. Built rootless with mmdebstrap (uidmap, ranges in /etc/subuid,
 # /etc/subgid; not x86_64: qemu-user-static). Writes NAME.rootfs.tar.xz and NAME.meta.tar.xz (default NAME
-# brave-trixie). On the box: README.md (lxc-create, then the desktop's map and slot)
+# brave-sid). On the box: README.md (lxc-create, then the desktop's map and slot)
 set -eu   # also when run as sh SCRIPT (the #! line is ignored then)
 umask 022   # the files below: root's 644/755 in the image
-RELEASE=${RELEASE:-trixie}
+# sid: its sway uses wlroots 0.20, which ../patches/wlroots fits (sharp at d0's fractional scale)
+RELEASE=${RELEASE:-sid}
 NAME=${1:-brave-$RELEASE}
 BRAVE=https://brave-browser-apt-release.s3.brave.com
 KEYRING=/usr/share/keyrings/brave-browser-archive-keyring.gpg   # in the image; the build uses the downloaded copy
@@ -32,15 +33,18 @@ EOF
 cat > "$FILES/etc/sway/config.d/90-brave.conf" <<'EOF'
 # No title bars or borders: d0's window already frames the session
 default_border none
+# Debian's bar (bar-0): the date and time, and the battery when there is one
+bar bar-0 status_command while b=$(cat /sys/class/power_supply/BAT*/capacity 2>/dev/null | head -n1); date +"${b:+[BAT:$b%]}[%Y-%m-%d %X]"; do sleep 1; done
 exec brave-origin-stable
 EOF
 # Brave with its flags however it's started (sway, wmenu, foot): /usr/local/bin comes before /usr/bin in PATH.
 # zero-copy and overlay delegation: decoded video frames go to d0 without copies (4K without dropped
-# frames); a 4 MB audio buffer limit (the video one stays at its default); QUIC off
+# frames); a 4 MB audio buffer limit (the video one stays at its default); QUIC off; V8's optimizing
+# compilers off (Maglev, TurboFan: where most of V8's exploited bugs are; slower heavy JavaScript)
 cat > "$FILES/usr/local/bin/brave-origin-stable" <<'EOF'
 #!/bin/sh
 exec /usr/bin/brave-origin-stable --ozone-platform=wayland --enable-zero-copy --mse-audio-buffer-size-limit-mb=4 \
-	--disable-quic --enable-features=WaylandOverlayDelegation "$@"
+	--disable-quic --enable-features=WaylandOverlayDelegation --js-flags=--no-opt "$@"
 EOF
 chmod 755 "$FILES/usr/local/bin/brave-origin-stable"
 cat > "$HOMECFG/systemd/user/browser-session.service" <<'EOF'
@@ -73,9 +77,29 @@ echo 'net.ipv4.ping_group_range = 0 65535' > "$FILES/etc/sysctl.d/60-ping.conf"
 # which has no card here. foot and wmenu: the terminal ($mod+Return) and launcher ($mod+d) that Debian's
 # sway config names, only Recommends (Brave starts with the session; closed, it is started from there)
 curl -fsS -o "$META/brave.gpg" $BRAVE/brave-browser-archive-keyring.gpg
+
+# Patched wlroots (../patches/wlroots: nested sway sharp at d0's scale, and its cursor): Debian's source
+# package with the two patches, built in a throwaway chroot of the same release (nothing kept but the .deb)
+WLR=$HERE/../patches/wlroots
+cat > "$META/wlroots-build.sh" <<'EOF'
+set -e
+cd /root && apt-get source wlroots && cd wlroots-*/ && apt-get build-dep -y .
+patch -p1 < ../mr5395-nested-hidpi.patch && patch -p1 < ../mr5395-cursor.patch
+DEBEMAIL=superwrt@localhost dch -l +superwrt "wlroots MR !5395 (nested HiDPI) and its cursor fix"
+DEB_BUILD_OPTIONS=nocheck dpkg-buildpackage -b -uc -us
+cp $(ls ../libwlroots-*.deb | grep -E '/libwlroots-[0-9.]+_') /root/libwlroots.deb   # the library only
+EOF
+mmdebstrap --mode=unshare --variant=buildd --arch=amd64 --include=devscripts \
+	--customize-hook="copy-in $WLR/mr5395-nested-hidpi.patch $WLR/mr5395-cursor.patch $META/wlroots-build.sh /root" \
+	--customize-hook='chroot "$1" sh /root/wlroots-build.sh' \
+	--customize-hook="download /root/libwlroots.deb $META/libwlroots.deb" \
+	"$RELEASE" /dev/null "deb http://deb.debian.org/debian $RELEASE main" "deb-src http://deb.debian.org/debian $RELEASE main"
+
 mmdebstrap --mode=unshare --variant=apt --arch=amd64 --skip=output/dev \
 	--include=init,ifupdown,dhcpcd-base,dbus-user-session,ca-certificates,passwd,brave-origin,libpulse0,sway,foot,wmenu,pulseaudio-utils,libegl1,librsvg2-common,intel-media-va-driver,mesa-va-drivers,vainfo,fonts-dejavu-core,fonts-noto-color-emoji,fonts-noto-cjk,tzdata \
 	--customize-hook="upload $META/brave.gpg $KEYRING" --customize-hook="sed -i 's#$META/brave.gpg#$KEYRING#' \"\$1/etc/apt/sources.list\"" \
+	--customize-hook="upload $META/libwlroots.deb /tmp/libwlroots.deb" \
+	--customize-hook='chroot "$1" sh -c "apt-get install -y /tmp/libwlroots.deb && apt-mark hold \$(dpkg-deb -f /tmp/libwlroots.deb Package)" && rm "$1/tmp/libwlroots.deb"' \
 	--customize-hook='chroot "$1" useradd -m -u 1000 -U -s /bin/bash brave' \
 	--customize-hook="tar -C $FILES --owner=0 --group=0 -c . | tar -C \"\$1\" -x --no-overwrite-dir" \
 	--customize-hook='cd "$1" && chown -hR 1000:1000 home/brave && chmod 700 home/brave' \
