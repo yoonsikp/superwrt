@@ -154,7 +154,7 @@ start() {
 	done
 	[ $i -lt 30 ] || logger -t d0 "d0 sockets not up after 30s, starting desktops anyway"
 
-	router_guard
+	br_lan_guard
 	for n in $SLOTS; do
 		config_get_bool off "$n" disabled 0
 		config_get ctr "$n" container_name
@@ -166,9 +166,9 @@ start() {
 # Only the router is the router on br-lan (/usr/share/d0/br-lan-guard.nft), with its
 # addresses as they are now. Loaded again at each start (replacing it), left loaded at stop:
 # it covers containers started by hand too. From a file: nft -f - needs /dev/stdin.
-router_guard() {
-	local f
-	f=$(mktemp)
+br_lan_guard() {
+	local ruleset
+	ruleset=$(mktemp)
 	{
 		cat /usr/share/d0/br-lan-guard.nft
 		# each address of br-lan (the word after inet/inet6, without /prefix): an element
@@ -176,10 +176,10 @@ router_guard() {
 			awk '$1 == "inet" { sub("/.*", "", $2); print "add element bridge d0 router4 { " $2 " }" }'
 		ip -6 addr show dev br-lan 2>/dev/null |
 			awk '$1 == "inet6" { sub("/.*", "", $2); print "add element bridge d0 router6 { " $2 " }" }'
-	} > "$f"
-	nft -f "$f" 2>&1 | logger -t d0 || true
-	nft list table bridge d0 >/dev/null 2>&1 || logger -t d0 "router guard not loaded: a desktop or other device on br-lan could pass for the router"
-	rm -f -- "$f"
+	} > "$ruleset"
+	nft -f "$ruleset" 2>&1 | logger -t d0 || true
+	nft list table bridge d0 >/dev/null 2>&1 || logger -t d0 "br-lan guard not loaded: a desktop or other device on br-lan could pass for the router"
+	rm -f -- "$ruleset"
 }
 
 # At shutdown procd gives a K script 15 s, then sends it SIGTERM, and kills it
