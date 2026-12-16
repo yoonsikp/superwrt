@@ -2,7 +2,7 @@
 # granted it (its list in /run/d0-net, kept by d0-net) gets its interface on it again.
 [ "$ACTION" = add ] || exit 0
 for device_list in /run/d0-net/*; do
-	[ -f "$device_list" ] && grep -qxF -- "$INTERFACE" "$device_list" &&
+	[ -f "$device_list" ] && grep -qxF -- "ipvlan $INTERFACE" "$device_list" &&
 		/usr/libexec/d0-net "${device_list##*/}"
 done
 exit 0

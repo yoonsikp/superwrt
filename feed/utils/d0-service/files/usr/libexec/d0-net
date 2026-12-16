@@ -2,7 +2,7 @@
 # d0-net NAME [lxc start-host|post-stop]: desktop NAME's extra interfaces, one for each host
 # device its slot grants (list ipvlan 'DEVICE'): an ipvlan (mode l2, private), d0-DEVICE inside.
 #   start-host (LXC's hook): names the desktop's network namespace d0-NAME (from LXC_PID),
-#     keeps the usable granted devices in /run/d0-net/NAME (from d0-start's grants file), adds them
+#     keeps the usable grants in /run/d0-net/NAME (lines of d0-start's grants file), adds them
 #   post-stop (LXC's hook): removes the name and that list
 #   no hook (/etc/hotplug.d/net/50-d0-net, by hand): adds those the desktop is missing
 # Exits 0 and logs: a failing start-host hook would stop the desktop's start.
@@ -38,11 +38,11 @@ add() {
 	fi
 }
 
-# add_all: each device of the kept list, if the desktop's namespace is named
+# add_all: each grant of the kept list, if the desktop's namespace is named
 add_all() {
 	[ -e "/run/netns/$netns" ] && [ -f "$device_list" ] || return 0
-	while read -r device; do
-		add "$device"
+	while read -r kind value; do
+		[ "$kind" = ipvlan ] && add "$value"
 	done < "$device_list"
 }
 
@@ -55,7 +55,7 @@ start-host)
 	mkdir -p /run/d0-net
 	: > "$device_list"
 	while read -r kind device; do
-		[ "$kind" = ipvlan ] && usable "$device" && printf '%s\n' "$device" >> "$device_list"
+		[ "$kind" = ipvlan ] && usable "$device" && printf 'ipvlan %s\n' "$device" >> "$device_list"
 	done < "$grants"
 	add_all
 	;;
