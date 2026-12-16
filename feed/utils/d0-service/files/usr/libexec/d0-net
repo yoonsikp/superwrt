@@ -8,13 +8,13 @@
 # Exits 0 and logs: a failing start-host hook would stop the desktop's start.
 name=$1 hook=${3:-}
 netns=d0-$name
-device_list=/run/d0-net/$name
+grant_list=/run/d0-net/$name
 log() { logger -t d0 -- "$name: $*"; }
 
 case $name in ''|-*|*/*|.|..) exit 0 ;; esac
 
-# usable DEVICE: a device name whose interface name d0-DEVICE fits, and not the desktop's eth0 network
-usable() {
+# usable_ipvlan DEVICE: a device name whose d0-DEVICE fits, and not the desktop's eth0 network
+usable_ipvlan() {
 	case $1 in
 	''|-*|*[!A-Za-z0-9._-]*) log "ipvlan '$1': not a device name"; return 1 ;;
 	br-lan) log "ipvlan 'br-lan': the desktop's eth0 is there already"; return 1 ;;
@@ -22,8 +22,8 @@ usable() {
 	[ ${#1} -le 12 ] || { log "ipvlan '$1': d0-$1 is longer than 15 characters"; return 1; }
 }
 
-# add DEVICE: d0-DEVICE in the desktop, unless it has it or DEVICE isn't there now
-add() {
+# add_ipvlan DEVICE: d0-DEVICE in the desktop, unless it has it or DEVICE isn't there now
+add_ipvlan() {
 	local device=$1 inside=d0-$1 moving=d0-net$$
 	[ -e "/sys/class/net/$device" ] || return 0
 	[ -e "/sys/class/net/$device/brport" ] && { log "ipvlan '$device': a bridge's port"; return; }
@@ -40,10 +40,10 @@ add() {
 
 # add_all: each grant of the kept list, if the desktop's namespace is named
 add_all() {
-	[ -e "/run/netns/$netns" ] && [ -f "$device_list" ] || return 0
+	[ -e "/run/netns/$netns" ] && [ -f "$grant_list" ] || return 0
 	while read -r kind value; do
-		[ "$kind" = ipvlan ] && add "$value"
-	done < "$device_list"
+		[ "$kind" = ipvlan ] && add_ipvlan "$value"
+	done < "$grant_list"
 }
 
 case $hook in
@@ -53,15 +53,15 @@ start-host)
 	ip netns delete "$netns" 2>/dev/null   # a name left by a desktop that didn't stop cleanly
 	ip netns attach "$netns" "$LXC_PID" || { log "no extra interfaces: namespace not named"; exit 0; }
 	mkdir -p /run/d0-net
-	: > "$device_list"
+	: > "$grant_list"
 	while read -r kind device; do
-		[ "$kind" = ipvlan ] && usable "$device" && printf 'ipvlan %s\n' "$device" >> "$device_list"
+		[ "$kind" = ipvlan ] && usable_ipvlan "$device" && printf 'ipvlan %s\n' "$device" >> "$grant_list"
 	done < "$grants"
 	add_all
 	;;
 post-stop)
 	ip netns delete "$netns" 2>/dev/null
-	rm -f -- "$device_list"
+	rm -f -- "$grant_list"
 	;;
 '')
 	add_all
