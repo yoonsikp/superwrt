@@ -1,6 +1,7 @@
 #!/bin/sh
-# A UxPlay (AirPlay mirroring) LXC image: Alpine x86_64, as small as it gets. No OpenRC, apk, D-Bus or Avahi:
-# BusyBox's init starts DHCP and /etc/init.d/uxplay, which runs UxPlay as user uxplay (1000) on the slot's
+# A UxPlay (AirPlay mirroring) LXC image: Alpine x86_64, as small as it gets. No OpenRC or apk: BusyBox's
+# init starts DHCP, D-Bus, Avahi (UxPlay's mDNS, on every interface: eth0, and eth1 if the desktop has one)
+# and /etc/init.d/uxplay, which runs UxPlay as user uxplay (1000) on the slot's
 # Wayland socket and PulseAudio. Video: VA-API on Intel (iHD, i965) and AMD (radeonsi), else FFmpeg.
 # Built here, without -march=native (CPUs without AVX): UxPlay, FFmpeg (its four decoders only),
 # gst-libav, Mesa's radeonsi VA driver (no LLVM), waylandsink with an idle inhibitor on its window
@@ -36,10 +37,10 @@ MESA_SHA512=9d56fe98a0b3199f671363c1e3c195eaf5a7465cff6b4fddf6663ca2272537f950b6
 # The build root: tools, headers, and the plugins to copy (not Alpine's gst-libav: it brings Alpine's FFmpeg)
 BUILD_PACKAGES="git patch build-base ccache cmake nasm meson ninja pkgconf python3 py3-mako py3-yaml \
 	py3-packaging bison flex glslang libdrm-dev libva-dev zstd-dev expat-dev elfutils-dev openssl-dev \
-	libplist-dev wayland-dev wayland-protocols \
+	libplist-dev wayland-dev wayland-protocols avahi-dev avahi-compat-libdns_sd \
 	gstreamer-dev gst-plugins-base-dev gst-plugins-good gst-plugins-bad"
 # The image: these, and the libraries the copied files need (by soname)
-PACKAGES="alpine-baselayout busybox gstreamer gstreamer-tools intel-media-driver libva-intel-driver"
+PACKAGES="alpine-baselayout busybox gstreamer gstreamer-tools intel-media-driver libva-intel-driver dbus avahi"
 # Plugins (libgstNAME.so) for appsrc, h264parse, vah264dec, vapostproc, avdec_*, videoconvert, videoscale,
 # waylandsink, audioconvert, audioresample, volume, level, pulsesink. playback, autodetect: unused here,
 # but UxPlay checks for them at start
@@ -123,11 +124,12 @@ run "apk update -q && apk add -q --no-cache $BUILD_PACKAGES" "packages"
 run "! apk info -e ffmpeg-libavcodec" "Alpine's FFmpeg is in the build root"
 run "apk list -I gstreamer | grep -q '^gstreamer-$GST_VERSION-r'" "Alpine's GStreamer isn't $GST_VERSION (gst-libav's)"
 
-# 3. UxPlay: no -march=native (its default: AVX where built, SIGILL elsewhere), no X11, its own mDNS
+# 3. UxPlay: no -march=native (its default: AVX where built, SIGILL elsewhere), no X11, Avahi's mDNS
+#    (USE_DNS_SD: its own mDNS announces on one interface only, the default route's)
 log "UxPlay $UXPLAY_COMMIT"
 run "git init -q uxplay && cd uxplay && git fetch -q --depth 1 $UXPLAY_GIT $UXPLAY_COMMIT &&
 	git checkout -q FETCH_HEAD && [ \$(git rev-parse HEAD) = $UXPLAY_COMMIT ] &&
-	cmake -B build -DCMAKE_BUILD_TYPE=Release -DNO_MARCH_NATIVE=ON -DNO_X11_DEPS=ON &&
+	cmake -B build -DCMAKE_BUILD_TYPE=Release -DNO_MARCH_NATIVE=ON -DNO_X11_DEPS=ON -DUSE_DNS_SD=1 &&
 	make -C build -j\$(nproc) && install -D -s -m 755 build/uxplay /usr/local/bin/uxplay" "UxPlay"
 
 # 4. FFmpeg: the decoders and parsers of UxPlay's streams, nothing else (5 MB, Alpine's 30)
@@ -203,7 +205,7 @@ run "apk add -q --no-cache --root $IMAGE --initdb --keys-dir /etc/apk/keys \
 cat > "$BUILD_ROOT/build/prune.sh" <<'EOF'
 set -eu
 root=$1 keep=/build/keep done=/build/done todo=/build/todo; : > $keep; : > $done
-find $root/bin $root/sbin $root/usr/bin $root/usr/local/bin $root/usr/libexec $root/usr/lib/gstreamer-1.0 \
+find $root/bin $root/sbin $root/usr/bin $root/usr/sbin $root/usr/local/bin $root/usr/libexec $root/usr/lib/gstreamer-1.0 \
 	$root/usr/lib/dri -type f > $todo
 while [ -s $todo ]; do
 	file=$(head -n 1 $todo); sed -i 1d $todo
@@ -225,7 +227,8 @@ EOF
 run "sh prune.sh $IMAGE" "pruning"
 
 # 9. The image's files. Boot without OpenRC: BusyBox's init (lxc-stop: SIGPWR) mounts /run and /tmp, brings
-#    up lo, starts DHCP on eth0 (IPv6: the kernel's SLAAC) and runs UxPlay, again whenever it ends
+#    up lo, starts DHCP on eth0 and eth1 (IPv6: the kernel's SLAAC), D-Bus and Avahi, and runs UxPlay, again
+#    whenever it ends
 ROOT=$BUILD_ROOT$IMAGE
 run "chroot $IMAGE adduser -D -u 1000 -s /sbin/nologin -g UxPlay uxplay" "adduser"
 cat > "$ROOT/etc/inittab" <<'EOF'
@@ -234,7 +237,18 @@ cat > "$ROOT/etc/inittab" <<'EOF'
 ::sysinit:/bin/mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
 ::sysinit:/sbin/ip link set lo up
 ::sysinit:/sbin/udhcpc -b -i eth0 -x "hostname:$(hostname)"
+::sysinit:/etc/init.d/eth1
+::sysinit:/usr/bin/dbus-uuidgen --ensure
+::sysinit:/bin/mkdir -p /run/dbus
+::sysinit:/usr/bin/dbus-daemon --system
+::sysinit:/usr/sbin/avahi-daemon -D
 ::respawn:/etc/init.d/uxplay
+EOF
+mkdir -p -- "$ROOT/etc/udhcpc"
+cat > "$ROOT/etc/udhcpc/udhcpc.conf" <<'EOF'
+# Alpine's udhcpc script: eth1 gets an address, but the default route and DNS stay eth0's (OpenWrt's)
+NO_GATEWAY="eth1"
+NO_DNS="eth1"
 EOF
 cat > "$ROOT/etc/uxplay.conf" <<'EOF'
 # /etc/init.d/uxplay's settings (after a change: pkill uxplay)
@@ -253,6 +267,16 @@ LATENESS=25
 ARGS=
 EOF
 mkdir -p -- "$ROOT/etc/init.d"
+cat > "$ROOT/etc/init.d/eth1" <<'EOF'
+#!/bin/sh
+# eth1, if the desktop has one (a macvlan on the host's upstream network): an address there, so AirPlay
+# clients on that network find UxPlay, but no default route (IPv4: udhcpc.conf, IPv6: here)
+ip link show eth1 >/dev/null 2>&1 || exit 0
+echo 0 > /proc/sys/net/ipv6/conf/eth1/accept_ra_defrtr
+ip -6 route del default dev eth1 2>/dev/null   # one taken from an RA before this
+exec udhcpc -b -i eth1 -x "hostname:$(hostname)"
+EOF
+chmod 755 "$ROOT/etc/init.d/eth1"
 cat > "$ROOT/etc/init.d/uxplay" <<EOF
 #!/bin/sh
 # UxPlay as user uxplay: its window on the slot's Wayland socket, its sound to the slot's PulseAudio.
@@ -296,9 +320,11 @@ cat > "$ROOT/tmp/check.sh" <<'EOF'
 set -eu
 export HOME=/tmp
 for file in /usr/local/bin/uxplay /usr/bin/gst-* /usr/libexec/gstreamer-1.0/* /usr/lib/gstreamer-1.0/*.so \
-	/usr/lib/dri/*.so; do
+	/usr/lib/dri/*.so /usr/bin/dbus-daemon /usr/sbin/avahi-daemon; do
 	if /lib/ld-musl-x86_64.so.1 --list "$file" | grep "not found"; then echo "in $file"; exit 1; fi
 done
+/lib/ld-musl-x86_64.so.1 --list /usr/local/bin/uxplay | grep -q libdns_sd || { echo "uxplay: not Avahi's mDNS"; exit 1; }
+id messagebus >/dev/null && id avahi >/dev/null   # made by the packages' scripts
 for element in appsrc queue capsfilter h264parse h265parse avdec_h264 avdec_aac avdec_alac videoconvert \
 	videoscale waylandsink audioconvert audioresample volume level pulsesink playbin autovideosink; do
 	gst-inspect-1.0 --exists $element || { echo "no element $element"; exit 1; }

@@ -10,7 +10,7 @@ range at start.
 | `build-brave-rootfs.sh` | Debian sid, Brave Origin on d0 (patched wlroots: sharp at a fractional scale), as user `brave` |
 | `build-kde-rootfs.sh` | Debian sid, KDE Plasma at boot, as user `user` |
 | `build-sway-rootfs.sh` | Debian 13, sway and Alacritty, behind a login screen (gtkgreet) |
-| `build-uxplay-rootfs.sh` | Alpine, UxPlay (AirPlay mirroring) on d0 at boot, as user `uxplay`; no OpenRC (90 MB) |
+| `build-uxplay-rootfs.sh` | Alpine, UxPlay (AirPlay mirroring) on d0 at boot, as user `uxplay`; no OpenRC (94 MB) |
 
 Each writes `NAME.rootfs.tar.xz` and `NAME.meta.tar.xz`; it runs as a normal
 user (mmdebstrap, uidmap, a range in `/etc/subuid` and `/etc/subgid`; see its
@@ -104,6 +104,11 @@ mirroring (`../patches/gstreamer`). `/etc/init.d/uxplay` picks the mode at
 each start and logs it to the console (`lxc-console`). Settings (name, mode,
 size, delay): `/etc/uxplay.conf`, then `pkill uxplay` (init starts it again).
 There is no apk: rebuild to update.
+
+Phones find it through Avahi (with D-Bus, started by init), on every
+interface. A second interface `eth1`, e.g. a macvlan on the host's upstream
+network, gets an address by DHCP but no default route or DNS (those stay
+`eth0`'s, through OpenWrt): phones on both networks see it.
 
 ## Notes
 
