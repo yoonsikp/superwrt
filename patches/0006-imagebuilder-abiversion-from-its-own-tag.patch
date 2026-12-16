@@ -1,0 +1,23 @@
+imagebuilder: the ABI version suffix from its own tag (v25.12.6)
+
+GetABISuffix turns a package name from PACKAGES (e.g. libustream-mbedtls)
+into its installed name (libustream-mbedtls20201210) from the
+openwrt:abiversion tag in the apk index. The 25.12.6 indexes now also
+carry openwrt:section, and apk prints a package's tags on one line, so
+the suffix became "20201210 openwrt:section" and the image failed with
+"openwrt:section (no such package)". grep -o keeps the abiversion tag
+alone.
+
+diff --git a/target/imagebuilder/files/Makefile b/target/imagebuilder/files/Makefile
+index a44eb8b988..69c0295e49 100644
+--- a/target/imagebuilder/files/Makefile
++++ b/target/imagebuilder/files/Makefile
+@@ -157,7 +157,7 @@ endif
+ #
+ # 1: package name
+ define GetABISuffix
+-$(shell $(APK) query --fields tags --match provides $(1) | grep openwrt:abiversion | awk -F= '{print $$2; exit}')
++$(shell $(APK) query --fields tags --match provides $(1) | grep -o 'openwrt:abiversion=[^ ]*' | awk -F= '{print $$2; exit}')
+ endef
+ 
+ # Format packages by adding an ABI version suffix if found
