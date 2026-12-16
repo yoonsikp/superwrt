@@ -137,6 +137,9 @@ modemmanager
 luci-proto-modemmanager
 picocom
 
+# WireGuard (protocol 'wireguard'); brings wireguard-tools and kmod-wireguard
+luci-proto-wireguard
+
 # USB Ethernet: ASIX AX88772 / AX88179, Realtek RTL8152/8153/8156 (most
 # USB-C dongles and docks), the standard CDC classes (docks, many 2.5G
 # adapters), Android (RNDIS) and iPhone tethering, Aquantia 2.5/5G
