@@ -266,9 +266,9 @@ cat > "$ROOT/usr/lib/dhcpcd/dhcpcd-hooks/05-addr-gen" <<'EOF'
 # host's). Down and up again: the address is made when the link comes up (LXC may have brought it
 # up already, and dhcpcd only brings up a link that was down when it started)
 if [ "$reason" = PREINIT ]; then
-	ip link set "$interface" down
+	ip link set dev "$interface" down
 	echo 3 > "/proc/sys/net/ipv6/conf/$interface/addr_gen_mode"
-	ip link set "$interface" up
+	ip link set dev "$interface" up
 fi
 EOF
 cat > "$ROOT/etc/uxplay.conf" <<'EOF'

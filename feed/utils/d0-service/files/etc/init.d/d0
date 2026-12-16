@@ -179,7 +179,7 @@ router_guard() {
 	} > "$f"
 	nft -f "$f" 2>&1 | logger -t d0 || true
 	nft list table bridge d0 >/dev/null 2>&1 || logger -t d0 "router guard not loaded: a desktop or other device on br-lan could pass for the router"
-	rm -f "$f"
+	rm -f -- "$f"
 }
 
 # At shutdown procd gives a K script 15 s, then sends it SIGTERM, and kills it
