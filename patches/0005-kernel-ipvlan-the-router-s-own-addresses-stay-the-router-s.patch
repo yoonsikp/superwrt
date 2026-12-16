@@ -1,0 +1,104 @@
+kernel: ipvlan, the router's own addresses stay the router's
+
+Adds target/linux/generic/pending-6.12/760-net-ipvlan-the-parent-s-own-
+addresses-are-the-host-s.patch. ipvlan sorts incoming packets by its
+slaves' addresses only: a desktop given an ipvlan (its root sets the
+addresses) could add the router's own address on that link, e.g. the WAN
+address on a Wi-Fi uplink, and receive everything sent to it, the LAN's
+masqueraded internet replies included, while the router's own traffic
+there broke. The patch makes an address local to the router's network
+namespace the router's, whatever a slave holds.
+
+Tested (QEMU, this build's kernel and signed module, ipvlan mode l2): with
+the patch a slave holding the parent's IPv4 and IPv6 addresses no longer
+answers for them, the router's own pings on the link work, and the slave's
+own addresses are reachable; without it, the reverse. Applies after
+OpenWrt's 6.12.112 patches without fuzz.
+
+diff --git a/target/linux/generic/pending-6.12/760-net-ipvlan-the-parent-s-own-addresses-are-the-host-s.patch b/target/linux/generic/pending-6.12/760-net-ipvlan-the-parent-s-own-addresses-are-the-host-s.patch
+new file mode 100644
+index 0000000..c3ae2a9
+--- /dev/null
++++ b/target/linux/generic/pending-6.12/760-net-ipvlan-the-parent-s-own-addresses-are-the-host-s.patch
+@@ -0,0 +1,81 @@
++From: superwrt
++Subject: [PATCH] net: ipvlan: the parent's own addresses are the host's
++
++A slave's addresses are often set by someone other than the host: a
++container's root, in its own network namespace. ipvlan sorts incoming
++packets by the slaves' addresses only, so a slave given one of the host's
++addresses (e.g. a router's WAN address on the parent) got every packet for
++it and the host none: the host's connections on that link broke, and the
++slave could read and answer what was meant for the host.
++
++Before the slaves' table, look the destination up in the parent's network
++namespace: an address local there (on the parent or any other device) is
++the host's, and the packet goes on as if no slave had it. For IPv4, IPv6,
++ARP and Neighbour Solicitation targets; lookups by source address
++(ipvlan_external_frame) are unchanged. A slave may still hold such an
++address; it never receives for it.
++
++Tested on 6.12.112 (QEMU, mode l2): a slave given the parent's IPv4 and
++IPv6 addresses no longer answers for them, the host's own traffic on the
++link keeps working, and the slave's own addresses are unaffected.
++---
++--- a/drivers/net/ipvlan/ipvlan_core.c
+++++ b/drivers/net/ipvlan/ipvlan_core.c
++@@ -351,6 +351,21 @@
++ 	return ret;
++ }
++ 
+++/* An address of the parent's own network namespace (the host's, on the parent or any
+++ * other of its devices) is the host's: a slave holding the same address doesn't get its
+++ * packets. Slaves are often configured by others than the host (containers).
+++ */
+++static bool ipvlan_parent_owns(struct ipvl_port *port, const void *iaddr, bool is_v6)
+++{
+++	struct net *net = dev_net(port->dev);
+++
+++#if IS_ENABLED(CONFIG_IPV6)
+++	if (is_v6)
+++		return ipv6_chk_addr(net, iaddr, NULL, 0);
+++#endif
+++	return __ip_dev_find(net, *(const __be32 *)iaddr, false);
+++}
+++
++ struct ipvl_addr *ipvlan_addr_lookup(struct ipvl_port *port, void *lyr3h,
++ 				     int addr_type, bool use_dest)
++ {
++@@ -364,6 +379,8 @@
++ 
++ 		ip6h = (struct ipv6hdr *)lyr3h;
++ 		i6addr = use_dest ? &ip6h->daddr : &ip6h->saddr;
+++		if (use_dest && ipvlan_parent_owns(port, i6addr, true))
+++			break;
++ 		addr = ipvlan_ht_addr_lookup(port, i6addr, true);
++ 		break;
++ 	}
++@@ -377,6 +394,8 @@
++ 		ndmh = (struct nd_msg *)lyr3h;
++ 		if (ndmh->icmph.icmp6_type == NDISC_NEIGHBOUR_SOLICITATION) {
++ 			i6addr = &ndmh->target;
+++			if (use_dest && ipvlan_parent_owns(port, i6addr, true))
+++				break;
++ 			addr = ipvlan_ht_addr_lookup(port, i6addr, true);
++ 		}
++ 		break;
++@@ -388,6 +407,8 @@
++ 
++ 		ip4h = (struct iphdr *)lyr3h;
++ 		i4addr = use_dest ? &ip4h->daddr : &ip4h->saddr;
+++		if (use_dest && ipvlan_parent_owns(port, i4addr, false))
+++			break;
++ 		addr = ipvlan_ht_addr_lookup(port, i4addr, false);
++ 		break;
++ 	}
++@@ -404,6 +425,8 @@
++ 			arp_ptr += port->dev->addr_len;
++ 
++ 		memcpy(&dip, arp_ptr, 4);
+++		if (use_dest && ipvlan_parent_owns(port, &dip, false))
+++			break;
++ 		addr = ipvlan_ht_addr_lookup(port, &dip, false);
++ 		break;
++ 	}
