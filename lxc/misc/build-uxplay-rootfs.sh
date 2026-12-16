@@ -273,8 +273,9 @@ cat > "$ROOT/etc/init.d/eth1" <<'EOF'
 # eth1, if the desktop has one (a macvlan on the host's upstream network): an address there, so AirPlay
 # clients on that network find UxPlay, but no default route (IPv4: udhcpc.conf, IPv6: here)
 ip link show eth1 >/dev/null 2>&1 || exit 0
+ip link set eth1 down   # drops whatever IPv6 took while it was up (addresses, routes, routers)
 echo 0 > /proc/sys/net/ipv6/conf/eth1/accept_ra_defrtr
-ip -6 route del default dev eth1 2>/dev/null   # one taken from an RA before this
+ip link set eth1 up
 exec udhcpc -b -i eth1 -x "hostname:$(hostname)"
 EOF
 chmod 755 "$ROOT/etc/init.d/eth1"
