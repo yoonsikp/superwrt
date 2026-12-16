@@ -237,11 +237,12 @@ cat > "$ROOT/etc/inittab" <<'EOF'
 ::sysinit:/bin/mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
 ::sysinit:/sbin/ip link set lo up
 ::sysinit:/sbin/udhcpc -b -i eth0 -x "hostname:$(hostname)"
-::sysinit:/etc/init.d/eth1
 ::sysinit:/usr/bin/dbus-uuidgen --ensure
 ::sysinit:/bin/mkdir -p /run/dbus
 ::sysinit:/usr/bin/dbus-daemon --system
 ::sysinit:/usr/sbin/avahi-daemon -D
+# once: not waited for (udhcpc waits up to 9 s for a lease, e.g. with the upstream network unplugged)
+::once:/etc/init.d/eth1
 ::respawn:/etc/init.d/uxplay
 EOF
 mkdir -p -- "$ROOT/etc/udhcpc"
