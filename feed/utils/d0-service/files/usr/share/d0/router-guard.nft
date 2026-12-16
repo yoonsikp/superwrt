@@ -1,0 +1,19 @@
+# Only the router is the router on br-lan. Loaded by /etc/init.d/d0, which then adds the
+# router's br-lan addresses (as at d0's start) to router4 and router6.
+# From any port of br-lan (desktops, Wi-Fi, wired devices): ARP naming one of the router's
+# addresses as its sender, and IPv6 from one of them (a neighbour solicitation from it
+# teaches it too) or advertising one, are dropped. The router's own frames don't pass here
+# (prerouting: frames that came in on a port). Other bridges (br-wan) aren't filtered: an
+# upstream network may use the same addresses. Nothing else is filtered.
+table bridge d0
+delete table bridge d0
+table bridge d0 {
+	set router4 { type ipv4_addr; }
+	set router6 { type ipv6_addr; }
+	chain from_lan_ports {
+		type filter hook prerouting priority -200; policy accept;
+		meta ibrname "br-lan" arp saddr ip @router4 drop
+		meta ibrname "br-lan" ip6 saddr @router6 drop
+		meta ibrname "br-lan" icmpv6 type nd-neighbor-advert icmpv6 taddr @router6 drop
+	}
+}

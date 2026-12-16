@@ -321,6 +321,31 @@ Snags:
 - `lxc.net.0.type = none` (share the host's network) doesn't work
   unprivileged (sysfs can't be mounted): give it a veth (above) or `empty`.
 
+### On br-lan: only the router is the router
+
+A desktop's root owns its network, so on br-lan it could pass for the router
+to the other devices: announce "192.168.1.1 is at my MAC" (ARP), or the same
+for the router's IPv6 addresses, and their traffic for the router comes to it
+(a laptop's neighbour cache takes one such packet). OpenWrt's firewall doesn't
+see this: it is bridged, not routed. Any other device on br-lan could do the
+same. `/usr/share/d0/router-guard.nft`, loaded by `/etc/init.d/d0` with
+br-lan's addresses (as at d0's start), drops from every port of br-lan
+(desktops, Wi-Fi, wired devices; the router's own frames don't come in on a
+port):
+
+- ARP whose sender is one of the router's IPv4 addresses;
+- IPv6 from one of the router's addresses (a neighbour solicitation from it
+  updates others' caches too), and neighbour advertisements for one.
+
+Only br-lan (`meta ibrname`): an upstream network on another bridge (br-wan)
+may use the same addresses. Nothing else is filtered: a desktop can still pass
+for another device on br-lan, or answer DHCP and send router advertisements.
+Needs `kmod-nft-bridge` (the package's dependency). Tested (QEMU, this build's
+kernel): without it a desktop's or a laptop's announcement makes the other
+take its MAC for 192.168.1.1 (and the desktop's for fd31::1), with it the
+router's; an upstream gateway's ARP for its own 192.168.1.1 still crosses
+br-wan; normal traffic is unchanged.
+
 ### KDE Plasma in a desktop
 
 Plasma runs nested like sway: KWin is a Wayland client of d0 (it

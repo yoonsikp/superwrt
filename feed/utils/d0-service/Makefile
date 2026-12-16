@@ -10,6 +10,8 @@ define Package/d0-service
   SECTION:=utils
   CATEGORY:=Utilities
   TITLE:=Desktop slots: starts d0 (the compositor) and the desktops, shares sound
+  # kmod-nft-bridge: meta (ibrname) in the bridge family, for router-guard.nft
+  DEPENDS:=+kmod-nft-bridge
   PKGARCH:=all
 endef
 
