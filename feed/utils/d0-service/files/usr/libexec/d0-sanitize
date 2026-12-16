@@ -8,6 +8,7 @@ FOLDER/grants   what root gives the slot (d0-start writes it from /etc/config/d0
         share NAME:PATH the host's folder PATH, in the desktop at /mnt/d0/NAME
                         (or just PATH: NAME is then its last part)
         share_idmap NAME:PATH   the same for one disk, its owners being the desktop's own
+        ipvlan DEVICE   an extra interface on the host's DEVICE: d0-net's, not used here
 stdout  common.conf, the slot's ID range, the rootfs (ID-mapped, nodev), the reboot hook and the slot's folders
         (always, whatever the file says), then the file's approved lines in their order, then what
         makes common.conf fit an unprivileged container, and the device rules
@@ -135,6 +136,8 @@ def grants(folder):
             names.append(value)
         elif kind in ("share", "share_idmap"):
             shares.append((kind, value))
+        elif kind == "ipvlan":
+            pass   # d0-net's (LXC's start-host hook), which reads the same file
         else:
             sys.exit(f"d0-sanitize: {folder}/grants: {line!r}?")
     if not desktops:

@@ -322,6 +322,9 @@ check("allow: all four", EVERYTHING, [mount for rule, mount in ASKS.values()], 0
 check("allow: nothing in the list, nothing passes", EVERYTHING, [], 8, grants=D)
 check("allow none: before all others in the list", EVERYTHING, [], 8, grants=D + "allow gpu\nallow none\nallow fuse\n")
 check("allow: allowed but not asked for adds nothing", "", [], 0, grants=D + "allow gpu\nallow fuse\nallow tun\nallow kvm\n")
+check("ipvlan: a grant for d0-net, nothing here", "", [], 0, grants=D + "ipvlan phy0-sta0\nipvlan eth1\n")
+check("ipvlan: the file can't add an interface itself", "lxc.net.1.type = ipvlan\nlxc.net.1.link = phy0-sta0\n",
+      [], 2, grants=D + "ipvlan phy0-sta0\n")
 check("allow: a mount without 'optional' passes too, as written", "lxc.mount.entry = /dev/net/tun dev/net/tun none bind,create=file\n",
       ["lxc.mount.entry = /dev/net/tun dev/net/tun none bind,create=file 0 0"], 0, grants=D + "allow tun\n")
 
