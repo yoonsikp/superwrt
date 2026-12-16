@@ -106,10 +106,11 @@ size, delay): `/etc/uxplay.conf`, then `pkill uxplay` (init starts it again).
 There is no apk: rebuild to update.
 
 Phones find it through Avahi (with D-Bus, started by init), on every
-interface. The network is dhcpcd's (`/etc/dhcpcd.conf`): every `ethN`, also
-one that appears later. A second interface `eth1`, e.g. a macvlan on the
-host's upstream network, gets an address there but no default route or DNS
-(those stay `eth0`'s, through OpenWrt): phones on both networks see it.
+interface. The network is dhcpcd's (`/etc/dhcpcd.conf`): `eth0` and d0's
+extra interfaces, `d0-DEVICE` (on the host's DEVICE, e.g. `d0-phy0-sta0`),
+also one that appears later. An extra interface gets an address on its
+network but no default route or DNS (those stay `eth0`'s, through OpenWrt):
+phones on both networks see it.
 IPv6 link-local addresses aren't made from the MAC (a dhcpcd hook), so an
 ipvlan, which shares the host's MAC, doesn't take the host's.
 

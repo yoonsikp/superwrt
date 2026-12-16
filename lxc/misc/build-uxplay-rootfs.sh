@@ -1,6 +1,6 @@
 #!/bin/sh
 # A UxPlay (AirPlay mirroring) LXC image: Alpine x86_64, as small as it gets. No OpenRC or apk: BusyBox's
-# init starts dhcpcd, D-Bus, Avahi (UxPlay's mDNS, on every interface: eth0, and eth1 if the desktop has one)
+# init starts dhcpcd, D-Bus, Avahi (UxPlay's mDNS, on every interface: eth0, and d0-* if the desktop has any)
 # and /etc/init.d/uxplay, which runs UxPlay as user uxplay (1000) on the slot's
 # Wayland socket and PulseAudio. Video: VA-API on Intel (iHD, i965) and AMD (radeonsi), else FFmpeg.
 # Built here, without -march=native (CPUs without AVX): UxPlay, FFmpeg (its four decoders only),
@@ -245,17 +245,18 @@ cat > "$ROOT/etc/inittab" <<'EOF'
 ::respawn:/etc/init.d/uxplay
 EOF
 cat > "$ROOT/etc/dhcpcd.conf" <<'EOF'
-# dhcpcd (init, -b: in the background): every ethN, brought up when it appears; IPv6 router
-# advertisements handled here, not by the kernel
+# dhcpcd (init, -b: in the background): eth0 and d0's extra interfaces, brought up when they
+# appear; IPv6 router advertisements handled here, not by the kernel
 hostname
-allowinterfaces eth*
+allowinterfaces eth0 d0-*
 option domain_name_servers, domain_name, domain_search, rapid_commit
 require dhcp_server_identifier
 slaac private
 noipv4ll
-# eth1, if the desktop has one (e.g. on the host's upstream network): an address there, so AirPlay
-# clients on that network find UxPlay; the default route and DNS stay eth0's (OpenWrt's)
-interface eth1
+# d0-DEVICE: an extra interface d0 gave the desktop on another network (on the host's DEVICE,
+# e.g. d0-phy0-sta0): an address there, so AirPlay clients on that network find UxPlay; the
+# default route and DNS stay eth0's (OpenWrt's)
+interface d0-*
 	nogateway
 	nohook resolv.conf
 	broadcast
