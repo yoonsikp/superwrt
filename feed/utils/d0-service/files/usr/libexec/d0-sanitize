@@ -9,7 +9,7 @@ FOLDER/grants   what root gives the slot (d0-start writes it from /etc/config/d0
                         (or just PATH: NAME is then its last part)
         share_idmap NAME:PATH   the same for one disk, its owners being the desktop's own
         ipvlan DEVICE   an extra interface on the host's DEVICE: d0-net's, not used here
-stdout  common.conf, the slot's ID range, the rootfs (ID-mapped, nodev), the reboot hook and the slot's folders
+stdout  common.conf, the slot's ID range, the rootfs (ID-mapped, nodev), the hooks (d0-net, d0-reboot) and the slot's folders
         (always, whatever the file says), then the file's approved lines in their order, then what
         makes common.conf fit an unprivileged container, and the device rules
 stderr  each line left out, as  NAME: left out: LINE
@@ -182,6 +182,8 @@ def sanitize(text, slot, name, desktops, allowed, shares=()):
         # nodev: a default only. The desktop's root can remount without it (tested); what keeps
         # a device file that came with the rootfs from being opened is the device rules below.
         "lxc.rootfs.options = idmap=container,nodev",
+        "lxc.hook.start-host = /usr/libexec/d0-net",     # extra interfaces (list ipvlan)
+        "lxc.hook.post-stop = /usr/libexec/d0-net",      # before d0-reboot: that one fails on a reboot
         "lxc.hook.post-stop = /usr/libexec/d0-reboot",   # LXC's own reboot loses the rootfs options
         f"lxc.mount.entry = {RUN}/{slot}/slot mnt/slot none bind,create=dir 0 0",
         f"lxc.mount.entry = {RUN}/{slot}/dev mnt/dev none bind,ro,create=dir 0 0",

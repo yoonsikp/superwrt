@@ -11,7 +11,8 @@ define Package/d0-service
   CATEGORY:=Utilities
   TITLE:=Desktop slots: starts d0 (the compositor) and the desktops, shares sound
   # kmod-nft-bridge: meta (ibrname) in the bridge family, for br-lan-guard.nft
-  DEPENDS:=+kmod-nft-bridge
+  # kmod-ipvlan, ip-full (ipvlan's mode, ip netns): for d0-net
+  DEPENDS:=+kmod-nft-bridge +kmod-ipvlan +ip-full
   PKGARCH:=all
 endef
 

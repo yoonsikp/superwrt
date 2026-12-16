@@ -97,6 +97,7 @@ else
 	config_list_foreach "$slot" allow grant allow
 	config_list_foreach "$slot" share grant_share
 	config_list_foreach "$slot" share_idmap grant_idmap
+	config_list_foreach "$slot" ipvlan grant ipvlan
 	# LXC gets what d0-sanitize makes of NAME's config; the lines left out are reported
 	if /usr/libexec/d0-sanitize "$slot" "$name" "$RUNLXC/$name" \
 		< "$DESKTOPS_PATH/$name/config" > "$RUNLXC/$name/config"; then
