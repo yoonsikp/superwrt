@@ -1,6 +1,6 @@
 #!/bin/sh
 # A UxPlay (AirPlay mirroring) LXC image: Alpine x86_64, as small as it gets. No OpenRC or apk: BusyBox's
-# init starts DHCP, D-Bus, Avahi (UxPlay's mDNS, on every interface: eth0, and eth1 if the desktop has one)
+# init starts dhcpcd, D-Bus, Avahi (UxPlay's mDNS, on every interface: eth0, and eth1 if the desktop has one)
 # and /etc/init.d/uxplay, which runs UxPlay as user uxplay (1000) on the slot's
 # Wayland socket and PulseAudio. Video: VA-API on Intel (iHD, i965) and AMD (radeonsi), else FFmpeg.
 # Built here, without -march=native (CPUs without AVX): UxPlay, FFmpeg (its four decoders only),
@@ -40,7 +40,8 @@ BUILD_PACKAGES="git patch build-base ccache cmake nasm meson ninja pkgconf pytho
 	libplist-dev wayland-dev wayland-protocols avahi-dev avahi-compat-libdns_sd \
 	gstreamer-dev gst-plugins-base-dev gst-plugins-good gst-plugins-bad"
 # The image: these, and the libraries the copied files need (by soname)
-PACKAGES="alpine-baselayout busybox gstreamer gstreamer-tools intel-media-driver libva-intel-driver dbus avahi"
+PACKAGES="alpine-baselayout busybox gstreamer gstreamer-tools intel-media-driver libva-intel-driver dbus avahi \
+	dhcpcd"
 # Plugins (libgstNAME.so) for appsrc, h264parse, vah264dec, vapostproc, avdec_*, videoconvert, videoscale,
 # waylandsink, audioconvert, audioresample, volume, level, pulsesink. playback, autodetect: unused here,
 # but UxPlay checks for them at start
@@ -227,8 +228,8 @@ EOF
 run "sh prune.sh $IMAGE" "pruning"
 
 # 9. The image's files. Boot without OpenRC: BusyBox's init (lxc-stop: SIGPWR) mounts /run and /tmp, brings
-#    up lo, starts DHCP on eth0 and eth1 (IPv6: the kernel's SLAAC), D-Bus and Avahi, and runs UxPlay, again
-#    whenever it ends
+#    up lo, starts dhcpcd (every ethN, also those that appear later), D-Bus and Avahi, and runs UxPlay,
+#    again whenever it ends
 ROOT=$BUILD_ROOT$IMAGE
 run "chroot $IMAGE adduser -D -u 1000 -s /sbin/nologin -g UxPlay uxplay" "adduser"
 cat > "$ROOT/etc/inittab" <<'EOF'
@@ -236,20 +237,38 @@ cat > "$ROOT/etc/inittab" <<'EOF'
 ::sysinit:/bin/mount -t tmpfs -o mode=755,nosuid,nodev tmpfs /run
 ::sysinit:/bin/mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /tmp
 ::sysinit:/sbin/ip link set lo up
-::sysinit:/sbin/udhcpc -b -i eth0 -x "hostname:$(hostname)"
+::sysinit:/sbin/dhcpcd -b
 ::sysinit:/usr/bin/dbus-uuidgen --ensure
 ::sysinit:/bin/mkdir -p /run/dbus
 ::sysinit:/usr/bin/dbus-daemon --system
 ::sysinit:/usr/sbin/avahi-daemon -D
-# once: not waited for (udhcpc waits up to 9 s for a lease, e.g. with the upstream network unplugged)
-::once:/etc/init.d/eth1
 ::respawn:/etc/init.d/uxplay
 EOF
-mkdir -p -- "$ROOT/etc/udhcpc"
-cat > "$ROOT/etc/udhcpc/udhcpc.conf" <<'EOF'
-# Alpine's udhcpc script: eth1 gets an address, but the default route and DNS stay eth0's (OpenWrt's)
-NO_GATEWAY="eth1"
-NO_DNS="eth1"
+cat > "$ROOT/etc/dhcpcd.conf" <<'EOF'
+# dhcpcd (init, -b: in the background): every ethN, brought up when it appears; IPv6 router
+# advertisements handled here, not by the kernel
+hostname
+allowinterfaces eth*
+option domain_name_servers, domain_name, domain_search, rapid_commit
+require dhcp_server_identifier
+slaac private
+noipv4ll
+# eth1, if the desktop has one (e.g. on the host's upstream network): an address there, so AirPlay
+# clients on that network find UxPlay; the default route and DNS stay eth0's (OpenWrt's)
+interface eth1
+	nogateway
+	nohook resolv.conf
+	broadcast
+EOF
+cat > "$ROOT/usr/lib/dhcpcd/dhcpcd-hooks/05-addr-gen" <<'EOF'
+# fe80 addresses not built from the MAC (an ipvlan shares the host's MAC, its fe80 would be the
+# host's). Down and up again: the address is made when the link comes up (LXC may have brought it
+# up already, and dhcpcd only brings up a link that was down when it started)
+if [ "$reason" = PREINIT ]; then
+	ip link set "$interface" down
+	echo 3 > "/proc/sys/net/ipv6/conf/$interface/addr_gen_mode"
+	ip link set "$interface" up
+fi
 EOF
 cat > "$ROOT/etc/uxplay.conf" <<'EOF'
 # /etc/init.d/uxplay's settings (after a change: pkill uxplay)
@@ -268,17 +287,6 @@ LATENESS=25
 ARGS=
 EOF
 mkdir -p -- "$ROOT/etc/init.d"
-cat > "$ROOT/etc/init.d/eth1" <<'EOF'
-#!/bin/sh
-# eth1, if the desktop has one (a macvlan on the host's upstream network): an address there, so AirPlay
-# clients on that network find UxPlay, but no default route (IPv4: udhcpc.conf, IPv6: here)
-ip link show eth1 >/dev/null 2>&1 || exit 0
-ip link set eth1 down   # drops whatever IPv6 took while it was up (addresses, routes, routers)
-echo 0 > /proc/sys/net/ipv6/conf/eth1/accept_ra_defrtr
-ip link set eth1 up
-exec udhcpc -b -i eth1 -x "hostname:$(hostname)"
-EOF
-chmod 755 "$ROOT/etc/init.d/eth1"
 cat > "$ROOT/etc/init.d/uxplay" <<EOF
 #!/bin/sh
 # UxPlay as user uxplay: its window on the slot's Wayland socket, its sound to the slot's PulseAudio.
@@ -322,7 +330,7 @@ cat > "$ROOT/tmp/check.sh" <<'EOF'
 set -eu
 export HOME=/tmp
 for file in /usr/local/bin/uxplay /usr/bin/gst-* /usr/libexec/gstreamer-1.0/* /usr/lib/gstreamer-1.0/*.so \
-	/usr/lib/dri/*.so /usr/bin/dbus-daemon /usr/sbin/avahi-daemon; do
+	/usr/lib/dri/*.so /usr/bin/dbus-daemon /usr/sbin/avahi-daemon /sbin/dhcpcd; do
 	if /lib/ld-musl-x86_64.so.1 --list "$file" | grep "not found"; then echo "in $file"; exit 1; fi
 done
 /lib/ld-musl-x86_64.so.1 --list /usr/local/bin/uxplay | grep -q libdns_sd || { echo "uxplay: not Avahi's mDNS"; exit 1; }

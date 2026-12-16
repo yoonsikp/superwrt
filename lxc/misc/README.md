@@ -96,7 +96,7 @@ slot must be free in `/etc/config/d0` and the `d0` service started:
 ## The UxPlay image
 
 `build-uxplay-rootfs.sh` makes a desktop with no login and no desktop of its
-own: BusyBox's init starts DHCP and UxPlay, which shows the phone's screen
+own: BusyBox's init starts dhcpcd and UxPlay, which shows the phone's screen
 fullscreen on the slot's workspace and plays its sound through the slot. It
 decodes with VA-API on Intel (iHD, i965; also `xe`) and AMD (radeonsi), else
 in software; `allow 'gpu'` in the slot. Its window keeps d0's screen on while
@@ -106,9 +106,12 @@ size, delay): `/etc/uxplay.conf`, then `pkill uxplay` (init starts it again).
 There is no apk: rebuild to update.
 
 Phones find it through Avahi (with D-Bus, started by init), on every
-interface. A second interface `eth1`, e.g. a macvlan on the host's upstream
-network, gets an address by DHCP but no default route or DNS (those stay
-`eth0`'s, through OpenWrt): phones on both networks see it.
+interface. The network is dhcpcd's (`/etc/dhcpcd.conf`): every `ethN`, also
+one that appears later. A second interface `eth1`, e.g. a macvlan on the
+host's upstream network, gets an address there but no default route or DNS
+(those stay `eth0`'s, through OpenWrt): phones on both networks see it.
+IPv6 link-local addresses aren't made from the MAC (a dhcpcd hook), so an
+ipvlan, which shares the host's MAC, doesn't take the host's.
 
 ## Notes
 
