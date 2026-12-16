@@ -125,6 +125,7 @@ config slot '2'
 	list allow 'none'         # disable all devices (priority)
 	list share 'my_mount:/mnt/share/'   # appears as /mnt/d0/my_mount in the desktop
 	list share_idmap ''        # idmapped version of above
+	list ipvlan 'phy0-sta0'    # an extra interface on this uplink: d0-phy0-sta0 in the desktop
 ```
 
 The sway configuration can be changed at `/etc/d0/sway_config`.

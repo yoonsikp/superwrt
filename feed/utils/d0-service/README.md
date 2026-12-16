@@ -18,10 +18,12 @@ etc/hotplug.d/block/05-mnt-shared         disks mounted under /mnt later reach t
 etc/init.d/mount_propagate                boot waits here until that script has run
 etc/d0/sway_config                        local sway settings for d0
 etc/hotplug.d/{input,drm}/50-d0-device    a device came or went: usr/libexec/d0-devices again
+etc/hotplug.d/net/50-d0-net               a granted network device came back: usr/libexec/d0-net again
 usr/libexec/d0-devices                    which input devices and GPU cards d0 gets
 usr/libexec/d0-sanitize                   a desktop's config, filtered for LXC (../tests)
 usr/libexec/d0-fnv1a                      the hash in the socket name of a container with a long name
 usr/libexec/d0-reboot                     a desktop rebooted from inside: started again (LXC's post-stop hook)
+usr/libexec/d0-net                        a desktop's extra interfaces, list ipvlan (LXC's start-host, post-stop hooks)
 usr/bin/d0-ls                             each slot's desktop: running, stopped, missing
 usr/bin/d0-start                          d0-start NAME [--unsafe]: starts a desktop (through d0-sanitize, or as its config says)
 usr/bin/d0-stop                           d0-stop NAME [-t SECONDS]

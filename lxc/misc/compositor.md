@@ -346,6 +346,35 @@ take its MAC for 192.168.1.1 (and the desktop's for fd31::1), with it the
 router's; an upstream gateway's ARP for its own 192.168.1.1 still crosses
 br-wan; normal traffic is unchanged.
 
+### Extra interfaces: list ipvlan
+
+`list ipvlan 'DEVICE'` in a slot gives its desktop an interface on the host's
+DEVICE, an uplink such as a Wi-Fi client (`phy0-sta0`): an ipvlan (mode l2,
+private), `d0-DEVICE` inside (at most 15 characters, else left out). It shares
+the host's MAC address, so it works where a network accepts one MAC per
+device, and has its own addresses there: phones on that network find and
+reach the desktop (e.g. UxPlay). The desktop's root sets it up like any
+interface; the UxPlay image takes an address there but keeps its default
+route and DNS on `eth0`.
+
+- `/usr/libexec/d0-net`, LXC's start-host hook (`d0-sanitize` writes it),
+  names the desktop's network namespace `d0-NAME` and adds the interfaces;
+  its post-stop hook removes the name. When DEVICE comes back (a wireless
+  restart deletes its ipvlans), `/etc/hotplug.d/net/50-d0-net` adds them again.
+- The desktop is a full device on that network, outside OpenWrt's firewall:
+  it can pass for other devices there. Not for the router: `patches/0005`
+  gives an address of the router's namespace to the router, whatever a
+  desktop's ipvlan holds.
+- Uplinks only, never br-lan or an access point: there other devices send to
+  the router to reach any address, and a desktop holding that address would
+  get their traffic (refused for br-lan; a bridge's port can't have one).
+
+Tested (QEMU, this build's kernel and patched ipvlan, the UxPlay image's
+dhcpcd): the desktop gets `d0-wan0` and an address on it, no default route or
+DNS from it; the uplink removed and back, the hotplug script adds it again.
+An unprivileged desktop holding the router's address on it doesn't answer for
+it, can't move the interface out and can't make an ipvlan of its own.
+
 ### KDE Plasma in a desktop
 
 Plasma runs nested like sway: KWin is a Wayland client of d0 (it
