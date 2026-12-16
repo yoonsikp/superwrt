@@ -328,7 +328,7 @@ to the other devices: announce "192.168.1.1 is at my MAC" (ARP), or the same
 for the router's IPv6 addresses, and their traffic for the router comes to it
 (a laptop's neighbour cache takes one such packet). OpenWrt's firewall doesn't
 see this: it is bridged, not routed. Any other device on br-lan could do the
-same. `/usr/share/d0/router-guard.nft`, loaded by `/etc/init.d/d0` with
+same. `/usr/share/d0/br-lan-guard.nft`, loaded by `/etc/init.d/d0` with
 br-lan's addresses (as at d0's start), drops from every port of br-lan
 (desktops, Wi-Fi, wired devices; the router's own frames don't come in on a
 port):

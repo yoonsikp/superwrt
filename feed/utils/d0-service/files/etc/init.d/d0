@@ -163,14 +163,14 @@ start() {
 	done
 }
 
-# Only the router is the router on br-lan (/usr/share/d0/router-guard.nft), with its
+# Only the router is the router on br-lan (/usr/share/d0/br-lan-guard.nft), with its
 # addresses as they are now. Loaded again at each start (replacing it), left loaded at stop:
 # it covers containers started by hand too. From a file: nft -f - needs /dev/stdin.
 router_guard() {
 	local f
 	f=$(mktemp)
 	{
-		cat /usr/share/d0/router-guard.nft
+		cat /usr/share/d0/br-lan-guard.nft
 		# each address of br-lan (the word after inet/inet6, without /prefix): an element
 		ip -4 addr show dev br-lan 2>/dev/null |
 			awk '$1 == "inet" { sub("/.*", "", $2); print "add element bridge d0 router4 { " $2 " }" }'
