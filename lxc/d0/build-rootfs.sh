@@ -14,7 +14,14 @@ ALPINE=${ALPINE:-3.23} MIRROR=${MIRROR:-https://dl-cdn.alpinelinux.org/alpine} A
 EXTRA_CA=${EXTRA_CA:-} MESA_LLVM=${MESA_LLVM:-} SWAY_SOURCE=${SWAY_SOURCE:-}
 # jetbrains font: the login terminal (the cursor theme: rootfs/usr/share/icons, below);
 # droid-nonlatin: CJK, Arabic, Hebrew, Thai, … in title bars (DejaVu has none; 13 MB, font-noto-cjk is 89 MB)
-PACKAGES="sway seatd foot mesa-dri-gallium libinput font-dejavu font-droid-nonlatin font-jetbrains-mono-vf socat tini swayidle"
+PACKAGES="sway seatd foot mesa-dri-gallium libinput font-dejavu font-droid-nonlatin font-jetbrains-mono-vf socat tini swayidle pamixer"
+# pamixer (the volume keys) comes with PulseAudio's client library and all that links (7.4 MB). Of it,
+# what pamixer never loads (3.5 MB), deleted in step 7:
+PAMIXER_UNUSED="usr/share/alsa usr/bin/aserver usr/bin/sndfile-* \
+	usr/lib/libasound.so.* usr/lib/libatopology.so.* usr/lib/libgomp.so.* usr/lib/libltdl.so* \
+	usr/lib/liborc-0.4.so.* usr/lib/libout123.so.* usr/lib/libpulse-simple.so.* usr/lib/libsoxr*.so.* \
+	usr/lib/libspeexdsp.so.* usr/lib/libsyn123.so.* usr/lib/libtdb.so.* usr/lib/libvorbisfile.so.* \
+	usr/lib/pulseaudio/libpulsecore-*.so usr/lib/pulseaudio/libpulsedsp.so"
 BUILD_DEPS="build-base wayland-dev wayland-protocols pkgconf"
 # sway and Mesa: the same sources as Alpine's packages (aports, 3.23)
 SWAY_VERSION=1.11
@@ -155,7 +162,10 @@ cp -R "$HERE/rootfs/." "$ROOT/"
 chmod 755 "$ROOT/usr/local/bin/"* "$ROOT/usr/local/sbin/"*
 chmod 644 "$ROOT/etc/sway/config" "$ROOT/etc/sway/local.conf"
 
-# 7. Build-only state out, a record of what's in
+# 7. Build-only state out, a record of what's in. Last of the chroot: the files pamixer doesn't load
+#    (other packages' builds above still had them); it has to start without them
+run "cd / && rm -rf $PAMIXER_UNUSED && pamixer --version >/dev/null" ||
+	die "pamixer doesn't start without PAMIXER_UNUSED (an Alpine update?)"
 if [ -n "$EXTRA_CA" ]; then
 	for f in $CA_FILES; do
 		s=$WORK/$(echo "$f" | tr / _)
@@ -167,6 +177,7 @@ rm -rf "$ROOT/etc/resolv.conf" "$ROOT/var/cache/apk/"* "$ROOT/root/.ash_history"
 	echo "# d0 rootfs, built $(date -u +%Y-%m-%dT%H:%M:%SZ): Alpine $(cat "$ROOT/etc/alpine-release"), $(run 'sway --version')"
 	echo "# sway rebuilt with $SWAY_PATCHES"
 	if [ "$MESA_LLVM" = 1 ]; then echo "# Mesa: Alpine's, with LLVM"; else echo "# Mesa $MESA_VERSION without LLVM"; fi
+	echo "# pamixer's packages without the files it doesn't load (PAMIXER_UNUSED)"
 	awk '/^P:/ { p = substr($0, 3) } /^V:/ { print p "-" substr($0, 3) }' "$ROOT/lib/apk/db/installed" | sort
 } > "$ROOT/etc/d0.packages"
 cleanup; trap - EXIT INT TERM
