@@ -23,6 +23,13 @@ seat * hide_cursor 3000
 # Screens off after 10 minutes without a key press or pointer move, on again at the next one
 exec swayidle -w timeout 600 'swaymsg "output * power off"' resume 'swaymsg "output * power on"'
 
+# Volume keys: the host's output in steps of 5 %, up to 100 %, and mute, for all
+# desktops (pamixer through d0's own sound socket: playback and volume only)
+set $pamixer PULSE_SERVER=unix:/run/audio/0/native pamixer
+bindsym --locked --inhibited XF86AudioRaiseVolume exec $pamixer -i 5
+bindsym --locked --inhibited XF86AudioLowerVolume exec $pamixer -d 5
+bindsym --locked --inhibited XF86AudioMute        exec $pamixer -t
+
 # Brightness keys (laptop screen; /etc/init.d/backlight, d0's config), in
 # steps of a tenth, never fully dark:
 bindsym XF86MonBrightnessUp   exec sh -c 'b=/run/backlight; m=$(cat $b/max_brightness); n=$(( $(cat $b/brightness) + m / 10 )); [ $n -gt $m ] && n=$m; echo $n > $b/brightness'
