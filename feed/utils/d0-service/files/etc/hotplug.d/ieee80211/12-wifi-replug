@@ -1,0 +1,24 @@
+#!/bin/sh
+# A radio came back (e.g. a USB Wi-Fi replugged): netifd still has its wifi-device up, with
+# interfaces that went with the old phy, so that wifi-device is set up again.
+[ "$ACTION" = add ] || exit 0
+. /lib/functions.sh
+
+restart_stale() {
+	local radio=$1 path ifname
+	config_get path "$radio" path
+	case $DEVPATH in
+	"/devices/$path/ieee80211/"*) ;;
+	*) return ;;
+	esac
+	for ifname in $(ubus call network.wireless status | jsonfilter -e "@.$radio.interfaces[*].ifname"); do
+		[ -e "/sys/class/net/$ifname" ] && continue
+		wifi down "$radio"
+		wifi up "$radio"
+		return
+	done
+}
+
+config_load wireless
+config_foreach restart_stale wifi-device
+exit 0
