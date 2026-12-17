@@ -12,8 +12,10 @@
 #   	share_idmap: the same for one disk with owners (ext4, ZFS...), which are then the
 #   	       desktop's own: its user 1000 is the disk's 1000. The disk has to be mounted
 #   	       with nosuid,nodev, before the desktop starts.
-#   	ipvlan: a host device (an uplink, e.g. 'phy0-sta0') the desktop gets an extra
-#   	       interface on: d0-phy0-sta0 inside, with its own address on that network.
+#   	ipvlan: a host device (an uplink, e.g. 'wlan-sta') the desktop gets an extra
+#   	       interface on: d0-wlan-sta inside, with its own address on that network.
+#   	       For a Wi-Fi interface, a name set with its 'option ifname' (wireless):
+#   	       the default one (phy1-sta0) follows the radio's number.
 #   	       A full device there, outside OpenWrt's firewall; not the router's addresses.
 
 config compositor '0'
