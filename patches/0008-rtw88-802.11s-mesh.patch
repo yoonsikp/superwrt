@@ -1,0 +1,119 @@
+mac80211: rtw88 does 802.11s mesh (v25.12.6)
+
+rtw88 (Realtek) has the code for a mesh interface, set up as an AP, but an
+encrypted mesh did not work on it. Four patches for the driver, added to
+the mac80211 package's own (package/kernel/mac80211/patches/rtl):
+
+002  mesh point is in the modes the driver announces, so a mesh interface
+     can be made.
+003  WIPHY_FLAG_IBSS_RSN: cfg80211 then takes a group key for each peer.
+     Without them the peers' broadcasts are dropped, and no path is found.
+004  those group keys (mesh, ad-hoc) are left to mac80211: the chip has one
+     slot for each key index, not one for each peer. Pairwise keys stay in
+     the chip.
+005  the chip's beacon filter is off for a mesh interface, as it is during
+     a scan: peers are found by their beacons.
+
+Tested on an RTL8723DU (rtw88_8723du) in a WPA3-SAE mesh with two peers.
+
+diff --git a/package/kernel/mac80211/patches/rtl/002-wifi-rtw88-announce-mesh-point.patch b/package/kernel/mac80211/patches/rtl/002-wifi-rtw88-announce-mesh-point.patch
+new file mode 100644
+index 0000000000..2afa6b3d35
+--- /dev/null
++++ b/package/kernel/mac80211/patches/rtl/002-wifi-rtw88-announce-mesh-point.patch
+@@ -0,0 +1,18 @@
++wifi: rtw88: announce mesh point
++
++rtw88 sets a mesh interface up as an AP (rtw_ops_add_interface) and keeps its
++beacon (rtw_add_rsvd_page_bcn), but leaves mesh point out of the modes it
++announces. With it there, a mesh interface can be made.
++
++--- a/drivers/net/wireless/realtek/rtw88/main.c
+++++ b/drivers/net/wireless/realtek/rtw88/main.c
++@@ -2276,7 +2276,8 @@ int rtw_register_hw(struct rtw_dev *rtwd
++ 
++ 	hw->wiphy->interface_modes = BIT(NL80211_IFTYPE_STATION) |
++ 				     BIT(NL80211_IFTYPE_AP) |
++-				     BIT(NL80211_IFTYPE_ADHOC);
+++				     BIT(NL80211_IFTYPE_ADHOC) |
+++				     BIT(NL80211_IFTYPE_MESH_POINT);
++ 	hw->wiphy->available_antennas_tx = hal->antenna_tx;
++ 	hw->wiphy->available_antennas_rx = hal->antenna_rx;
++ 
+diff --git a/package/kernel/mac80211/patches/rtl/003-wifi-rtw88-a-group-key-for-each-peer.patch b/package/kernel/mac80211/patches/rtl/003-wifi-rtw88-a-group-key-for-each-peer.patch
+new file mode 100644
+index 0000000000..b38ace0c91
+--- /dev/null
++++ b/package/kernel/mac80211/patches/rtl/003-wifi-rtw88-a-group-key-for-each-peer.patch
+@@ -0,0 +1,18 @@
++wifi: rtw88: a group key for each peer (WIPHY_FLAG_IBSS_RSN)
++
++cfg80211 only takes a group key with a peer's address from a driver that sets
++WIPHY_FLAG_IBSS_RSN. An encrypted mesh has one for each peer: without them
++the peers' broadcasts, path requests among them, are dropped.
++
++--- a/drivers/net/wireless/realtek/rtw88/main.c
+++++ b/drivers/net/wireless/realtek/rtw88/main.c
++@@ -2282,7 +2282,8 @@ int rtw_register_hw(struct rtw_dev *rtwd
++ 	hw->wiphy->available_antennas_rx = hal->antenna_rx;
++ 
++ 	hw->wiphy->flags |= WIPHY_FLAG_SUPPORTS_TDLS |
++-			    WIPHY_FLAG_TDLS_EXTERNAL_SETUP;
+++			    WIPHY_FLAG_TDLS_EXTERNAL_SETUP |
+++			    WIPHY_FLAG_IBSS_RSN;
++ 
++ 	hw->wiphy->features |= NL80211_FEATURE_SCAN_RANDOM_MAC_ADDR;
++ 	hw->wiphy->max_scan_ssids = RTW_SCAN_MAX_SSIDS;
+diff --git a/package/kernel/mac80211/patches/rtl/004-wifi-rtw88-mesh-and-ad-hoc-group-keys-in-software.patch b/package/kernel/mac80211/patches/rtl/004-wifi-rtw88-mesh-and-ad-hoc-group-keys-in-software.patch
+new file mode 100644
+index 0000000000..73a2feac58
+--- /dev/null
++++ b/package/kernel/mac80211/patches/rtl/004-wifi-rtw88-mesh-and-ad-hoc-group-keys-in-software.patch
+@@ -0,0 +1,21 @@
++wifi: rtw88: mesh and ad-hoc group keys in software
++
++In a mesh or an ad-hoc network each peer has a group key of its own. rtw88
++writes a group key to the default key slot of its index, where the peers'
++keys would replace each other. These group keys are left to mac80211; the
++pairwise keys stay in the chip.
++
++--- a/drivers/net/wireless/realtek/rtw88/mac80211.c
+++++ b/drivers/net/wireless/realtek/rtw88/mac80211.c
++@@ -558,6 +558,11 @@ static int rtw_ops_set_key(struct ieee80
++ 	u8 hw_key_idx;
++ 	int ret = 0;
++ 
+++	if ((vif->type == NL80211_IFTYPE_ADHOC ||
+++	     vif->type == NL80211_IFTYPE_MESH_POINT) &&
+++	    !(key->flags & IEEE80211_KEY_FLAG_PAIRWISE))
+++		return -EOPNOTSUPP;
+++
++ 	switch (key->cipher) {
++ 	case WLAN_CIPHER_SUITE_WEP40:
++ 		hw_key_type = RTW_CAM_WEP40;
+diff --git a/package/kernel/mac80211/patches/rtl/005-wifi-rtw88-beacons-for-a-mesh-interface.patch b/package/kernel/mac80211/patches/rtl/005-wifi-rtw88-beacons-for-a-mesh-interface.patch
+new file mode 100644
+index 0000000000..b8c8130689
+--- /dev/null
++++ b/package/kernel/mac80211/patches/rtl/005-wifi-rtw88-beacons-for-a-mesh-interface.patch
+@@ -0,0 +1,20 @@
++wifi: rtw88: other networks' beacons for a mesh interface
++
++The chip only passes beacons of its own BSSID unless mac80211 asks for all of
++them (FIF_BCN_PRBRESP_PROMISC, during a scan). A mesh interface finds its
++peers by their beacons and asks for frames of other networks
++(FIF_OTHER_BSS): the beacon filter is off then too.
++
++--- a/drivers/net/wireless/realtek/rtw88/mac80211.c
+++++ b/drivers/net/wireless/realtek/rtw88/mac80211.c
++@@ -305,8 +305,8 @@ static void rtw_ops_configure_filter(str
++ 		else
++ 			rtwdev->hal.rcr &= ~(BIT_AAP);
++ 	}
++-	if (changed_flags & FIF_BCN_PRBRESP_PROMISC) {
++-		if (*new_flags & FIF_BCN_PRBRESP_PROMISC)
+++	if (changed_flags & (FIF_BCN_PRBRESP_PROMISC | FIF_OTHER_BSS)) {
+++		if (*new_flags & (FIF_BCN_PRBRESP_PROMISC | FIF_OTHER_BSS))
++ 			rtwdev->hal.rcr &= ~(BIT_CBSSID_BCN | BIT_CBSSID_DATA);
++ 		else
++ 			rtwdev->hal.rcr |= BIT_CBSSID_BCN;
