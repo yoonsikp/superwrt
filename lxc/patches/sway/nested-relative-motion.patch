@@ -1,0 +1,82 @@
+cursor: when nested, the parent's position isn't relative motion for clients
+
+Nested in another compositor (a d0 desktop), wlroots' Wayland backend reports each movement of the
+parent's pointer twice: as the parent's position (motion_absolute) and as its relative motion
+(relative-pointer). sway made both into one pointer_motion each, which moves the cursor and sends
+clients relative motion; for the position, that motion is the distance from where sway's cursor
+was. While a client has the pointer locked (Blender, dragging), sway's cursor stays and the
+parent's moves on, so each position sent the whole distance since the lock again: the drag ran
+away. Now, for a pointer of the Wayland backend, the position only moves the cursor, and the
+parent's relative motion only goes to clients. Real pointers (libinput) are as before.
+
+Base: sway 1.12.
+--- a/sway/input/cursor.c	2026-12-18 08:24:29.494181839 +0000
++++ b/sway/input/cursor.c	2026-12-18 08:24:44.966914608 +0000
+@@ -5,6 +5,7 @@
+ #include <errno.h>
+ #include <time.h>
+ #include <strings.h>
++#include <wlr/backend/wayland.h>
+ #include <wlr/types/wlr_cursor.h>
+ #include <wlr/types/wlr_cursor_shape_v1.h>
+ #include <wlr/types/wlr_pointer.h>
+@@ -287,14 +288,16 @@
+ 	wl_event_source_timer_update(cursor->hide_source, cursor_get_timeout(cursor));
+ }
+ 
+-void pointer_motion(struct sway_cursor *cursor, uint32_t time_msec,
+-		struct wlr_input_device *device, double dx, double dy,
+-		double dx_unaccel, double dy_unaccel) {
++static void send_relative_motion(struct sway_cursor *cursor, uint32_t time_msec,
++		double dx, double dy, double dx_unaccel, double dy_unaccel) {
+ 	wlr_relative_pointer_manager_v1_send_relative_motion(
+ 		server.relative_pointer_manager,
+ 		cursor->seat->wlr_seat, (uint64_t)time_msec * 1000,
+ 		dx, dy, dx_unaccel, dy_unaccel);
++}
+ 
++static void pointer_move(struct sway_cursor *cursor, uint32_t time_msec,
++		struct wlr_input_device *device, double dx, double dy) {
+ 	// Only apply pointer constraints to real pointer input.
+ 	if (cursor->active_constraint && device->type == WLR_INPUT_DEVICE_POINTER) {
+ 		struct wlr_surface *surface = NULL;
+@@ -321,12 +324,26 @@
+ 	seatop_pointer_motion(cursor->seat, time_msec);
+ }
+ 
++void pointer_motion(struct sway_cursor *cursor, uint32_t time_msec,
++		struct wlr_input_device *device, double dx, double dy,
++		double dx_unaccel, double dy_unaccel) {
++	send_relative_motion(cursor, time_msec, dx, dy, dx_unaccel, dy_unaccel);
++	pointer_move(cursor, time_msec, device, dx, dy);
++}
++
+ static void handle_pointer_motion_relative(
+ 		struct wl_listener *listener, void *data) {
+ 	struct sway_cursor *cursor = wl_container_of(listener, cursor, motion);
+ 	struct wlr_pointer_motion_event *e = data;
+ 	cursor_handle_activity_from_device(cursor, &e->pointer->base);
+ 
++	// Nested: the parent's motion goes to clients; its position moves the cursor
++	if (wlr_input_device_is_wl(&e->pointer->base)) {
++		send_relative_motion(cursor, e->time_msec, e->delta_x, e->delta_y,
++			e->unaccel_dx, e->unaccel_dy);
++		return;
++	}
++
+ 	pointer_motion(cursor, e->time_msec, &e->pointer->base, e->delta_x,
+ 		e->delta_y, e->unaccel_dx, e->unaccel_dy);
+ }
+@@ -345,6 +362,12 @@
+ 	double dx = lx - cursor->cursor->x;
+ 	double dy = ly - cursor->cursor->y;
+ 
++	// Nested: the cursor goes to the parent's position; that is no motion for clients
++	if (wlr_input_device_is_wl(&event->pointer->base)) {
++		pointer_move(cursor, event->time_msec, &event->pointer->base, dx, dy);
++		return;
++	}
++
+ 	pointer_motion(cursor, event->time_msec, &event->pointer->base, dx, dy,
+ 		dx, dy);
+ }

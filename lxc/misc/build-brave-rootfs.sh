@@ -81,7 +81,8 @@ echo 'net.ipv4.ping_group_range = 0 65535' > "$FILES/etc/sysctl.d/60-ping.conf"
 curl -fsS -o "$META/brave.gpg" $BRAVE/brave-browser-archive-keyring.gpg
 
 # Patched wlroots and sway (../patches/wlroots, ../patches/sway): the nested sway sharp at d0's scale, its
-# cursor, and a playing video keeping d0's screen on (idle inhibition passed on). Debian's source packages
+# cursor, a playing video keeping d0's screen on (idle inhibition passed on), and a locked pointer's motion
+# (Blender's drags) as d0 sends it. Debian's source packages
 # with the patches, built in a throwaway chroot of the same release (nothing kept but the two .debs):
 # wlroots first, installed there, then sway against it, depending on that exact version
 WLR=$HERE/../patches/wlroots
@@ -96,18 +97,19 @@ cd /root && cp $(ls libwlroots-*.deb | grep -E '^libwlroots-[0-9.]+_') libwlroot
 apt-get install -y ./libwlroots.deb ./libwlroots-*-dev_*.deb
 lib=$(dpkg-deb -f libwlroots.deb Package) v=$(dpkg-deb -f libwlroots.deb Version)
 apt-get source sway && cd sway-*/ && apt-get build-dep -y .
-patch -p1 < ../sway-idle-inhibit-forward.patch
+for p in idle-inhibit-forward nested-relative-motion; do patch -p1 < ../sway-$p.patch; done
 # needs our wlroots (wlr_wl_output_set_idle_inhibit); no -Werror: a newer libinput warns about sway's code
 sed -i "/^Package: sway\$/,/^Depends:/ s/^Depends:\$/Depends:\n $lib (>= $v),/" debian/control
 sed -i 's/dh_auto_configure -- --libexecdir=lib$/& -Dwerror=false/' debian/rules
 grep -q "$lib (>= $v)" debian/control && grep -q werror=false debian/rules
-dch -l +superwrt "idle inhibition passed on to the parent compositor (needs $lib $v)"
+dch -l +superwrt "idle inhibition passed on to the parent compositor (needs $lib $v), its position no relative motion"
 dpkg-buildpackage -b -uc -us
 cd /root && cp sway_*_amd64.deb sway.deb
 EOF
 mmdebstrap --mode=unshare --variant=buildd --arch=amd64 --include=devscripts \
 	--customize-hook="copy-in $WLR/mr5395-nested-hidpi.patch $WLR/mr5395-cursor.patch $WLR/idle-inhibit-forward.patch $META/desktop-build.sh /root" \
 	--customize-hook="upload $HERE/../patches/sway/idle-inhibit-forward.patch /root/sway-idle-inhibit-forward.patch" \
+	--customize-hook="upload $HERE/../patches/sway/nested-relative-motion.patch /root/sway-nested-relative-motion.patch" \
 	--customize-hook='chroot "$1" sh /root/desktop-build.sh' \
 	--customize-hook="download /root/libwlroots.deb $META/libwlroots.deb" \
 	--customize-hook="download /root/sway.deb $META/sway.deb" \
