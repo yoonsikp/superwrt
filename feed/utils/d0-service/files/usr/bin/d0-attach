@@ -1,17 +1,25 @@
 #!/bin/sh
-# d0-attach NAME [COMMAND...]: a shell in the running desktop NAME, or COMMAND.
+# d0-attach [NAME] [-- COMMAND...]: a shell in the running desktop NAME, or COMMAND. Without NAME: in d0.
 . /lib/functions.sh
 config_load d0
 . /lib/functions/d0.sh
 RUNLXC=/run/d0-lxc/lxc   # LXC's folder for the desktops d0-start starts
 die() { echo "d0-attach: $*" >&2; exit 1; }
 
-name=$1
-[ -n "$name" ] || die "usage: d0-attach NAME [COMMAND...]"
-is_name "$name" || die "'$name' isn't a desktop's name"
-
-folder=$(home "$name") || die "$name isn't running"   # home: the folder it runs from
-shift
-# --clear-env: nothing of this shell's environment goes into the desktop
+case $1 in
+''|--)   # no name: d0 itself (/etc/config/d0: path)
+	config_get D0_PATH 0 path /rom/usr/share/lxc-system/d0
+	folder=${D0_PATH%/*} name=${D0_PATH##*/}
+	running_in "$folder" "$name" || die "d0 isn't running"
+	;;
+*)
+	name=$1
+	is_name "$name" || die "'$name' isn't a desktop's name"
+	folder=$(home "$name") || die "$name isn't running"   # home: the folder it runs from
+	shift
+	;;
+esac
+[ "$1" = -- ] && shift   # the command after --
+# --clear-env: nothing of this shell's environment goes into the container
 set -- lxc-attach --clear-env --keep-var TERM -P "$folder" -n "$name" ${1:+--} "$@"
 exec "$@"

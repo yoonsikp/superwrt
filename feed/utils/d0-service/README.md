@@ -28,7 +28,7 @@ usr/libexec/d0-net                        a desktop's extra interfaces, list ipv
 usr/bin/d0-ls                             each slot's desktop: running, stopped, missing
 usr/bin/d0-start                          d0-start NAME [--unsafe]: starts a desktop (through d0-sanitize, or as its config says)
 usr/bin/d0-stop                           d0-stop NAME [-t SECONDS]
-usr/bin/d0-attach                         d0-attach NAME [COMMAND...]: a shell in a running desktop
+usr/bin/d0-attach                         d0-attach [NAME] [-- COMMAND...]: a shell in a running desktop, or in d0
 usr/share/d0/br-lan-guard.nft             only the router is the router on br-lan (etc/init.d/d0 loads it)
 lib/functions/d0.sh                       shared library functions
 lib/upgrade/keep.d/d0-service             kept across sysupgrade: machine-id, PulseAudio state
