@@ -91,6 +91,9 @@ set -e
 export DEBEMAIL=superwrt@localhost DEB_BUILD_OPTIONS=nocheck
 cd /root && apt-get source wlroots && cd wlroots-*/ && apt-get build-dep -y .
 for p in mr5395-nested-hidpi mr5395-cursor idle-inhibit-forward; do patch -p1 < ../$p.patch; done
+# no -Werror: a newer libinput has a switch type wlroots doesn't handle
+sed -i 's/dh_auto_configure -- -Dbackends=drm,libinput,x11$/& -Dwerror=false/' debian/rules
+grep -q werror=false debian/rules
 dch -l +superwrt "MR !5395 (nested HiDPI), its cursor fix, idle inhibition passed on to the parent"
 dpkg-buildpackage -b -uc -us
 cd /root && cp $(ls libwlroots-*.deb | grep -E '^libwlroots-[0-9.]+_') libwlroots.deb   # the library only
