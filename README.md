@@ -166,3 +166,4 @@ lxc/          - secure compositor, desktop patches, and container builder
   `lxc-create -t local` runs `sed -i` on each `templates` path without checks (`../` edits a host file,
   a symlink copies the host file it points to into the rootfs)
 - Send wlroots cursor fix upstream
+- Per-host fairness on a Wi-Fi WAN: cake `autorate-ingress` (`dual-dsthost nat`) on the WAN's incoming traffic
