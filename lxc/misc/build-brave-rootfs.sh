@@ -35,17 +35,18 @@ cat > "$FILES/etc/sway/config.d/90-brave.conf" <<'EOF'
 default_border none
 # Debian's bar (bar-0): the date and time, and the battery when there is one
 bar bar-0 status_command while b=$(cat /sys/class/power_supply/BAT*/capacity 2>/dev/null | head -n1); date +"${b:+[BAT:$b%]}[%Y-%m-%d %X]"; do sleep 1; done
-exec brave-origin-stable
+exec brave-origin
 EOF
-# Brave with its flags however it's started (sway, wmenu, foot): /usr/local/bin comes before /usr/bin in PATH.
+# brave-origin: Brave with its flags (sway, wmenu, foot): /usr/local/bin comes before /usr/bin in PATH.
+# brave-origin-stable: Brave as shipped, without them.
 # zero-copy: decoded video frames go to d0 without copies (4K without dropped frames); a 4 MB audio buffer limit (the video one stays at its default); QUIC off; V8's optimizing
 # compilers off (Maglev, TurboFan: where most of V8's exploited bugs are; slower heavy JavaScript)
-cat > "$FILES/usr/local/bin/brave-origin-stable" <<'EOF'
+cat > "$FILES/usr/local/bin/brave-origin" <<'EOF'
 #!/bin/sh
 exec /usr/bin/brave-origin-stable --ozone-platform=wayland --enable-zero-copy --mse-audio-buffer-size-limit-mb=4 \
 	--disable-quic --js-flags=--no-opt "$@"
 EOF
-chmod 755 "$FILES/usr/local/bin/brave-origin-stable"
+chmod 755 "$FILES/usr/local/bin/brave-origin"
 cat > "$HOMECFG/systemd/user/browser-session.service" <<'EOF'
 [Unit]
 Description=Brave on d0 (slot /mnt/slot)
