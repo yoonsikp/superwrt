@@ -54,8 +54,8 @@ chmod 755 /tmp/display-init && mount --bind /tmp/display-init $R && /etc/init.d/
 
 ## 2. Refused frames: the screen keeps an old picture
 
-**Status:** fixed by the kernel patch `patches/0003-*` (its earlier version
-tested on the box; this one not yet, see Fix).
+**Status:** fixed by the kernel patch `patches/0003-*` (tested on the box, see
+Fix).
 
 **Symptoms:** the screen stops updating until a key, a pointer move or the
 next change: a desktop switch's old label, frozen fullscreen video (YouTube,
@@ -142,8 +142,9 @@ commit.
 Tested on the box with an earlier fix, which skipped the check for a plane
 off before and after the commit: desktop switches smooth, 1 refusal in a
 session instead of thousands, most likely the commit that showed the
-pointer again (off before, on after). This one covers both; not yet tested
-on the box.
+pointer again (off before, on after). Tested on the box with this one: no
+refusals, neither in sway's log nor as "busy" in the kernel's log (atomic
+debugging on), with the pointer hidden and across desktop switches.
 
 **Check** (after a restart; the log is in d0's `/run`):
 
