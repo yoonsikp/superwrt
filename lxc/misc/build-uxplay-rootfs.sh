@@ -255,11 +255,14 @@ slaac private
 noipv4ll
 # d0-DEVICE: an extra interface d0 gave the desktop on another network (on the host's DEVICE,
 # e.g. d0-phy0-sta0): an address there, so AirPlay clients on that network find UxPlay; the
-# default route and DNS stay eth0's (OpenWrt's)
+# default route and DNS stay eth0's (OpenWrt's). Its MAC address is the host's (an ipvlan): a
+# client ID (01 and the MAC) gets it a lease of its own (OpenWrt's is a DUID); without one,
+# dnsmasq hands it the host's lease, found by the MAC
 interface d0-*
 	nogateway
 	nohook resolv.conf
 	broadcast
+	clientid
 EOF
 cat > "$ROOT/usr/lib/dhcpcd/dhcpcd-hooks/05-addr-gen" <<'EOF'
 # fe80 addresses not built from the MAC (an ipvlan shares the host's MAC, its fe80 would be the
