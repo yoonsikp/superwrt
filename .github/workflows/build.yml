@@ -11,7 +11,7 @@ on:
     inputs:
       openwrt_tag:
         description: OpenWrt tag or branch (TAG for build.sh)
-        default: v25.12.6
+        default: v25.12.7
       firstboot:
         description: First-boot script (empty for none)
         default: scripts/ec25.sh

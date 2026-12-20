@@ -3,12 +3,12 @@
 ## Build OpenWrt
 
 ```
-./builder/build.sh                       # defaults to v25.12.6 and ./builder/openwrt/
+./builder/build.sh                       # defaults to v25.12.7 and ./builder/openwrt/
 ./builder/build.sh [-u] [openwrt-dir]    # [-u] update feeds, set openwrt directory
 TAG=v25.12.7 ./builder/build.sh ...      # use a different tag or branch
 ```
 
-1. **Pin the tree** to `TAG` (default `v25.12.6`). 
+1. **Pin the tree** to `TAG` (default `v25.12.7`). 
 2. **Apply patches**; patches already applied are skipped.
 3. **Package Feeds** `feeds.conf` = the release's feeds + `src-link custom <repo>/feed`.
    Run with `-u` to update feeds (uses network), local feed is re-indexed on every run.

@@ -1,4 +1,4 @@
-build: sign kernel modules when packaging them (v25.12.6)
+build: sign kernel modules when packaging them (v25.12.7)
 
 superwrt: kernel lockdown (kernel-config) selects MODULE_SIG, and in
 integrity mode it refuses every unsigned module. OpenWrt packages kmods
@@ -48,4 +48,4 @@ diff --git a/include/package-pack.mk b/include/package-pack.mk
 +	fi
  
      ifneq ($$(CONFIG_IPK_FILES_CHECKSUMS),)
- 	(cd $$(IDIR_$(1)); \
+ 	mkdir -p $$(IDIR_$(1))/CONTROL
